@@ -1089,7 +1089,8 @@
     "someUnavailable": "Certains annuaires n'ont pas pu être consultés; la liste peut être incomplète.",
     "existingUser": "Utilisateur existant",
     "selected": "Sélection : {name}",
-    "chosen": "Personnes à ajouter ({count})",
+    "chosen": "Personnes à ajouter : {count}",
+    "noneChosen": "Aucune personne pour l'instant.",
     "unavailable": "La recherche de personnes n'est pas disponible.",
     "errors": {
       "sessionExpired": "Votre session a expiré. Reconnectez-vous.",

@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import {
   ComboBox,
   ComboBoxStateContext,
@@ -84,19 +84,6 @@ function OpenOnResults({ users }: Readonly<{ users: readonly UserSearchUser[] }>
   return null;
 }
 
-function useWidthOf(element: HTMLElement | null): string | undefined {
-  const [width, setWidth] = useState<string>();
-  useEffect(() => {
-    if (!element) return;
-    const measure = () => setWidth(`${element.getBoundingClientRect().width}px`);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [element]);
-  return width;
-}
-
 function PersonOption({
   user,
   accountType,
@@ -138,10 +125,6 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
   // Multi mode keeps its picks here, not in the combo box: the box's items are the current
   // results, so an earlier pick would drop out of its collection at the next search.
   const [chosen, setChosen] = useState<UserSearchUser[]>([]);
-  // Held in state, so the width is measured once the field mounts after capabilities load.
-  const [multiBox, setMultiBox] = useState<HTMLDivElement | null>(null);
-  const multiBoxRef = useMemo(() => ({ current: multiBox }), [multiBox]);
-  const multiBoxWidth = useWidthOf(multiBox);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const providers = capabilities.identityProviders;
@@ -161,6 +144,14 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
   function changeChosen(next: UserSearchUser[]) {
     setChosen(next);
     if (props.multi) props.onSelect?.(next);
+  }
+
+  function removeChosen(keys: Iterable<Key>) {
+    const removed = new Set(keys);
+    const next = chosen.filter((person) => !removed.has(keyOf(person)));
+    changeChosen(next);
+    // With the last tag gone there is nothing left to focus in the list, so go back to the search.
+    if (next.length === 0) inputRef.current?.focus();
   }
 
   function pick(user: UserSearchUser) {
@@ -227,64 +218,14 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
         >
           <OpenOnResults users={search.users} />
           <Label className={styles.label}>{text.inputLabel}</Label>
-          {props.multi ? (
-            // The picks sit in the field before the input, which takes the rest of the row.
-            <div
-              ref={setMultiBox}
-              className={styles.multiField}
-              onClick={(event) => {
-                // A press on the field's empty space types into the input, as a text box would.
-                if (event.target === event.currentTarget) inputRef.current?.focus();
-              }}
-            >
-              {chosen.length > 0 && (
-                <TagGroup
-                  aria-label={text.chosen.replace('{count}', String(chosen.length))}
-                  onRemove={(keys) =>
-                    changeChosen(chosen.filter((person) => !keys.has(keyOf(person))))
-                  }
-                  data-testid="user-search-chosen"
-                >
-                  <TagList
-                    items={chosen.map((person) => ({
-                      id: keyOf(person),
-                      textValue: nameOf(person),
-                      'data-testid': `user-search-chosen-${person.subject}`,
-                    }))}
-                  />
-                </TagGroup>
-              )}
-              <Input
-                ref={inputRef}
-                className={styles.multiInput}
-                placeholder={chosen.length > 0 ? undefined : text.placeholder}
-                maxLength={MAX_LENGTH[field]}
-                data-testid="user-search-input"
-                onKeyDown={(event) => {
-                  // Backspace in an empty input takes off the last pick.
-                  if (event.key === 'Backspace' && term === '' && chosen.length > 0) {
-                    changeChosen(chosen.slice(0, -1));
-                  }
-                }}
-              />
-            </div>
-          ) : (
-            <Input
-              className={styles.input}
-              placeholder={text.placeholder}
-              maxLength={MAX_LENGTH[field]}
-              data-testid="user-search-input"
-            />
-          )}
-          <Popover
-            className={styles.popover}
-            // The combo box anchors its list to the input; with picks before it, the input is
-            // only part of the field, so the list hangs from the whole field instead.
-            {...(props.multi && {
-              triggerRef: multiBoxRef,
-              style: { '--trigger-width': multiBoxWidth } as React.CSSProperties,
-            })}
-          >
+          <Input
+            ref={inputRef}
+            className={styles.input}
+            placeholder={text.placeholder}
+            maxLength={MAX_LENGTH[field]}
+            data-testid="user-search-input"
+          />
+          <Popover className={styles.popover}>
             <ListBox<UserSearchUser> className={styles.listBox}>
               {(user) => (
                 <ListBoxItem
@@ -317,6 +258,23 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
       >
         {statusOf(text, term, selected, search)}
       </p>
+      {/* Laid out like the email recipients on After Submission: a labelled list under the field. */}
+      {props.multi && (
+        <TagGroup
+          label={text.chosen.replace('{count}', String(chosen.length))}
+          onRemove={removeChosen}
+          data-testid="user-search-chosen"
+        >
+          <TagList
+            items={chosen.map((person) => ({
+              id: keyOf(person),
+              textValue: nameOf(person),
+              'data-testid': `user-search-chosen-${person.subject}`,
+            }))}
+            renderEmptyState={() => text.noneChosen}
+          />
+        </TagGroup>
+      )}
     </div>
   );
 }

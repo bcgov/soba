@@ -188,37 +188,37 @@ describe('UserSearchPicker', () => {
     await user.click(screen.getByTestId('user-search-option-a9b8c7d6@azureidir'));
 
     expect(onSelect).toHaveBeenLastCalledWith([alice, bob]);
-    expect(screen.getByRole('grid', { name: 'People to add (2)' })).toBeInTheDocument();
+    expect(screen.getByRole('grid', { name: 'People to add: 2' })).toBeInTheDocument();
   });
 
-  it('shows the picks inside the field, before the input', async () => {
-    const user = userEvent.setup();
+  it('lists the picks under the field, saying so while there are none', () => {
     render(<UserSearchPicker scope={scope} multi />);
 
-    await user.type(input(), 'smi');
-    await user.click(await screen.findByTestId('user-search-option-f0e1d2c3@azureidir'));
-
     const chosen = screen.getByTestId('user-search-chosen');
-    expect(chosen.parentElement).toBe(input().parentElement);
-    expect(chosen.compareDocumentPosition(input()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // The placeholder gives way to the picks.
-    expect(input()).not.toHaveAttribute('placeholder');
+    expect(chosen).toHaveTextContent('People to add: 0');
+    expect(chosen).toHaveTextContent('No people yet.');
+    expect(chosen).not.toContainElement(input());
+    expect(input()).toHaveAttribute('placeholder');
   });
 
-  it('takes off the last pick on Backspace in an empty input', async () => {
+  it('only lists picks in multi mode', () => {
+    render(<UserSearchPicker scope={scope} />);
+
+    expect(screen.queryByTestId('user-search-chosen')).not.toBeInTheDocument();
+  });
+
+  it('returns to the search once the last pick is removed', async () => {
     const onSelect = vi.fn();
     const user = userEvent.setup();
     render(<UserSearchPicker scope={scope} multi onSelect={onSelect} />);
 
     await user.type(input(), 'smi');
     await user.click(await screen.findByTestId('user-search-option-f0e1d2c3@azureidir'));
-    await user.type(input(), 'smi');
-    await user.click(await screen.findByTestId('user-search-option-a9b8c7d6@azureidir'));
-    await user.click(input());
-    await user.keyboard('{Backspace}');
+    const aliceTag = screen.getByTestId('user-search-chosen-f0e1d2c3@azureidir');
+    await user.click(within(aliceTag).getByRole('button'));
 
-    expect(onSelect).toHaveBeenLastCalledWith([alice]);
-    expect(screen.queryByTestId('user-search-chosen-a9b8c7d6@azureidir')).not.toBeInTheDocument();
+    expect(onSelect).toHaveBeenLastCalledWith([]);
+    expect(input()).toHaveFocus();
   });
 
   it('drops a removed tag from the picks in multi mode', async () => {

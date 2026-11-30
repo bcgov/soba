@@ -1089,7 +1089,8 @@
     "someUnavailable": "Some directories could not be searched, so this list may be incomplete.",
     "existingUser": "Existing user",
     "selected": "Selected: {name}",
-    "chosen": "People to add ({count})",
+    "chosen": "People to add: {count}",
+    "noneChosen": "No people yet.",
     "unavailable": "User search is unavailable.",
     "errors": {
       "sessionExpired": "Your session has expired. Sign in again.",
