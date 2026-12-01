@@ -443,3 +443,92 @@ test.describe('Workspace roles', () => {
     }
   });
 });
+
+test.describe('Workspace groups', () => {
+  const groupLabels = dictionaries.workspaces.groups;
+
+  test.beforeEach(async ({ page }) => {
+    const permissionsTab = page.getByTestId('workspace-permissions-tab');
+    const groupsTab = permissionsTab.or(page.getByTestId('workspace-groups-tab'));
+    await groupsTab.click();
+    await expect(groupsTab).toHaveAttribute('aria-selected', 'true');
+
+    if (await permissionsTab.isVisible()) {
+      const groupsToggle = page
+        .getByTestId('accordion-workspace-groups')
+        .getByRole('button', { name: dictionaries.workspaces.groupsTab, exact: true });
+      if ((await groupsToggle.getAttribute('aria-expanded')) !== 'true') await groupsToggle.click();
+      await expect(groupsToggle).toHaveAttribute('aria-expanded', 'true');
+    }
+  });
+
+  test('User can verify the default workspace groups', async ({ page }) => {
+    const groupsContent = page
+      .getByTestId('workspace-groups-drawer-content')
+      .or(page.getByTestId('workspace-groups-tab-content'));
+    const defaultGroups = [
+      { name: 'Form administrators', role: groupLabels.roleNames.form_admin },
+      { name: 'Form submitters', role: groupLabels.roleNames.form_submitter },
+    ];
+
+    for (const { name, role } of defaultGroups) {
+      await groupsContent.getByRole('textbox', { name: /search/i }).fill(name);
+      await groupsContent.getByTestId('search-ws-groups-button').click();
+      const row = groupsContent.getByRole('row').filter({
+        has: page.getByRole('cell', { name, exact: true }),
+      });
+      await expect(row.getByTestId(/^group-role-/)).toHaveText([role]);
+      await expect(row.getByTestId(/^delete-group-button-/)).toHaveCount(0);
+      await row.getByTestId(/^edit-group-button-/).click();
+
+      const form = groupsContent.getByTestId('workspace-group-edit-form');
+      await expect(form.getByTestId('system-group-alert')).toBeVisible();
+      const nameInput = form.getByRole('textbox', { name: groupLabels.name });
+      await expect(nameInput).toHaveValue(name);
+      await expect(nameInput).toBeDisabled();
+      const assignedRole = form.getByRole('checkbox', { name: role, exact: true });
+      await expect(assignedRole).toBeChecked();
+      await expect(assignedRole).toBeDisabled();
+      await expect(form.getByTestId('group-submit-button')).toBeDisabled();
+      await form.getByTestId('group-cancel-button').click();
+      await expect(form).toBeHidden();
+    }
+  });
+
+  test('User can add a workspace group with a role', async ({ page }) => {
+    const groupName = `E2E Group ${randomUUID().slice(0, 8)}`;
+    const role = groupLabels.roleNames.form_designer;
+    const groupsContent = page
+      .getByTestId('workspace-groups-drawer-content')
+      .or(page.getByTestId('workspace-groups-tab-content'));
+    await groupsContent.getByRole('textbox', { name: /search/i }).fill(groupName);
+    await groupsContent.getByTestId('search-ws-groups-button').click();
+    await expect(page).toHaveURL((url) => url.searchParams.get('workspaceGroups.q') === groupName);
+    await expect(groupsContent.getByTestId('datatable-empty')).toHaveText(groupLabels.empty);
+    await groupsContent.getByTestId('create-ws-group-button').click();
+
+    const form = groupsContent.getByTestId('workspace-group-create-form');
+    const create = form.getByTestId('group-submit-button');
+    await expect(create).toBeDisabled();
+    await form.getByRole('textbox', { name: groupLabels.name }).fill(groupName);
+    await form.getByText(role, { exact: true }).click();
+    await expect(form.getByRole('checkbox', { name: role, exact: true })).toBeChecked();
+    await expect(create).toBeEnabled();
+
+    const row = groupsContent.getByRole('row').filter({
+      has: page.getByRole('cell', { name: groupName, exact: true }),
+    });
+    try {
+      await create.click();
+      await expect(row).toBeVisible();
+      await expect(row.getByTestId(/^group-role-/)).toHaveText([role]);
+      await expect(form).toBeHidden();
+    } finally {
+      if (await row.isVisible()) {
+        await row.getByTestId(/^delete-group-button-/).click();
+        await page.getByTestId('confirm-modal-confirm').click();
+        await expect(row).toHaveCount(0);
+      }
+    }
+  });
+});

@@ -1,7 +1,37 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/form_setup';
 import dictionaries from '../../../frontend/dictionaries/en.json';
 import { writeFile } from 'node:fs/promises';
 import { formSetupFile } from '../support/form_setup_data';
+
+const settingsLabels = dictionaries.form.settings;
+
+async function openSettingsDrawer(page: Page, id: string, label: string) {
+  const settingsTab = page.getByTestId('settings-tab');
+  await settingsTab.click();
+  await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
+
+  const drawer = page.getByTestId(`accordion-${id}`);
+  const toggle = drawer.getByRole('button', { name: label, exact: true });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  return drawer;
+}
+
+async function mockPublicAudience(page: Page) {
+  // Simulate a public audience without changing access to the shared published form.
+  const audience = { mode: 'public', idps: [] };
+  await page.route('**/design/forms/*/settings/audience', async (route) => {
+    if (route.request().method() !== 'GET') {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({
+      json: { inherit: true, workspace: audience, own: null, effective: audience, version: 1 },
+    });
+  });
+}
 
 test.beforeEach(async ({ page, baseURL, title, workspaceName }) => {
   if (!baseURL) throw new Error('Playwright baseURL must be configured');
@@ -274,6 +304,203 @@ test('User can validate all form settings panels and save its audience', async (
   await expect(templatesToggle).toHaveAttribute('aria-expanded', 'true');
   await expect(templatesTable).toBeVisible();
   await expect(templatesTable.getByText(templatesText.empty, { exact: true })).toBeVisible();
+});
+
+test('User can save a form draft setting override and restore workspace inheritance', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const openDrawer = () =>
+    openSettingsDrawer(page, 'submitter-settings', settingsLabels.submitterSettingsDrawerLabel);
+  const drawer = await openDrawer();
+  const inherit = drawer.getByRole('checkbox', {
+    name: settingsLabels.inheritWorkspaceLabel,
+    exact: true,
+  });
+  const allowDrafts = drawer.getByRole('checkbox', {
+    name: settingsLabels.allowSubmitterDraftsLabel,
+    exact: true,
+  });
+  const inheritLabel = drawer.getByText(settingsLabels.inheritWorkspaceLabel, { exact: true });
+  const draftsLabel = drawer.getByText(settingsLabels.allowSubmitterDraftsLabel, { exact: true });
+  const save = drawer.getByTestId('form-settings-submitter-settings-save');
+  const saved = page.getByText(settingsLabels.formSettingsDrawerSaveSuccessMessage, {
+    exact: true,
+  });
+
+  await expect(inherit).toBeEnabled();
+  await expect(inherit).toBeChecked();
+  await expect(allowDrafts).toBeDisabled();
+  const inheritedDrafts = await allowDrafts.isChecked();
+
+  await inheritLabel.click();
+  await expect(allowDrafts).toBeEnabled();
+  await expect(allowDrafts).toBeChecked({ checked: inheritedDrafts });
+  await draftsLabel.click();
+  await expect(allowDrafts).toBeChecked({ checked: !inheritedDrafts });
+  await expect(save).toBeEnabled();
+
+  try {
+    await save.click();
+    await expect(saved).toBeVisible();
+
+    await page.reload();
+    await openDrawer();
+    await expect(inherit).toBeEnabled();
+    await expect(inherit).not.toBeChecked();
+    await expect(allowDrafts).toBeEnabled();
+    await expect(allowDrafts).toBeChecked({ checked: !inheritedDrafts });
+    await expect(save).toBeDisabled();
+  } finally {
+    await page.reload();
+    await openDrawer();
+    await expect(inherit).toBeEnabled();
+    if (!(await inherit.isChecked())) {
+      await inheritLabel.click();
+      await save.click();
+      await expect(saved).toBeVisible();
+    }
+    await expect(inherit).toBeChecked();
+    await expect(allowDrafts).toBeDisabled();
+    await expect(allowDrafts).toBeChecked({ checked: inheritedDrafts });
+    await expect(save).toBeDisabled();
+  }
+});
+
+test('User sees draft settings disabled for a public form', async ({ page }) => {
+  await mockPublicAudience(page);
+
+  const drawer = await openSettingsDrawer(
+    page,
+    'submitter-settings',
+    settingsLabels.submitterSettingsDrawerLabel,
+  );
+  await expect(
+    drawer.getByText(settingsLabels.allowSubmitterDraftsPublicNote, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    drawer.getByRole('checkbox', { name: settingsLabels.inheritWorkspaceLabel, exact: true }),
+  ).toBeDisabled();
+  await expect(
+    drawer.getByRole('checkbox', { name: settingsLabels.allowSubmitterDraftsLabel, exact: true }),
+  ).toBeDisabled();
+  await expect(drawer.getByTestId('form-settings-submitter-settings-save')).toBeDisabled();
+});
+
+test('User can save review settings overrides and restore workspace inheritance', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const openDrawer = () =>
+    openSettingsDrawer(page, 'review-settings', settingsLabels.reviewSettingsDrawerLabel);
+  const drawer = await openDrawer();
+  const inherit = drawer.getByRole('checkbox', {
+    name: settingsLabels.inheritWorkspaceLabel,
+    exact: true,
+  });
+  const inheritLabel = drawer.getByText(settingsLabels.inheritWorkspaceLabel, { exact: true });
+  const save = drawer.getByTestId('form-settings-review-settings-save');
+  const saved = page.getByText(settingsLabels.formSettingsDrawerSaveSuccessMessage, {
+    exact: true,
+  });
+
+  await expect(inherit).toBeEnabled();
+  await expect(inherit).toBeChecked();
+  await expect(save).toBeDisabled();
+  const options = await Promise.all(
+    [settingsLabels.allowStatusUpdatesLabel, settingsLabels.allowSubmitterRevisionLabel].map(
+      async (name) => {
+        const checkbox = drawer.getByRole('checkbox', { name, exact: true });
+        await expect(checkbox).toBeDisabled();
+        return { name, checkbox, inherited: await checkbox.isChecked() };
+      },
+    ),
+  );
+
+  await inheritLabel.click();
+  await expect(inherit).not.toBeChecked();
+  for (const { name, checkbox, inherited } of options) {
+    await expect(checkbox).toBeEnabled();
+    await expect(checkbox).toBeChecked({ checked: inherited });
+    await drawer.getByText(name, { exact: true }).click();
+    await expect(checkbox).toBeChecked({ checked: !inherited });
+  }
+  await expect(save).toBeEnabled();
+
+  try {
+    await save.click();
+    await expect(saved).toBeVisible();
+
+    await page.reload();
+    await openDrawer();
+    await expect(inherit).toBeEnabled();
+    await expect(inherit).not.toBeChecked();
+    for (const { checkbox, inherited } of options) {
+      await expect(checkbox).toBeEnabled();
+      await expect(checkbox).toBeChecked({ checked: !inherited });
+    }
+    await expect(save).toBeDisabled();
+  } finally {
+    await page.reload();
+    await openDrawer();
+    await expect(inherit).toBeEnabled();
+    if (!(await inherit.isChecked())) {
+      await inheritLabel.click();
+      await save.click();
+      await expect(saved).toBeVisible();
+    }
+    await expect(inherit).toBeChecked();
+    for (const { checkbox, inherited } of options) {
+      await expect(checkbox).toBeDisabled();
+      await expect(checkbox).toBeChecked({ checked: inherited });
+    }
+    await expect(save).toBeDisabled();
+  }
+});
+
+test('User can edit and cancel review settings for a public form', async ({ page }) => {
+  await mockPublicAudience(page);
+  const drawer = await openSettingsDrawer(
+    page,
+    'review-settings',
+    settingsLabels.reviewSettingsDrawerLabel,
+  );
+  const inherit = drawer.getByRole('checkbox', {
+    name: settingsLabels.inheritWorkspaceLabel,
+    exact: true,
+  });
+  const statusUpdates = drawer.getByRole('checkbox', {
+    name: settingsLabels.allowStatusUpdatesLabel,
+    exact: true,
+  });
+  const revision = drawer.getByRole('checkbox', {
+    name: settingsLabels.allowSubmitterRevisionLabel,
+    exact: true,
+  });
+  const save = drawer.getByTestId('form-settings-review-settings-save');
+  await expect(
+    drawer.getByText(settingsLabels.allowSubmitterRevisionPublicNote, { exact: true }),
+  ).toBeVisible();
+  await expect(inherit).toBeEnabled();
+  await expect(inherit).toBeChecked();
+  await expect(statusUpdates).toBeDisabled();
+  await expect(revision).toBeDisabled();
+  const inheritedRevision = await revision.isChecked();
+
+  await drawer.getByText(settingsLabels.inheritWorkspaceLabel, { exact: true }).click();
+  await expect(inherit).not.toBeChecked();
+  await expect(statusUpdates).toBeEnabled();
+  await expect(revision).toBeEnabled();
+  await drawer.getByText(settingsLabels.allowSubmitterRevisionLabel, { exact: true }).click();
+  await expect(revision).toBeChecked({ checked: !inheritedRevision });
+  await expect(save).toBeEnabled();
+
+  await drawer.getByTestId('form-settings-review-settings-cancel').click();
+  await expect(inherit).toBeChecked();
+  await expect(statusUpdates).toBeDisabled();
+  await expect(revision).toBeDisabled();
+  await expect(revision).toBeChecked({ checked: inheritedRevision });
+  await expect(save).toBeDisabled();
 });
 
 test('User can validate version history and open the published version', async ({ page }) => {
