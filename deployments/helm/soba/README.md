@@ -672,37 +672,35 @@ removed from Secrets and PVCs. This allows `helm uninstall` to delete them norma
 | --- | --- |
 | `backend.config.credentialIssuerDefaultCode` | `credential-issuer-noop` (default) or `aps-credential-issuer-v3` |
 | `backend.credentialIssuer.apsCredentialIssuerV3.apiBaseUrl` | Directory API URL including `/ds/api/v3` |
-| `backend.credentialIssuer.apsCredentialIssuerV3.gatewayId` | Gateway ID |
+| `backend.credentialIssuer.apsCredentialIssuerV3.gatewayId` | Gateway ID; required with APS |
+| `backend.credentialIssuer.apsCredentialIssuerV3.environmentAppId` | Product environment appId, not the product appId; required with APS |
 | `backend.credentialIssuer.apsCredentialIssuerV3.tokenUrl` | Service-account token endpoint |
 | `backend.credentialIssuer.apsCredentialIssuerV3.timeoutMs` | Shared operation deadline in milliseconds |
 
-When APS is selected with Vault enabled, the backend sources `PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_ID`,
-`PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_SECRET` and `PLUGIN_APS_CREDENTIAL_ISSUER_V3_ENVIRONMENT_APP_ID` (the target
-product environment's appId) from Vault. A missing key keeps the backend pod from starting. See
-[credential issuer](../../../docs/credential-issuer.md)
+When APS is selected with Vault enabled, the backend sources only `PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_ID`
+and `PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_SECRET` from Vault. A missing key keeps the backend pod
+from starting. See [credential issuer](../../../docs/credential-issuer.md)
 for permissions, readiness limitations, and lifecycle behavior.
 
-The dev, PR, test, UAT and prod values files each declare their own issuer configuration. They use
-`https://api.gov.bc.ca/ds/api/v3` for the Directory API and
-`https://authz.apps.gov.bc.ca/auth/realms/aps/protocol/openid-connect/token` for service-account tokens.
-The gateway service's public route is the URL consumers call; it is not the Directory API URL.
+The dev, PR, test, UAT and prod values files each declare their own issuer configuration, including
+the gateway ID and product environment appId. They use `https://api.gov.bc.ca/ds/api/v3` for the
+Directory API and `https://authz.apps.gov.bc.ca/auth/realms/aps/protocol/openid-connect/token` for
+service-account tokens. The gateway service's public route is the URL consumers call; it is not the
+Directory API URL.
 
 Dev, PR, test, UAT and prod run `aps-credential-issuer-v3` with `backend.features.api-keys` on.
-PRs have their own gateway, set in `values-pr.yaml`, and their own Vault secret, selected by the
-GitHub `pr` environment's `VAULT_SECRET_PATH`. That secret holds every key a PR deployment reads,
-including the issuer account credentials and product environment appId for the PR gateway. The
-gateway publisher reads the gateway ID and appId from the deployed backend, and PR Close uses the
-same gateway ID to remove the routes. APS consumers remain after the PR closes. Follow
+PRs have their own gateway and product environment, set in `values-pr.yaml`, and their own Vault
+secret, selected by the GitHub `pr` environment's `VAULT_SECRET_PATH`, which holds the issuer
+account for the PR gateway. The gateway job publishes to the gateway and admits the appId in the
+deployed backend's ConfigMap, and PR Close reads the same gateway ID to remove the routes. APS
+consumers remain after the PR closes. Follow
 [Obtain the product environment appId](../../../docs/credential-issuer.md#obtain-the-product-environment-appid)
-to log in to the Portal, query products for the deployment's gateway in the API console, and copy
-the appropriate service's `environments[].appId` into its Vault secret.
+to look up the appId for a deployment's gateway.
 
-Before selecting `aps-credential-issuer-v3` for an environment, add
-`PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_ID`, `PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_SECRET` and
-`PLUGIN_APS_CREDENTIAL_ISSUER_V3_ENVIRONMENT_APP_ID` to that deployment's Vault secret. The service
-account needs `CredentialIssuer.Generate` on that environment's gateway. Set
-`backend.config.credentialIssuerDefaultCode` to `aps-credential-issuer-v3` after the keys are in place.
-The base chart retains the no-op default.
+Before selecting `aps-credential-issuer-v3` for an environment, set the gateway ID and appId in its
+values file and add `PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_ID` and
+`PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_SECRET` to its Vault secret. The service account needs
+`CredentialIssuer.Generate` on that environment's gateway. The base chart retains the no-op default.
 
 ### Integration API gateway
 
@@ -711,11 +709,12 @@ The base chart retains the no-op default.
 | `backend.service.integrationPort` | `INTEGRATION_PORT` | Integration API listener (default 4001); the Route and router NetworkPolicy cover only `backend.service.port` |
 | `backend.integrationGateway.issuer` | `INTEGRATION_GATEWAY_ISSUER` | APS upstream JWT issuer |
 | `backend.integrationGateway.jwksUri` | `INTEGRATION_GATEWAY_JWKS_URI` | APS upstream JWT signing keys |
-| `backend.integrationGateway.audience` | `INTEGRATION_GATEWAY_AUDIENCE` | The protected Kong service name, `<release>-integrations-v2` |
+| `backend.integrationGateway.audience` | `INTEGRATION_GATEWAY_AUDIENCE` | The protected Kong service name; defaults to `<release>-integrations-v2` |
 | `backend.integrationGateway.clientIdClaim` | `INTEGRATION_GATEWAY_CLIENT_ID_CLAIM` | `consumername` (default) or `consumerid` |
-| `backend.integrationGateway.publicUrl` | `INTEGRATION_API_PUBLIC_URL` | Gateway URL consumers call; the published spec's server, shown with API keys |
+| `backend.integrationGateway.publicUrl` | `INTEGRATION_API_PUBLIC_URL` | Gateway URL consumers call; the published spec's server, shown with API keys. The gateway job publishes on its host |
 
-Empty issuer, JWKS URI or audience leaves integration authentication off: `/me` returns 503. The
-dev, test, UAT and prod values files set all of them; PR Open sets them with `--set-string`. See
+These values are rendered as templates: `values-pr.yaml` builds its `publicUrl` from
+`global.prNumber`. Empty issuer, JWKS URI or audience leaves integration authentication off: `/me`
+returns 503. The dev, PR, test, UAT and prod values files set the issuer, JWKS URI and `publicUrl`. See
 [the gateway README](../../gateway/README.md) for the gateway side and
 [the integration API README](../../../backend/src/integration/README.md) for the backend.

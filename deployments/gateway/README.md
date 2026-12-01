@@ -29,10 +29,11 @@ template or Directory API, not the gateway ID. APS must have upstream signing ke
 
 The backend must use the same `GATEWAY_JWT_ISSUER` as `INTEGRATION_GATEWAY_ISSUER`, configure
 its `/certs` JWKS URI, and set `INTEGRATION_GATEWAY_AUDIENCE` to exactly `GATEWAY_SERVICE_NAME`.
-In Helm, set `backend.integrationGateway.issuer`, `.jwksUri`, `.audience`, and `.clientIdClaim`;
-the backend ConfigMap maps these to the environment variables. Empty defaults keep JWT auth disabled.
-`.publicUrl` is the gateway URL consumers call; the spec published at `/chefs/api/docs` lists it as
-the server, and form and workspace settings show it with API keys.
+In Helm, set `backend.integrationGateway.issuer`, `.jwksUri` and `.clientIdClaim`; `.audience`
+defaults to `<release>-integrations-v2`. The backend ConfigMap maps these to the environment
+variables. An empty issuer or JWKS URI keeps JWT auth disabled. `.publicUrl` is the gateway URL
+consumers call; the spec published at `/chefs/api/docs` lists it as the server, and form and
+workspace settings show it with API keys.
 The APS instance determines the issuer/JWKS endpoints, even for SOBA dev/PR releases. See
 `backend/src/integration/README.md` for the endpoint table and signed identity mapping.
 
@@ -46,33 +47,23 @@ Run the generator and health-check tests with `pnpm run test:gateway`; QA runs t
 
 ### PR automation
 
-With `APS_PR_ENABLED=true`, PR Open publishes both the public proxy check and a protected
-integration service after deploying the backend. For PR 123 the integration service is
-`soba-pr-123-integrations-v2`, its qualifier is `integrations-soba-pr-123`, and its route is
-`/pr/123/integrations/v2/`. The deployed backend audience matches the service name, and its
-`publicUrl` is `https://<APS_GATEWAY_HOST_PREFIX>.<APS_HOST>/pr/123/integrations/v2`. PR Close removes
-both qualifiers under the same per-release gateway lock. The gateway job checks out the PR source
-ref so the rendered configuration matches the deployed feature code.
+PR Open publishes both the public proxy check and a protected integration service after deploying
+the backend. For PR 123 the integration service is `soba-pr-123-integrations-v2`, its qualifier is
+`integrations-soba-pr-123`, and its route is `/pr/123/integrations/v2/`. The deployed backend
+audience matches the service name, and `values-pr.yaml` sets its `publicUrl` to
+`https://soba-pr.api.gov.bc.ca/pr/123/integrations/v2`. PR Close removes both qualifiers under the
+same per-release gateway lock. The gateway job checks out the PR source ref so the rendered
+configuration matches the deployed feature code.
 
-For PRs, `values-pr.yaml` sets the gateway ID, and the PR Vault secret holds the issuer account
-and product environment appId for that gateway. The gateway job reads both IDs from the deployed
-backend pod through OpenShift, so it publishes to the gateway the issuer uses. The OpenShift
-workflow token needs `pods/exec` access in the PR namespace.
-PR Close resolves the gateway from the backend before uninstalling the release. If gateway cleanup
-fails, the release remains available for a retry.
+`values-pr.yaml` sets the PR gateway ID and product environment appId, and the PR Vault secret holds
+the issuer account for that gateway. PR Close reads the gateway ID from the deployed backend's
+ConfigMap before uninstalling the release. If gateway cleanup fails, the release remains available
+for a retry.
 
-Configure the `pr` GitHub environment (or inherited repository settings):
-
-| Kind | Name | Purpose |
-| --- | --- | --- |
-| Secret, when automated health checks are enabled | `APS_INTEGRATION_HEALTH_API_KEY` | Dedicated CI API key approved for that Product Environment; never a GWA management client secret |
-| Variable, optional | `APS_UPSTREAM_JWT_ISSUER` | Defaults to `https://aps-jwks-upstream-jwt.api.gov.bc.ca` |
-| Variable, optional | `APS_UPSTREAM_JWKS_URI` | Defaults to `https://aps-jwks-upstream-jwt.api.gov.bc.ca/certs` |
-
-Existing `APS_HOST`, `APS_GATEWAY_HOST_PREFIX`, GWA credentials and OpenShift settings
-are still required. The optional issuer/JWKS overrides must both refer to the APS instance actually
-serving the gateway. The CI key is approved through APS once; the workflow does not issue or rotate it.
-It need not exist in the PR database because health verifies the gateway JWT without a credential lookup.
+The CI key for automated health checks, `APS_INTEGRATION_HEALTH_API_KEY`, is a secret on the GitHub
+environment: a dedicated key approved for that Product Environment, never a GWA management client
+secret. It is approved through APS once; the workflow does not issue or rotate it. It need not exist
+in the PR database because health verifies the gateway JWT without a credential lookup.
 
 PR Open and the dev, test, UAT and prod workflows set `integration_health_check: false`: they
 publish the protected service, keep API key protection enabled, and record manual test URLs
@@ -96,7 +87,7 @@ curl -i -H "X-API-KEY: $API_KEY" \
 Expected body: `{"status":"OK","timestamp":"...","gatewayAuthenticated":true}`.
 
 The reusable/manual gateway workflow also accepts `integration_enabled: true`; manual runs require
-the backend JWT settings to have been configured already.
+the backend JWT settings to have been deployed already.
 
 ### Dev, test, UAT and prod
 
@@ -104,7 +95,7 @@ On Merge and the Release to Test, UAT and Prod workflows publish the integration
 `integration_enabled: true` and `integration_health_check: false`, like PR Open. The route is
 `/integrations/v2/` on the release's gateway host, and the service is `<release>-integrations-v2`.
 Each `values-<env>.yaml` sets `backend.integrationGateway` to match: the Gold APS issuer and JWKS
-URI, that service name as the audience, and `publicUrl` on the same host.
+URI, and `publicUrl` on the gateway host; the chart sets the audience to the service name.
 
 | Environment | Integration API URL |
 | --- | --- |
@@ -113,18 +104,18 @@ URI, that service name as the audience, and `publicUrl` on the same host.
 | uat | `https://soba-uat.api.gov.bc.ca/integrations/v2` |
 | prod | `https://soba-prod.api.gov.bc.ca/integrations/v2` |
 
-The hosts follow the gateway check: dev uses `APS_GATEWAY_HOST_PREFIX` with `APS_HOST`; test, UAT
-and prod use `<release>.api.gov.bc.ca`. Change `publicUrl` with them.
+The gateway check publishes both services on the host of `publicUrl`, so changing it moves the
+routes.
 
-Each of these GitHub environments needs `APS_ENVIRONMENT_APP_ID`, the appId of a Product
-Environment on that environment's gateway. Test and UAT share `gw-7f49d`, so give them separate
-Product Environments; with one appId, a test key would pass UAT's ACL. Each Product Environment
-must use `kong-api-key-acl` and link `<release>-integrations-v2`. Without the variable the gateway
-job fails at "Render integration gateway"; the deploy itself has already finished.
+Each values file also sets `backend.credentialIssuer.apsCredentialIssuerV3.environmentAppId`, the
+appId of a Product Environment on that environment's gateway; the integration ACL admits it. Test
+and UAT share `gw-7f49d` and, for now, one Product Environment, so a test key passes UAT's ACL.
+Give them separate Product Environments to stop that. Each Product Environment must use
+`kong-api-key-acl` and link `<release>-integrations-v2`.
 
-SOBA issues keys only in dev and test, where the `api-keys` feature and an APS credential issuer
-are configured. No workflow removes `integrations-<release>` from these gateways; to withdraw
-one, publish an empty configuration under that qualifier, as PR Close does.
+Every environment issues keys, with the `api-keys` feature and the APS credential issuer. No
+workflow removes `integrations-<release>` from these gateways; to withdraw one, publish an empty
+configuration under that qualifier, as PR Close does.
 
 ## Public proxy check
 
@@ -142,15 +133,18 @@ applies to everything except the public endpoints.
 
 ## How it runs
 
-- `pr_open.yaml` calls `gateway-proxy-check.yaml` after the PR deploy when `APS_PR_ENABLED` is
-  `true` in the `pr` environment or repository. The same variable enables the APS NetworkPolicy
-  in that deploy.
+- `pr_open.yaml`, `on-merge.yaml` and the release workflows call `gateway-proxy-check.yaml` after
+  the deploy.
+- The workflow reads the gateway ID, product environment appId, upstream JWT issuer and
+  `publicUrl` from the deployed backend's ConfigMaps (`<release>-backend-credential-issuer` and
+  `<release>-backend-app`), so it publishes what the backend uses. The values files are the only
+  place these are set.
 - The workflow renders `service.template.yaml` with `scripts/generate-gateway-config.mjs` and
   publishes it with `gwa publish-gateway --qualifier proxy-proof-<release>`, which replaces only
   that qualifier's configuration.
 - Gold PR routes use `soba-pr.api.gov.bc.ca/pr/<number>/`, e.g.
   `https://soba-pr.api.gov.bc.ca/pr/173/health`. Dev uses
-  `https://soba-dev.api.gov.bc.ca/health`. Manual runs provide an explicit hostname.
+  `https://soba-dev.api.gov.bc.ca/health`.
 - The check passes when `gwa status` reports the service `UP` and its `env_host` returns HTTP
   200 from `/health` with `status: OK`. The job summary records the URL.
 - `pr_close.yaml` publishes `services: []` under the same qualifier and waits until the service
@@ -167,40 +161,39 @@ in its values before a check; the workflow fails when `<release>-aps` is missing
 
 ## Configuration
 
-PR Open and PR Close read `APS_PR_ENABLED` in jobs that select the `pr` GitHub environment, so
-it can be set there or at repository level. Other settings can be set on the repository or on
-the selected GitHub environment.
+Each GitHub environment (`pr`, `dev`, `test`, `uat`, `prod`) needs only its OpenShift access and
+its own publisher account. Keep the GWA secrets on the environment, not the repository, so an
+environment without them fails instead of publishing with another environment's account.
 
 | Kind | Name | Value |
 | --- | --- | --- |
 | Variable | `OC_NAMESPACE` | Namespace holding the release |
-| Secret | `OC_TOKEN` | Can read deployments, services, endpoints, configmaps and networkpolicies |
-| Secret | `GWA_CLIENT_ID`, `GWA_CLIENT_SECRET` | Service account with `GatewayConfig.Publish` on the selected environment's gateway |
 | Variable | `OC_SERVER` | OpenShift API URL |
-| Variable | `APS_HOST` | APS host, `api.gov.bc.ca` for Gold |
-| Variable | `APS_GATEWAY_HOST_PREFIX` | PR or Dev host prefix (`soba-pr` or `soba-dev`) |
-| Variable | `APS_GATEWAY_ID` | Gateway ID for non-PR environments |
-| Variable | `GWA_LINUX_AMD64_SHA256` | SHA256 of `gwa_Linux_x86_64.tgz` from the [gwa-cli v3.2.0](https://github.com/bcgov/gwa-cli/releases/tag/v3.2.0) `checksums.txt` |
+| Secret | `OC_TOKEN` | Can read deployments, services, endpoints, configmaps and networkpolicies |
+| Secret | `GWA_CLIENT_ID`, `GWA_CLIENT_SECRET` | Service account with `GatewayConfig.Publish` on the environment's gateway |
+| Secret, when automated health checks are enabled | `APS_INTEGRATION_HEALTH_API_KEY` | CI API key approved for the environment's Product Environment |
 
-| Environment | Gateway | APS instance |
-| --- | --- | --- |
-| `pr` | `gw-d3969` | Gold |
-| `dev` | `gw-93f93` | Gold |
-| `test` | `gw-7f49d` | Gold |
-| `prod` | not configured | Not configured |
+The APS host (`api.gov.bc.ca`) and the pinned gwa-cli release and checksum are constants in the
+workflows. Everything else comes from the values files:
+
+| Environment | Gateway | Product environment appId | Gateway host |
+| --- | --- | --- | --- |
+| `pr` | `gw-d3969` | `94521B49` | `soba-pr.api.gov.bc.ca/pr/<number>/` |
+| `dev` | `gw-93f93` | `5343268B` | `soba-dev.api.gov.bc.ca` |
+| `test` | `gw-7f49d` | `ECCD2AD2` | `soba-test.api.gov.bc.ca` |
+| `uat` | `gw-7f49d` | `ECCD2AD2` | `soba-uat.api.gov.bc.ca` |
+| `prod` | `gw-6cd63` | `50CC76F8` | `soba-prod.api.gov.bc.ca` |
 
 ## Manual check
 
 Manual runs need the workflow on the default branch. Run **Gateway proxy check** with an
-environment (`dev`, `pr` or `test`), an existing release, and a route hostname in the
-`<name>.api.gov.bc.ca` form. Manual runs ignore `APS_PR_ENABLED`, and PR Close does not remove
-their configuration.
+environment (`dev`, `pr`, `test` or `uat`) and an existing release; the gateway and host come from
+that release's ConfigMaps.
 
 ## Cleanup
 
-PR Close removes a PR's gateway configuration only while `APS_PR_ENABLED` is `true`, so keep it
-on until every open PR's configuration is gone. To retry a failed cleanup, run **PR Close**
-manually with the PR number. The NetworkPolicy is removed with the Helm release.
+PR Close removes a PR's gateway configuration. To retry a failed cleanup, run **PR Close** manually
+with the PR number. The NetworkPolicy is removed with the Helm release.
 
 ## Local rendering
 
@@ -218,8 +211,10 @@ node deployments/gateway/scripts/generate-gateway-config.mjs
 
 ## Troubleshooting
 
-- Job skipped: `APS_PR_ENABLED` is not exactly `true`, or the deploy failed.
+- Job skipped: the deploy failed.
 - Validation step exits 1 without a message: the release must start with `soba-` and be at most
   49 characters, and `OC_NAMESPACE` must be a valid namespace.
+- Validation step names a value: set it in the release's values file and redeploy. `publicUrl`
+  must be `https://<host>/integrations/v2`, or `https://<host>/pr/<number>/integrations/v2` for a PR.
 - `/health` fails: check the NetworkPolicy labels, ready backend endpoints, and any plugins
   inherited from the gateway.

@@ -22,14 +22,17 @@ gatewayNetworkPolicy:
 
 # -- Backend (Express API) ------------------------------------------------
 backend:
-  # Incoming integration requests remain disabled until issuer, JWKS URI and audience are set.
-  # Choose the APS instance endpoints; audience must equal the protected Kong service name.
+  # Incoming integration requests remain disabled until issuer and JWKS URI are set. Choose the APS
+  # instance endpoints. Values are rendered as templates, so a PR can build its URL from
+  # global.prNumber.
   integrationGateway:
     issuer: ""
     jwksUri: ""
-    audience: ""
+    # The protected Kong service the gateway check publishes for this release.
+    audience: "{{ .Release.Name }}-integrations-v2"
     clientIdClaim: consumername
-    # Gateway URL consumers call: the server in the spec at /api/docs, shown with API keys.
+    # Gateway URL consumers call: the server in the spec at /api/docs, shown with API keys. The
+    # gateway check publishes the integration route on this host and path.
     publicUrl: ""
   image:
     repository: ghcr.io/bcgov/soba/backend
@@ -323,12 +326,14 @@ backend:
       # -- outbound deadline in ms; empty uses the backend default (30000)
       timeoutMs: ""
 
-  # -- Credential issuer; URLs and the gateway ID are configured per deployment. Credentials and the
-  # product environment appId come from Vault.
+  # -- Credential issuer; URLs, the gateway ID and the product environment appId are configured per
+  # deployment. Only the issuer's client ID and secret come from Vault. The gateway check publishes
+  # to this gateway and admits this appId.
   credentialIssuer:
     apsCredentialIssuerV3:
       apiBaseUrl: ""
       gatewayId: ""
+      environmentAppId: ""
       tokenUrl: ""
       timeoutMs: "5000"
 

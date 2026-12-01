@@ -81,7 +81,6 @@ jobs:
       ref: ${{ steps.vars.outputs.ref }}
       PR_NUM: ${{ steps.vars.outputs.PR_NUM }}
       FRONTEND_HOST: ${{ steps.vars.outputs.FRONTEND_HOST }}
-      APS_PR_ENABLED: ${{ steps.vars.outputs.APS_PR_ENABLED }}
     steps:
       - name: Setting variables
         id: vars
@@ -100,7 +99,6 @@ jobs:
           echo "URL=https://${FRONTEND_HOST}/designer-${PR_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "URL_FORMS=https://${FRONTEND_HOST}/forms-${PR_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "ref=refs/pull/$PR_NUMBER/head" >> "$GITHUB_OUTPUT"
-          echo "APS_PR_ENABLED=${{ vars.APS_PR_ENABLED == 'true' }}" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build & Push
@@ -214,11 +212,6 @@ jobs:
           DOMAIN: ${{ vars.OC_DOMAIN }}
           PR_NUM: ${{ needs.set-vars.outputs.PR_NUM }}
           FRONTEND_HOST: ${{ needs.set-vars.outputs.FRONTEND_HOST }}
-          APS_PR_ENABLED: ${{ vars.APS_PR_ENABLED == 'true' }}
-          APS_UPSTREAM_JWT_ISSUER: ${{ vars.APS_UPSTREAM_JWT_ISSUER || 'https://aps-jwks-upstream-jwt.api.gov.bc.ca' }}
-          APS_UPSTREAM_JWKS_URI: ${{ vars.APS_UPSTREAM_JWKS_URI || 'https://aps-jwks-upstream-jwt.api.gov.bc.ca/certs' }}
-          APS_GATEWAY_HOST_PREFIX: ${{ vars.APS_GATEWAY_HOST_PREFIX }}
-          APS_HOST: ${{ vars.APS_HOST }}
           VAULT_AUTH_PATH: ${{ vars.VAULT_AUTH_PATH }}
           VAULT_NAMESPACE: ${{ vars.VAULT_NAMESPACE }}
           VAULT_ROLE: ${{ vars.VAULT_ROLE_NONPROD }}
@@ -283,22 +276,10 @@ jobs:
             # PR-unique Redis namespace (by PR number, not the reused slot) so a recycled slot never
             # inherits a previous PR's cached rows, bus channels or streams on the shared Valkey.
             prefix: "soba-pr-${PR_NUM}:"
-          gatewayNetworkPolicy:
-            enabled: ${APS_PR_ENABLED}
 
           OVERRIDE
 
           # Pipeline performance fix: Revert if needed.
-          INTEGRATION_VALUES=()
-          if [[ "$APS_PR_ENABLED" == true ]]; then
-            INTEGRATION_VALUES+=(
-              --set-string "backend.integrationGateway.issuer=${APS_UPSTREAM_JWT_ISSUER}"
-              --set-string "backend.integrationGateway.jwksUri=${APS_UPSTREAM_JWKS_URI}"
-              --set-string "backend.integrationGateway.audience=${RELEASE}-integrations-v2"
-              --set-string "backend.integrationGateway.clientIdClaim=consumername"
-              --set-string "backend.integrationGateway.publicUrl=https://${APS_GATEWAY_HOST_PREFIX:?Set APS_GATEWAY_HOST_PREFIX in the pr environment.}.${APS_HOST:?Set the APS_HOST variable.}/pr/${PR_NUM}/integrations/v2"
-            )
-          fi
           helm upgrade --install "${RELEASE}" ./deployments/helm/soba \
             --namespace "${NAMESPACE}" \
             --wait \
@@ -306,7 +287,6 @@ jobs:
             --timeout 660s \
             -f deployments/helm/soba/values-pr.yaml \
             -f /tmp/values-override.yaml \
-            "${INTEGRATION_VALUES[@]}" \
             --set-string "vault.authPath=${VAULT_AUTH_PATH}" \
             --set-string "vault.namespace=${VAULT_NAMESPACE}" \
             --set-string "vault.role=${VAULT_ROLE}" \
@@ -341,7 +321,6 @@ jobs:
   gateway:
     name: Verify PR through APS gateway
     needs: [deploy, set-vars]
-    if: ${{ needs.set-vars.outputs.APS_PR_ENABLED == 'true' }}
     permissions:
       contents: read
       pull-requests: read

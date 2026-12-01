@@ -9,8 +9,8 @@ the integration base path (through the gateway, which requires an API key), and 
 key at `${API_BASE_PATH}/api/docs/integrations/v2/openapi.json` on the main API port, where the
 Swagger UI at `${API_BASE_PATH}/api/docs` offers it beside the backend API. Its server is
 `INTEGRATION_API_PUBLIC_URL`, the gateway URL consumers call (Helm
-`backend.integrationGateway.publicUrl`; PR deployments set it to their `/pr/<N>/integrations/v2`
-route). Form and workspace settings show the same URL, the `X-API-KEY` header and a link to this
+`backend.integrationGateway.publicUrl`; `values-pr.yaml` builds each PR's `/pr/<N>/integrations/v2`
+route from its PR number). Form and workspace settings show the same URL, the `X-API-KEY` header and a link to this
 spec with API keys. Unset, the spec's server is the backend path, which resolves only on the
 integration port, and settings show nothing. The docs page
 is reference only: Try it out cannot reach the gateway from the browser.
