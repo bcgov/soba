@@ -43,19 +43,30 @@ describe('buildEmailCopy', () => {
   });
 
   // Anyone with the link can open a public user's submission, and its answers.
-  it('has no links for a submitter who was not signed in', () => {
+  it('links the submission for an unsigned submitter on a public form', () => {
     const { body } = buildEmailCopy({ ...facts, signedIn: false, publicForm: true }, FORMS);
     expect(body).toContain('Confirmation ID: <strong>K7M2Q9XA</strong>');
     expect(body).toContain('>Thank you for your Permit application submission.</p>');
-    expect(body).not.toContain('following links');
-    expect(body).not.toContain('liens suivants');
-    expect(body).not.toContain('<a ');
+    expect(body).toContain('following links');
+    expect(body).toContain('liens suivants');
+    expect(body).toContain(`href="${FORMS}/en/submission/s1"`);
+    expect(body).toContain(`href="${FORMS}/fr/submission/s1"`);
+    expect(body).not.toContain('my-submissions');
   });
 
   it('links only the submission for a signed-in submitter on a public form', () => {
     const { body } = buildEmailCopy({ ...facts, publicForm: true }, FORMS);
     expect(body).toContain(`href="${FORMS}/en/submission/s1"`);
     expect(body).not.toContain('my-submissions');
+  });
+
+  it('has no links for an unsigned submitter on a non-public form', () => {
+    const { body } = buildEmailCopy({ ...facts, signedIn: false, publicForm: false }, FORMS);
+    expect(body).toContain('Confirmation ID: <strong>K7M2Q9XA</strong>');
+    expect(body).toContain('>Thank you for your Permit application submission.</p>');
+    expect(body).not.toContain('following links');
+    expect(body).not.toContain('liens suivants');
+    expect(body).not.toContain('<a ');
   });
 
   it('has no links when the forms app URL is not set', () => {
