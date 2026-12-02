@@ -1,0 +1,9 @@
+# Local JMeter installation and generated results
+/apache-jmeter-*/
+/*.jtl
+/*.log
+/*-report-*/
+/run-*/
+
+# Local submission exports can include submitter details
+/Test_load *.json

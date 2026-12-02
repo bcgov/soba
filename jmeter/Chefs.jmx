@@ -1,8 +1,8 @@
-<?xml version='1.0' encoding='UTF-8'?>
+<?xml version="1.0" encoding="UTF-8"?>
 <jmeterTestPlan version="1.2" properties="5.0" jmeter="5.4.1">
   <hashTree>
     <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="SOBA submission API" enabled="true">
-      <stringProp name="TestPlan.comments">SOBA open then submit flow. Configure api_host, form_id and answer data. For protected forms, use Playwright login or a supplied access token. See Chefs-SOBA.txt.</stringProp>
+      <stringProp name="TestPlan.comments">SOBA open then submit flow. Configure api_host, form_id and answer data. For protected forms, use Playwright login or a supplied access token. See README.md.</stringProp>
       <boolProp name="TestPlan.functional_mode">false</boolProp>
       <boolProp name="TestPlan.tearDown_on_shutdown">true</boolProp>
       <boolProp name="TestPlan.serialize_threadgroups">false</boolProp>
@@ -55,7 +55,7 @@
           </elementProp>
         </collectionProp>
       </elementProp>
-      <stringProp name="TestPlan.user_define_classpath" />
+      <stringProp name="TestPlan.user_define_classpath"></stringProp>
     </TestPlan>
     <hashTree>
       <BackendListener guiclass="BackendListenerGui" testclass="BackendListener" testname="Backend Listener" enabled="false">
@@ -68,7 +68,7 @@
             </elementProp>
             <elementProp name="graphiteHost" elementType="Argument">
               <stringProp name="Argument.name">graphiteHost</stringProp>
-              <stringProp name="Argument.value" />
+              <stringProp name="Argument.value"></stringProp>
               <stringProp name="Argument.metadata">=</stringProp>
             </elementProp>
             <elementProp name="graphitePort" elementType="Argument">
@@ -88,7 +88,7 @@
             </elementProp>
             <elementProp name="samplersList" elementType="Argument">
               <stringProp name="Argument.name">samplersList</stringProp>
-              <stringProp name="Argument.value" />
+              <stringProp name="Argument.value"></stringProp>
               <stringProp name="Argument.metadata">=</stringProp>
             </elementProp>
             <elementProp name="percentiles" elementType="Argument">
@@ -100,7 +100,7 @@
         </elementProp>
         <stringProp name="classname">org.apache.jmeter.visualizers.backend.graphite.GraphiteBackendListenerClient</stringProp>
       </BackendListener>
-      <hashTree />
+      <hashTree/>
       <ResultCollector guiclass="SummaryReport" testclass="ResultCollector" testname="Summary Report" enabled="true">
         <boolProp name="ResultCollector.error_logging">false</boolProp>
         <objProp>
@@ -135,9 +135,9 @@
             <connectTime>true</connectTime>
           </value>
         </objProp>
-        <stringProp name="filename" />
+        <stringProp name="filename"></stringProp>
       </ResultCollector>
-      <hashTree />
+      <hashTree/>
       <ResultCollector guiclass="ViewResultsFullVisualizer" testclass="ResultCollector" testname="View Results Tree" enabled="true">
         <boolProp name="ResultCollector.error_logging">false</boolProp>
         <objProp>
@@ -172,9 +172,9 @@
             <connectTime>true</connectTime>
           </value>
         </objProp>
-        <stringProp name="filename" />
+        <stringProp name="filename"></stringProp>
       </ResultCollector>
-      <hashTree />
+      <hashTree/>
       <ResultCollector guiclass="RespTimeGraphVisualizer" testclass="ResultCollector" testname="Response Time Graph" enabled="true">
         <boolProp name="ResultCollector.error_logging">false</boolProp>
         <objProp>
@@ -209,9 +209,9 @@
             <connectTime>true</connectTime>
           </value>
         </objProp>
-        <stringProp name="filename" />
+        <stringProp name="filename"></stringProp>
       </ResultCollector>
-      <hashTree />
+      <hashTree/>
       <ResultCollector guiclass="StatVisualizer" testclass="ResultCollector" testname="Aggregate Report" enabled="true">
         <boolProp name="ResultCollector.error_logging">false</boolProp>
         <objProp>
@@ -246,9 +246,9 @@
             <connectTime>true</connectTime>
           </value>
         </objProp>
-        <stringProp name="filename" />
+        <stringProp name="filename"></stringProp>
       </ResultCollector>
-      <hashTree />
+      <hashTree/>
       <SetupThreadGroup guiclass="SetupThreadGroupGui" testclass="SetupThreadGroup" testname="SOBA authentication" enabled="true">
         <stringProp name="ThreadGroup.on_sample_error">stoptest</stringProp>
         <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller" enabled="true">
@@ -257,18 +257,22 @@
         </elementProp>
         <stringProp name="ThreadGroup.num_threads">1</stringProp>
         <stringProp name="ThreadGroup.ramp_time">0</stringProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.duration"></stringProp>
+        <stringProp name="ThreadGroup.delay"></stringProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
       </SetupThreadGroup>
       <hashTree>
         <IfController guiclass="IfControllerPanel" testclass="IfController" testname="Playwright login enabled" enabled="true">
-          <stringProp name="IfController.condition">${__groovy(vars.get('playwright_login') == 'true')}</stringProp>
+          <stringProp name="IfController.condition">${__groovy(vars.get(&apos;playwright_login&apos;) == &apos;true&apos;)}</stringProp>
           <boolProp name="IfController.evaluateAll">false</boolProp>
           <boolProp name="IfController.useExpression">true</boolProp>
         </IfController>
         <hashTree>
           <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="SOBA Playwright login" enabled="true">
             <stringProp name="scriptLanguage">groovy</stringProp>
-            <stringProp name="parameters" />
-            <stringProp name="filename" />
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
             <stringProp name="cacheKey">true</stringProp>
             <stringProp name="script">import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -276,38 +280,38 @@ import java.nio.file.Paths
 import java.util.concurrent.TimeUnit
 import org.apache.jmeter.services.FileServer
 
-def stage = 'locating Playwright next to the JMeter plan'
+def stage = &apos;locating Playwright next to the JMeter plan&apos;
 try {
-    def helper = Paths.get(FileServer.getFileServer().getBaseDir()).resolve('playwright-login.cjs')
+    def helper = Paths.get(FileServer.getFileServer().getBaseDir()).resolve(&apos;playwright-login.cjs&apos;)
     if (!Files.isRegularFile(helper)) {
-        throw new IOException('The Playwright login helper is missing.')
+        throw new IOException(&apos;The Playwright login helper is missing.&apos;)
     }
 
-    stage = 'preparing the Playwright login'
-    def port = vars.get('api_port')?.trim()
-    def meUrl = new URI(vars.get('api_protocol'), null, vars.get('api_host'),
-        port ? port.toInteger() : -1, vars.get('api_base_path') + '/me', null, null)
-    def workDir = Files.createTempDirectory('soba-jmeter-')
-    def tokenFile = workDir.resolve('access-token')
+    stage = &apos;preparing the Playwright login&apos;
+    def port = vars.get(&apos;api_port&apos;)?.trim()
+    def meUrl = new URI(vars.get(&apos;api_protocol&apos;), null, vars.get(&apos;api_host&apos;),
+        port ? port.toInteger() : -1, vars.get(&apos;api_base_path&apos;) + &apos;/me&apos;, null, null)
+    def workDir = Files.createTempDirectory(&apos;soba-jmeter-&apos;)
+    def tokenFile = workDir.resolve(&apos;access-token&apos;)
     def token
     try {
-        def builder = new ProcessBuilder('node', helper.toString(), meUrl.toString(), tokenFile.toString(),
-            vars.get('playwright_base_url')?.trim() ?: '')
+        def builder = new ProcessBuilder(&apos;node&apos;, helper.toString(), meUrl.toString(), tokenFile.toString(),
+            vars.get(&apos;playwright_base_url&apos;)?.trim() ?: &apos;&apos;)
         builder.redirectErrorStream(true)
-        builder.redirectOutput(new File(System.getProperty('os.name').startsWith('Windows') ? 'NUL' : '/dev/null'))
+        builder.redirectOutput(new File(System.getProperty(&apos;os.name&apos;).startsWith(&apos;Windows&apos;) ? &apos;NUL&apos; : &apos;/dev/null&apos;))
 
-        stage = 'starting Node and Playwright'
+        stage = &apos;starting Node and Playwright&apos;
         def process = builder.start()
         try {
-            stage = 'waiting for the Playwright login (check the credentials, Chromium, and frontend and API URLs)'
+            stage = &apos;waiting for the Playwright login (check the credentials, Chromium, and frontend and API URLs)&apos;
             if (!process.waitFor(120, TimeUnit.SECONDS) || process.exitValue() != 0) {
-                throw new IOException('Playwright did not complete the login.')
+                throw new IOException(&apos;Playwright did not complete the login.&apos;)
             }
 
-            stage = 'reading the SOBA access token'
+            stage = &apos;reading the SOBA access token&apos;
             token = new String(Files.readAllBytes(tokenFile), StandardCharsets.UTF_8).trim()
-            if (!token) throw new IOException('Playwright returned an empty token.')
-            stage = 'removing temporary Playwright files'
+            if (!token) throw new IOException(&apos;Playwright returned an empty token.&apos;)
+            stage = &apos;removing temporary Playwright files&apos;
         } finally {
             if (process.isAlive()) {
                 process.destroyForcibly()
@@ -318,17 +322,17 @@ try {
         Files.deleteIfExists(tokenFile)
         Files.deleteIfExists(workDir)
     }
-    props.setProperty('soba.run.access_token', token)
+    props.setProperty(&apos;soba.run.access_token&apos;, token)
     SampleResult.setSuccessful(true)
-    SampleResult.setResponseMessage('SOBA access token ready')
+    SampleResult.setResponseMessage(&apos;SOBA access token ready&apos;)
 } catch (Exception failure) {
     SampleResult.setSuccessful(false)
-    SampleResult.setResponseCode('500')
-    SampleResult.setResponseMessage("Failed while ${stage}")
+    SampleResult.setResponseCode(&apos;500&apos;)
+    SampleResult.setResponseMessage(&quot;Failed while ${stage}&quot;)
 }
 </stringProp>
           </JSR223Sampler>
-          <hashTree />
+          <hashTree/>
         </hashTree>
       </hashTree>
       <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="SOBA submissions" enabled="true">
@@ -340,192 +344,37 @@ try {
         <stringProp name="ThreadGroup.num_threads">${__P(threads,10)}</stringProp>
         <stringProp name="ThreadGroup.ramp_time">${__P(ramp_seconds,10)}</stringProp>
         <boolProp name="ThreadGroup.scheduler">false</boolProp>
-        <stringProp name="ThreadGroup.duration" />
-        <stringProp name="ThreadGroup.delay" />
+        <stringProp name="ThreadGroup.duration"></stringProp>
+        <stringProp name="ThreadGroup.delay"></stringProp>
         <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
       </ThreadGroup>
       <hashTree>
-        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="SOBA open submission" enabled="true">
-          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
-          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
-            <collectionProp name="Arguments.arguments">
-              <elementProp name="" elementType="HTTPArgument">
-                <boolProp name="HTTPArgument.always_encode">false</boolProp>
-                <stringProp name="Argument.name" />
-                <stringProp name="Argument.value">${open_body}</stringProp>
-                <stringProp name="Argument.metadata">=</stringProp>
-              </elementProp>
-            </collectionProp>
-          </elementProp>
-          <stringProp name="HTTPSampler.domain">${api_host}</stringProp>
-          <stringProp name="HTTPSampler.port">${api_port}</stringProp>
-          <stringProp name="HTTPSampler.protocol">${api_protocol}</stringProp>
-          <stringProp name="HTTPSampler.contentEncoding">UTF-8</stringProp>
-          <stringProp name="HTTPSampler.path">${api_base_path}/submit/submissions</stringProp>
-          <stringProp name="HTTPSampler.method">POST</stringProp>
-          <stringProp name="HTTPSampler.connect_timeout">15000</stringProp>
-          <stringProp name="HTTPSampler.response_timeout">60000</stringProp>
-          <boolProp name="HTTPSampler.follow_redirects">false</boolProp>
-          <boolProp name="HTTPSampler.auto_redirects">false</boolProp>
-          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
-          <boolProp name="HTTPSampler.DO_MULTIPART_POST">false</boolProp>
-        </HTTPSamplerProxy>
-        <hashTree>
-          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="HTTP headers" enabled="true">
-            <collectionProp name="HeaderManager.headers">
-              <elementProp name="" elementType="Header">
-                <stringProp name="Header.name">Content-Type</stringProp>
-                <stringProp name="Header.value">application/json</stringProp>
-              </elementProp>
-              <elementProp name="" elementType="Header">
-                <stringProp name="Header.name">Accept</stringProp>
-                <stringProp name="Header.value">application/json</stringProp>
-              </elementProp>
-              <elementProp name="" elementType="Header">
-                <stringProp name="Header.name">Authorization</stringProp>
-                <stringProp name="Header.value">${__groovy(def token = vars.get('playwright_login') == 'true' ? props.getProperty('soba.run.access_token') : vars.get('access_token'); token ? 'Bearer ' + token : '')}</stringProp>
-              </elementProp>
-            </collectionProp>
-          </HeaderManager>
-          <hashTree />
-          <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Prepare SOBA IDs and payload" enabled="true">
-            <stringProp name="scriptLanguage">groovy</stringProp>
-            <stringProp name="parameters" />
-            <stringProp name="filename" />
-            <stringProp name="cacheKey">true</stringProp>
-            <stringProp name="script">import groovy.json.JsonOutput
-import groovy.json.JsonSlurper
-import org.apache.jorphan.util.JMeterStopThreadException
-
-if (!vars.get('form_id')?.trim()) {
-    throw new JMeterStopThreadException('Set form_id to a published SOBA form before running.')
-}
-// RFC 9562 UUIDv7: 48-bit Unix milliseconds, version 7, random RFC 4122 variant tail.
-def uuid7 = {
-    def timestamp = String.format('%012x', System.currentTimeMillis())
-    def random = UUID.randomUUID().toString()
-    timestamp.substring(0, 8) + '-' + timestamp.substring(8) + '-7' +
-        random.substring(15, 18) + random.substring(18)
-}
-def dataFile = vars.get('data_file')?.trim()
-def answers = dataFile ? new JsonSlurper().parse(new File(dataFile), 'UTF-8') : [
-    simpletextarea: 'some',
-    simplecheckboxes: [male: true, female: false],
-    simpletextfield: 'ewr',
-    lateEntry: false,
-    submit: true
-]
-if (!(answers instanceof Map)) {
-    throw new JMeterStopThreadException('data_file must contain a JSON object of form answers.')
-}
-vars.put('submission_id', uuid7())
-vars.put('revision_id', uuid7())
-vars.remove('base_revision_id')
-vars.put('answers_json', JsonOutput.toJson(answers))
-vars.put('open_body', JsonOutput.toJson([id: vars.get('submission_id'), formId: vars.get('form_id').trim()]))
-</stringProp>
-          </JSR223PreProcessor>
-          <hashTree />
-          <JSONPostProcessor guiclass="JSONPostProcessorGui" testclass="JSONPostProcessor" testname="Extract base_revision_id" enabled="true">
-            <stringProp name="JSONPostProcessor.referenceNames">base_revision_id</stringProp>
-            <stringProp name="JSONPostProcessor.jsonPathExprs">$.headRevisionId</stringProp>
-            <stringProp name="JSONPostProcessor.match_numbers">1</stringProp>
-            <stringProp name="JSONPostProcessor.defaultValues">MISSING</stringProp>
-          </JSONPostProcessor>
-          <hashTree />
-          <JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Require the opened submission and its head revision" enabled="true">
-            <stringProp name="scriptLanguage">groovy</stringProp>
-            <stringProp name="parameters" />
-            <stringProp name="filename" />
-            <stringProp name="cacheKey">true</stringProp>
-            <stringProp name="script">def body = new groovy.json.JsonSlurper().parseText(prev.getResponseDataAsString())
-assert prev.getResponseCode() in ['200', '201']
-assert body.id == vars.get('submission_id')
-assert body.headRevisionId instanceof String &amp;&amp; body.headRevisionId ==~ /[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/
-</stringProp>
-          </JSR223Assertion>
-          <hashTree />
-        </hashTree>
-        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="SOBA submit form answers" enabled="true">
-          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
-          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
-            <collectionProp name="Arguments.arguments">
-              <elementProp name="" elementType="HTTPArgument">
-                <boolProp name="HTTPArgument.always_encode">false</boolProp>
-                <stringProp name="Argument.name" />
-                <stringProp name="Argument.value">${submit_body}</stringProp>
-                <stringProp name="Argument.metadata">=</stringProp>
-              </elementProp>
-            </collectionProp>
-          </elementProp>
-          <stringProp name="HTTPSampler.domain">${api_host}</stringProp>
-          <stringProp name="HTTPSampler.port">${api_port}</stringProp>
-          <stringProp name="HTTPSampler.protocol">${api_protocol}</stringProp>
-          <stringProp name="HTTPSampler.contentEncoding">UTF-8</stringProp>
-          <stringProp name="HTTPSampler.path">${api_base_path}/submit/submissions/${submission_id}/submit</stringProp>
-          <stringProp name="HTTPSampler.method">POST</stringProp>
-          <stringProp name="HTTPSampler.connect_timeout">15000</stringProp>
-          <stringProp name="HTTPSampler.response_timeout">60000</stringProp>
-          <boolProp name="HTTPSampler.follow_redirects">false</boolProp>
-          <boolProp name="HTTPSampler.auto_redirects">false</boolProp>
-          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
-          <boolProp name="HTTPSampler.DO_MULTIPART_POST">false</boolProp>
-        </HTTPSamplerProxy>
-        <hashTree>
-          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="HTTP headers" enabled="true">
-            <collectionProp name="HeaderManager.headers">
-              <elementProp name="" elementType="Header">
-                <stringProp name="Header.name">Content-Type</stringProp>
-                <stringProp name="Header.value">application/json</stringProp>
-              </elementProp>
-              <elementProp name="" elementType="Header">
-                <stringProp name="Header.name">Accept</stringProp>
-                <stringProp name="Header.value">application/json</stringProp>
-              </elementProp>
-              <elementProp name="" elementType="Header">
-                <stringProp name="Header.name">Authorization</stringProp>
-                <stringProp name="Header.value">${__groovy(def token = vars.get('playwright_login') == 'true' ? props.getProperty('soba.run.access_token') : vars.get('access_token'); token ? 'Bearer ' + token : '')}</stringProp>
-              </elementProp>
-            </collectionProp>
-          </HeaderManager>
-          <hashTree />
-          <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Build submit payload from opened revision" enabled="true">
-            <stringProp name="scriptLanguage">groovy</stringProp>
-            <stringProp name="parameters" />
-            <stringProp name="filename" />
-            <stringProp name="cacheKey">true</stringProp>
-            <stringProp name="script">import groovy.json.JsonOutput
-import groovy.json.JsonSlurper
-import org.apache.jorphan.util.JMeterStopThreadException
-
-def base = vars.get('base_revision_id')
-if (!base || base == 'MISSING') {
-    throw new JMeterStopThreadException('Open submission did not return headRevisionId; submit was not sent.')
-}
-vars.put('submit_body', JsonOutput.toJson([
-    data: new JsonSlurper().parseText(vars.get('answers_json')),
-    revisionId: vars.get('revision_id'),
-    baseRevisionId: base
-]))
-</stringProp>
-          </JSR223PreProcessor>
-          <hashTree />
-          <JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Require a submitted current revision" enabled="true">
-            <stringProp name="scriptLanguage">groovy</stringProp>
-            <stringProp name="parameters" />
-            <stringProp name="filename" />
-            <stringProp name="cacheKey">true</stringProp>
-            <stringProp name="script">def body = new groovy.json.JsonSlurper().parseText(prev.getResponseDataAsString())
-assert prev.getResponseCode() == '200'
-assert body.id == vars.get('submission_id')
-assert body.workflowState == 'submitted'
-assert body.revision?.status == 'current'
-assert body.revision?.id == vars.get('revision_id')
-assert body.confirmationCode instanceof String &amp;&amp; !body.confirmationCode.isEmpty()
-</stringProp>
-          </JSR223Assertion>
-          <hashTree />
-        </hashTree>
+        <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="HTTP headers" enabled="true">
+          <collectionProp name="HeaderManager.headers">
+            <elementProp name="" elementType="Header">
+              <stringProp name="Header.name">Content-Type</stringProp>
+              <stringProp name="Header.value">application/json</stringProp>
+            </elementProp>
+            <elementProp name="" elementType="Header">
+              <stringProp name="Header.name">Accept</stringProp>
+              <stringProp name="Header.value">application/json</stringProp>
+            </elementProp>
+          </collectionProp>
+        </HeaderManager>
+        <hashTree/>
+        <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Authorization header" enabled="true">
+          <collectionProp name="HeaderManager.headers">
+            <elementProp name="" elementType="Header">
+              <stringProp name="Header.name">Authorization</stringProp>
+              <stringProp name="Header.value">${__groovy(def token = vars.get(&apos;playwright_login&apos;) == &apos;true&apos; ? props.getProperty(&apos;soba.run.access_token&apos;) : vars.get(&apos;access_token&apos;); token ? &apos;Bearer &apos; + token : &apos;&apos;)}</stringProp>
+            </elementProp>
+          </collectionProp>
+        </HeaderManager>
+        <hashTree/>
+        <IncludeController guiclass="IncludeControllerGui" testclass="IncludeController" testname="Open and submit a SOBA form" enabled="true">
+          <stringProp name="IncludeController.includepath">Chefs-Submission.jmx</stringProp>
+        </IncludeController>
+        <hashTree/>
       </hashTree>
     </hashTree>
   </hashTree>

@@ -14,9 +14,12 @@ Configure the Test Plan's user variables, or supply JMeter -J properties:
   playwright_login  Set to true to sign in through Playwright at startup.
                     Defaults to false.
   playwright_base_url  SOBA frontend sign-in page. Falls back to BASE_URL.
-  data_file      Optional absolute path to a UTF-8 JSON object of answers.
-                 Its keys must match the published form's component keys.
-                 Defaults to the repaired answer fields from the original plan.
+  data_file      Optional path to UTF-8 submission answers. Use a JSON object
+                 to reuse the same answers for each submission, or a CSV with
+                 one answers_json column containing one JSON object per row.
+                 Relative CSV paths resolve from the JMeter plan folder.
+                 Use component keys from the target form's published version.
+                 If omitted, the plan uses its built-in answers.
   threads        10 by default. Use 1 for an initial check.
   loops          1 by default.
   ramp_seconds   10 by default.
@@ -28,6 +31,22 @@ Submission and revision UUIDv7 values are generated per thread iteration.
 Form version, audit fields and confirmation code are assigned by the server.
 The assertions require a submitted submission with a current revision.
 The thread stops on a failed request/assertion rather than sending later requests.
+
+To use test-load-100.csv, set data_file=test-load-100.csv and run with
+-Jthreads=10 -Jloops=10 to attempt 100 submissions. Each iteration takes one
+row from the CSV, shared across all threads. The CSV does not recycle rows.
+
+Public forms
+
+Chefs-Public.jmx opens and submits a published form anonymously through the
+API. It uses the shared requests in Chefs-Submission.jmx, which must stay
+alongside both plans. The public plan defaults to the SOBA test API and one
+thread for one iteration.
+
+Run from the repository's jmeter folder in PowerShell. Replace the form ID
+and choose an answer file whose keys match that published public form.
+
+  & '.\apache-jmeter-5.4.1\bin\jmeter.bat' -n -t '.\Chefs-Public.jmx' '-Jform_id=YOUR_PUBLIC_FORM_UUID' '-Jdata_file=test-load-100.csv' -l '.\public-results.jtl'
 
 Playwright login
 
