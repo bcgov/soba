@@ -191,6 +191,30 @@ describe('UserSearchPicker', () => {
     expect(screen.getByRole('grid', { name: 'People to add: 2' })).toBeInTheDocument();
   });
 
+  it('announces each multi-mode add and removal until the next search starts', async () => {
+    const user = userEvent.setup();
+    render(<UserSearchPicker scope={scope} multi />);
+    const status = () => screen.getByTestId('user-search-status');
+
+    await user.type(input(), 'smi');
+    await user.click(await screen.findByTestId('user-search-option-f0e1d2c3@azureidir'));
+    expect(status()).toHaveTextContent('Added: Smith, Alice CITZ:EX.');
+
+    await user.type(input(), 's');
+    expect(status()).toHaveTextContent('Type at least 2 characters.');
+
+    await user.type(input(), 'mi');
+    await user.click(await screen.findByTestId('user-search-option-a9b8c7d6@azureidir'));
+    expect(status()).toHaveTextContent('Added: Smith, Bob CITZ:EX.');
+
+    const bobTag = screen.getByTestId('user-search-chosen-a9b8c7d6@azureidir');
+    await user.click(within(bobTag).getByRole('button'));
+    expect(status()).toHaveTextContent('Removed: Smith, Bob CITZ:EX');
+
+    await user.type(input(), 's');
+    expect(status()).toHaveTextContent('Type at least 2 characters.');
+  });
+
   it('lists the picks under the field, saying so while there are none', () => {
     render(<UserSearchPicker scope={scope} multi />);
 

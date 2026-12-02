@@ -1091,6 +1091,8 @@
     "someUnavailable": "Some directories could not be searched, so this list may be incomplete.",
     "existingUser": "Existing user",
     "selected": "Selected: {name}",
+    "added": "Added: {name}. Search again to add someone else.",
+    "removed": "Removed: {names}",
     "chosen": "People to add: {count}",
     "noneChosen": "No people yet.",
     "unavailable": "User search is unavailable.",

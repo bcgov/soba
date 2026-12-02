@@ -51,12 +51,15 @@ const MAX_LENGTH: Record<UserSearchField, number> = {
 function statusOf(
   text: UserSearchText,
   term: string,
-  selected: UserSearchUser | null,
+  pick: { selected: UserSearchUser | null; change: string | null },
   search: ReturnType<typeof useUserSearch>,
 ): string {
   // The error shows on its own; the status region stays mounted so later updates are announced.
   if (search.error) return '';
-  if (selected) return text.selected.replace('{name}', nameOf(selected));
+  if (pick.selected) return text.selected.replace('{name}', nameOf(pick.selected));
+  // A multi pick clears the input, and the tag list's label is not live, so without this a
+  // screen reader hears the hint rather than who was added or removed.
+  if (pick.change) return pick.change;
   if (term.trim().length < USER_SEARCH_MIN_LENGTH) {
     return text.hint.replace('{min}', String(USER_SEARCH_MIN_LENGTH));
   }
@@ -125,6 +128,8 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
   // Multi mode keeps its picks here, not in the combo box: the box's items are the current
   // results, so an earlier pick would drop out of its collection at the next search.
   const [chosen, setChosen] = useState<UserSearchUser[]>([]);
+  /** Who the last multi-mode add or removal was, said in the status until the next search starts. */
+  const [change, setChange] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const providers = capabilities.identityProviders;
@@ -148,8 +153,10 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
 
   function removeChosen(keys: Iterable<Key>) {
     const removed = new Set(keys);
+    const gone = chosen.filter((person) => removed.has(keyOf(person)));
     const next = chosen.filter((person) => !removed.has(keyOf(person)));
     changeChosen(next);
+    setChange(text.removed.replace('{names}', gone.map(nameOf).join(', ')));
     // With the last tag gone there is nothing left to focus in the list, so go back to the search.
     if (next.length === 0) inputRef.current?.focus();
   }
@@ -157,6 +164,7 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
   function pick(user: UserSearchUser) {
     if (props.multi) {
       if (!chosen.some((person) => keyOf(person) === keyOf(user))) changeChosen([...chosen, user]);
+      setChange(text.added.replace('{name}', nameOf(user)));
       // Clear for the next search.
       setTerm('');
       return;
@@ -168,6 +176,7 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
 
   function restart() {
     setTerm('');
+    setChange(null);
     if (selected) clearSelection();
   }
 
@@ -207,6 +216,8 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
           disabledKeys={chosen.map(keyOf)}
           onInputChange={(value) => {
             setTerm(value);
+            // Typing starts the next search. The box also reports the input it clears on a pick.
+            if (value !== '') setChange(null);
             if (selected && value !== inputTextOf(selected, field)) clearSelection();
           }}
           onChange={(key: Key | null) => {
@@ -256,7 +267,7 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
         className={styles.status}
         data-testid="user-search-status"
       >
-        {statusOf(text, term, selected, search)}
+        {statusOf(text, term, { selected, change }, search)}
       </p>
       {/* Laid out like the email recipients on After Submission: a labelled list under the field. */}
       {props.multi && (
