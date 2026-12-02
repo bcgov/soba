@@ -22,7 +22,7 @@ describe('LanguageSelector', () => {
     const onChange = vi.fn();
     render(<LanguageSelector locale="en" label={LABEL} options={options} onChange={onChange} />);
     fireEvent.click(screen.getByTestId('lang-selector'));
-    fireEvent.click(screen.getByRole('button', { name: 'FR' }));
+    fireEvent.click(screen.getByTestId('lang-option-fr'));
     expect(onChange).toHaveBeenCalledWith('fr');
   });
 });
