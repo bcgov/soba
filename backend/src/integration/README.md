@@ -82,8 +82,8 @@ loopback only. The key is generated at each start and kept in
 memory. Configure the backend with the local block in `backend/.env.example`; plain HTTP is
 accepted for these settings only in development and only on `localhost` or `127.0.0.1`. The dev
 gateway refuses to start unless `INTEGRATION_GATEWAY_JWKS_URI` is its own `/certs` and its upstream
-is plain HTTP on this machine. Development means `NODE_ENV=development`, which the deployed dev
-namespace also sets; its HTTPS APS settings stay in force there, so the dev gateway refuses to start.
+is plain HTTP on this machine. Development means `NODE_ENV=development`. Every deployed environment,
+including dev, sets `production`, so the dev gateway refuses to start there.
 
 Under the no-op credential issuer (the local default), `pnpm db:dev-data --seed` creates an active
 API key in a workspace the target user owns and prints its client ID. `/me` refuses it while the
