@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.4.1">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="SOBA shared submission requests" enabled="true"/>
+    <hashTree>
+      <TestFragmentController guiclass="TestFragmentControllerGui" testclass="TestFragmentController" testname="SOBA submission requests" enabled="true"/>
+      <hashTree>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="SOBA open submission" enabled="true">
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">${open_body}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+          <stringProp name="HTTPSampler.domain">${api_host}</stringProp>
+          <stringProp name="HTTPSampler.port">${api_port}</stringProp>
+          <stringProp name="HTTPSampler.protocol">${api_protocol}</stringProp>
+          <stringProp name="HTTPSampler.contentEncoding">UTF-8</stringProp>
+          <stringProp name="HTTPSampler.path">${api_base_path}/submit/submissions</stringProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">false</boolProp>
+          <boolProp name="HTTPSampler.auto_redirects">false</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <boolProp name="HTTPSampler.DO_MULTIPART_POST">false</boolProp>
+          <stringProp name="HTTPSampler.embedded_url_re"></stringProp>
+          <stringProp name="HTTPSampler.connect_timeout">15000</stringProp>
+          <stringProp name="HTTPSampler.response_timeout">60000</stringProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Prepare SOBA IDs and payload" enabled="true">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.apache.jmeter.services.FileServer
+import org.apache.jorphan.util.JMeterStopThreadException
+
+if (!vars.get(&apos;form_id&apos;)?.trim()) {
+    throw new JMeterStopThreadException(&apos;Set form_id to a published SOBA form before running.&apos;)
+}
+// RFC 9562 UUIDv7: 48-bit Unix milliseconds, version 7, random RFC 4122 variant tail.
+def uuid7 = {
+    def timestamp = String.format(&apos;%012x&apos;, System.currentTimeMillis())
+    def random = UUID.randomUUID().toString()
+    timestamp.substring(0, 8) + &apos;-&apos; + timestamp.substring(8) + &apos;-7&apos; +
+        random.substring(15, 18) + random.substring(18)
+}
+def dataFile = vars.get(&apos;data_file&apos;)?.trim()
+def json = new JsonSlurper()
+def answers = [
+    simpletextarea: &apos;some&apos;,
+    simplecheckboxes: [male: true, female: false],
+    simpletextfield: &apos;ewr&apos;,
+    lateEntry: false,
+    submit: true
+]
+if (dataFile?.toLowerCase(Locale.ROOT)?.endsWith(&apos;.csv&apos;)) {
+    def files = FileServer.getFileServer()
+    def alias = &apos;soba-answers:&apos; + dataFile
+    def header = files.reserveFile(dataFile, &apos;UTF-8&apos;, alias, true)
+    if (header?.replaceFirst(&apos;^\\uFEFF&apos;, &apos;&apos;) != &apos;answers_json&apos;) {
+        throw new JMeterStopThreadException(&apos;The CSV data_file must have one answers_json column.&apos;)
+    }
+    def row = files.getParsedLine(alias, false, true, &apos;,&apos; as char)
+    if (row.length != 1 || !row[0]?.trim()) {
+        throw new JMeterStopThreadException(&apos;The CSV data_file has no usable row for this iteration.&apos;)
+    }
+    answers = json.parseText(row[0])
+} else if (dataFile) {
+    answers = json.parse(new File(dataFile), &apos;UTF-8&apos;)
+}
+if (!(answers instanceof Map)) {
+    throw new JMeterStopThreadException(&apos;Each data_file payload must be a JSON object of form answers.&apos;)
+}
+vars.put(&apos;submission_id&apos;, uuid7())
+vars.put(&apos;revision_id&apos;, uuid7())
+vars.remove(&apos;base_revision_id&apos;)
+vars.put(&apos;answers_json&apos;, JsonOutput.toJson(answers))
+vars.put(&apos;open_body&apos;, JsonOutput.toJson([id: vars.get(&apos;submission_id&apos;), formId: vars.get(&apos;form_id&apos;).trim()]))
+</stringProp>
+          </JSR223PreProcessor>
+          <hashTree/>
+          <JSONPostProcessor guiclass="JSONPostProcessorGui" testclass="JSONPostProcessor" testname="Extract base_revision_id" enabled="true">
+            <stringProp name="JSONPostProcessor.referenceNames">base_revision_id</stringProp>
+            <stringProp name="JSONPostProcessor.jsonPathExprs">$.headRevisionId</stringProp>
+            <stringProp name="JSONPostProcessor.match_numbers">1</stringProp>
+            <stringProp name="JSONPostProcessor.defaultValues">MISSING</stringProp>
+          </JSONPostProcessor>
+          <hashTree/>
+          <JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Require the opened submission and its head revision" enabled="true">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">def code = prev.getResponseCode()
+if (!(code in [&apos;200&apos;, &apos;201&apos;])) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage(String.format(&apos;Open submission expected HTTP 200 or 201 but got %s %s.&apos;, code, prev.getResponseMessage()))
+    return
+}
+def body
+try {
+    body = new groovy.json.JsonSlurper().parseText(prev.getResponseDataAsString())
+} catch (groovy.json.JsonException | IllegalArgumentException exception) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage(String.format(&apos;Open submission expected JSON from HTTP %s, got Content-Type %s.&apos;, code, prev.getContentType()))
+    return
+}
+assert body.id == vars.get(&apos;submission_id&apos;)
+assert body.headRevisionId instanceof String &amp;&amp; body.headRevisionId ==~ /[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/
+</stringProp>
+          </JSR223Assertion>
+          <hashTree/>
+        </hashTree>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="SOBA submit form answers" enabled="true">
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">${submit_body}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+          <stringProp name="HTTPSampler.domain">${api_host}</stringProp>
+          <stringProp name="HTTPSampler.port">${api_port}</stringProp>
+          <stringProp name="HTTPSampler.protocol">${api_protocol}</stringProp>
+          <stringProp name="HTTPSampler.contentEncoding">UTF-8</stringProp>
+          <stringProp name="HTTPSampler.path">${api_base_path}/submit/submissions/${submission_id}/submit</stringProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">false</boolProp>
+          <boolProp name="HTTPSampler.auto_redirects">false</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <boolProp name="HTTPSampler.DO_MULTIPART_POST">false</boolProp>
+          <stringProp name="HTTPSampler.embedded_url_re"></stringProp>
+          <stringProp name="HTTPSampler.connect_timeout">15000</stringProp>
+          <stringProp name="HTTPSampler.response_timeout">60000</stringProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Build submit payload from opened revision" enabled="true">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.apache.jorphan.util.JMeterStopThreadException
+
+def base = vars.get(&apos;base_revision_id&apos;)
+if (!base || base == &apos;MISSING&apos;) {
+    throw new JMeterStopThreadException(&apos;Open submission did not return headRevisionId; submit was not sent.&apos;)
+}
+vars.put(&apos;submit_body&apos;, JsonOutput.toJson([
+    data: new JsonSlurper().parseText(vars.get(&apos;answers_json&apos;)),
+    revisionId: vars.get(&apos;revision_id&apos;),
+    baseRevisionId: base
+]))
+</stringProp>
+          </JSR223PreProcessor>
+          <hashTree/>
+          <JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Require a submitted current revision" enabled="true">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">def code = prev.getResponseCode()
+if (code != &apos;200&apos;) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage(String.format(&apos;Submit form answers expected HTTP 200 but got %s %s.&apos;, code, prev.getResponseMessage()))
+    return
+}
+def body
+try {
+    body = new groovy.json.JsonSlurper().parseText(prev.getResponseDataAsString())
+} catch (groovy.json.JsonException | IllegalArgumentException exception) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage(String.format(&apos;Submit form answers expected JSON from HTTP %s, got Content-Type %s.&apos;, code, prev.getContentType()))
+    return
+}
+assert body.id == vars.get(&apos;submission_id&apos;)
+assert body.workflowState == &apos;submitted&apos;
+assert body.revision?.status == &apos;current&apos;
+assert body.revision?.id == vars.get(&apos;revision_id&apos;)
+assert body.confirmationCode instanceof String &amp;&amp; !body.confirmationCode.isEmpty()
+</stringProp>
+          </JSR223Assertion>
+          <hashTree/>
+        </hashTree>
+      </hashTree>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>
