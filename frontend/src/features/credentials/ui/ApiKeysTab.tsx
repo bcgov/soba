@@ -19,6 +19,7 @@ import type { CredentialMetadata, CredentialOwner } from '@/src/types/credential
 import { useCredentials } from '../data/useCredentials';
 import { useCredentialWriter } from '../data/useCredentialWriter';
 import { ApiKeyForm } from './ApiKeyForm';
+import styles from './ApiKeysTab.module.css';
 import { IntegrationApiDetails } from './IntegrationApiDetails';
 
 export interface ApiKeysTabProps {
@@ -165,7 +166,7 @@ export function ApiKeysTab({ dict, owner }: Readonly<ApiKeysTabProps>) {
         <InlineAlert variant="info" description={t.unavailable} data-testid="api-key-unavailable" />
       )}
       {keys.integrationApiUrl && (
-        <div className="mb-3">
+        <div className={styles.integrationApi}>
           <IntegrationApiDetails dict={dict} url={keys.integrationApiUrl} />
         </div>
       )}
