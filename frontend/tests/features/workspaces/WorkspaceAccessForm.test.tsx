@@ -223,6 +223,33 @@ describe('WorkspaceAccessForm', () => {
     expect(saveButton()).toBeDisabled();
   });
 
+  it('words each not-signed-in alert by how many it names, not by how many are picked', async () => {
+    const user = userEvent.setup();
+    renderForm();
+
+    await pick(
+      user,
+      foundPerson(),
+      foundPerson({ subject: 'a', displayName: 'Ann', sobaUserId: null }),
+      foundPerson({ subject: 'b', displayName: 'Bo', sobaUserId: null, guid: null }),
+    );
+    expect(screen.getByTestId('member-not-signed-in')).toHaveTextContent(
+      t.notSignedInOne.replace('{name}', 'Ann'),
+    );
+    expect(screen.getByTestId('member-not-signed-in-no-id')).toHaveTextContent(
+      t.notSignedInNoIdOne.replace('{name}', 'Bo'),
+    );
+
+    await pick(
+      user,
+      foundPerson({ subject: 'a', displayName: 'Ann', sobaUserId: null }),
+      foundPerson({ subject: 'c', displayName: 'Cy', sobaUserId: null }),
+    );
+    expect(screen.getByTestId('member-not-signed-in')).toHaveTextContent(
+      t.notSignedInMany.replace('{names}', 'Ann, Cy'),
+    );
+  });
+
   it('names who could not be added, keeps the form open, and only retries them', async () => {
     const user = userEvent.setup();
     mockAccessApi.addWorkspaceAccess
@@ -262,6 +289,52 @@ describe('WorkspaceAccessForm', () => {
       userId: 'user-other',
       groupIds: [REVIEWERS.id],
     });
+    expect(mockAccessApi.setWorkspaceAccessGroups).not.toHaveBeenCalled();
+    // One person each time: the retry does not count the person added before it.
+    const successes = mockAddNotification.mock.calls.filter(([n]) => n.type === 'success');
+    expect(successes.map(([n]) => n.text)).toEqual([t.addSuccess, t.addSuccess]);
+  });
+
+  it('on a retry, saves the groups now ticked for people an earlier try added', async () => {
+    const user = userEvent.setup();
+    mockAccessApi.addWorkspaceAccess
+      .mockResolvedValueOnce(REVIEWER)
+      .mockRejectedValueOnce(new ApiError('Request failed (500)', 500))
+      .mockResolvedValueOnce({ ...REVIEWER, membershipId: 'm-other' });
+    mockAccessApi.setWorkspaceAccessGroups.mockResolvedValue(REVIEWER);
+    renderForm();
+
+    await pick(
+      user,
+      foundPerson(),
+      foundPerson({ subject: 'other', displayName: 'Other Person', sobaUserId: 'user-other' }),
+    );
+    await user.click(await screen.findByRole('checkbox', { name: REVIEWERS.name }));
+    await user.click(saveButton());
+    await waitFor(() =>
+      expect(mockAddNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'error', text: `Other Person: ${t.addError}` }),
+      ),
+    );
+
+    await user.click(groupBox(ADMINS.name));
+    await user.click(saveButton());
+
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(mockAccessApi.setWorkspaceAccessGroups).toHaveBeenCalledWith(
+      'token',
+      WORKSPACE_ID,
+      REVIEWER.membershipId,
+      [REVIEWERS.id, ADMINS.id],
+    );
+    expect(mockAccessApi.addWorkspaceAccess).toHaveBeenCalledTimes(3);
+    expect(mockAccessApi.addWorkspaceAccess).toHaveBeenLastCalledWith('token', WORKSPACE_ID, {
+      userId: 'user-other',
+      groupIds: [REVIEWERS.id, ADMINS.id],
+    });
+    expect(mockAddNotification).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: 'success', text: '2 people added successfully.' }),
+    );
   });
 
   it('says why when the directory account cannot be confirmed, and adds no one', async () => {

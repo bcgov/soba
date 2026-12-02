@@ -26,6 +26,7 @@ import { useWorkspaceAccessWriter } from '../data/useWorkspaceAccessWriter';
 import { useWorkspaceGroups } from '../data/useWorkspaceGroups';
 import { TabFormSection, TabFormUnavailable } from './TabForm';
 import styles from './WorkspaceForm.module.css';
+import { fillTemplate } from '@/src/shared/util/stringUtils';
 
 /** The groups API's largest page; a workspace with more lists only these. */
 const GROUP_CHOICES_LIMIT = 100;
@@ -34,6 +35,15 @@ const keyOf = (person: UserSearchUser) => `${person.identityProvider}:${person.s
 
 const nameOf = (person: UserSearchUser) =>
   person.displayName ?? person.email ?? person.username ?? person.subject;
+
+/** A person an earlier try added, and the groups they were last saved with. */
+interface AddedPerson {
+  membershipId: string;
+  groupIds: string[];
+}
+
+const sameGroups = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((id) => b.includes(id));
 
 export interface WorkspaceAccessFormProps {
   dict: Dictionary;
@@ -155,8 +165,11 @@ function MemberFields({
   const [picked, setPicked] = useState<UserSearchUser[]>([]);
   /** Users made for picked people, so trying again after a failed add only adds. */
   const [madeIds, setMadeIds] = useState<Record<string, string>>({});
-  /** People added by an earlier try that failed for others; trying again skips them. */
-  const [addedKeys, setAddedKeys] = useState<string[]>([]);
+  /**
+   * People added by an earlier try that failed for others. Trying again skips them, or saves the
+   * groups now checked if those changed.
+   */
+  const [addedPeople, setAddedPeople] = useState<Record<string, AddedPerson>>({});
   const [groupIds, setGroupIds] = useState<string[]>(
     () => member?.groups.map((group) => group.id) ?? [],
   );
@@ -175,8 +188,8 @@ function MemberFields({
   const withoutGuid = notSignedIn.filter((person) => !person.guid);
   const hasPeople = member !== null || (picked.length > 0 && withoutGuid.length === 0);
   const canSave = Boolean(token) && hasPeople && chosen.length > 0 && !saving;
-  // One person keeps the singular wording; several are named.
-  const single = picked.length === 1;
+  // With one person picked, messages need not say who; with several, they name whom they mean.
+  const severalPicked = picked.length > 1;
 
   /** The user to add: the picked person's own, or one made for them. */
   const userIdToAdd = async (
@@ -202,36 +215,54 @@ function MemberFields({
 
   const addPicked = async (activeToken: string) => {
     const made = { ...madeIds };
-    const added = [...addedKeys];
+    const added = { ...addedPeople };
     const failures: { person: UserSearchUser; err: unknown }[] = [];
-    const toAdd = picked.filter((person) => !added.includes(keyOf(person)));
-    // Each person is added on their own, so one refusal leaves the others added.
+    // Someone already added in the groups checked has nothing left to save.
+    const toSave = picked.filter((person) => {
+      const earlier = added[keyOf(person)];
+      return !earlier || !sameGroups(earlier.groupIds, chosen);
+    });
+    // Each person is saved on their own, so one refusal leaves the others saved.
     const results = await Promise.allSettled(
-      toAdd.map(async (person) =>
-        writer.add(activeToken, await userIdToAdd(activeToken, person, made), chosen),
-      ),
+      toSave.map(async (person): Promise<string> => {
+        const earlier = added[keyOf(person)];
+        if (earlier) {
+          await writer.setGroups(activeToken, earlier.membershipId, chosen);
+          return earlier.membershipId;
+        }
+        const userId = await userIdToAdd(activeToken, person, made);
+        const result = await writer.add(activeToken, userId, chosen);
+        if (result.status !== 'applied') throw new Error('The person was not added');
+        return result.value.membershipId;
+      }),
     );
+    let savedNow = 0;
     results.forEach((result, index) => {
-      const person = toAdd[index];
-      if (result.status === 'fulfilled') added.push(keyOf(person));
-      else failures.push({ person, err: result.reason });
+      const person = toSave[index];
+      if (result.status === 'fulfilled') {
+        added[keyOf(person)] = { membershipId: result.value, groupIds: chosen };
+        savedNow += 1;
+      } else {
+        failures.push({ person, err: result.reason });
+      }
     });
     setMadeIds(made);
-    setAddedKeys(added);
+    setAddedPeople(added);
 
-    const addedNow = picked.filter((person) => added.includes(keyOf(person))).length;
+    // Only the people saved by this try: those from an earlier one were already reported.
     const successText =
-      addedNow === 1 ? t.addSuccess : t.addSuccessMany.replace('{count}', String(addedNow));
+      savedNow === 1
+        ? t.addSuccess
+        : fillTemplate(t.addSuccessMany, { count: savedNow.toString() });
+    if (savedNow > 0) addNotification({ text: successText, type: 'success' });
     if (failures.length === 0) {
-      addNotification({ text: successText, type: 'success' });
       onDone();
       return;
     }
-    if (addedNow > 0) addNotification({ text: successText, type: 'success' });
     for (const { person, err } of failures) {
       const reason = failureText(err, t.addError);
       addNotification({
-        text: single ? reason : `${nameOf(person)}: ${reason}`,
+        text: severalPicked ? `${nameOf(person)}: ${reason}` : reason,
         type: 'error',
         consoleError: err,
       });
@@ -271,7 +302,18 @@ function MemberFields({
     saveLabel = picked.length > 1 ? t.addMany.replace('{count}', String(picked.length)) : t.add;
   }
   if (saving) saveLabel = t.saving;
-  const names = (people: UserSearchUser[]) => people.map(nameOf).join(', ');
+  /**
+   * An alert about some of the people picked. Its grammar follows how many it lists, and it names
+   * them unless they are the only person picked.
+   */
+  const alertText = (
+    people: UserSearchUser[],
+    wording: { unnamed: string; one: string; many: string },
+  ) => {
+    if (!severalPicked) return wording.unnamed;
+    if (people.length === 1) return fillTemplate(wording.one, { name: nameOf(people[0]) });
+    return fillTemplate(wording.many, { names: people.map(nameOf).join(', ') });
+  };
 
   return (
     <>
@@ -297,9 +339,11 @@ function MemberFields({
         {withGuid.length > 0 && (
           <InlineAlert
             title={t.notSignedInTitle}
-            description={
-              single ? t.notSignedIn : t.notSignedInMany.replace('{names}', names(withGuid))
-            }
+            description={alertText(withGuid, {
+              unnamed: t.notSignedIn,
+              one: t.notSignedInOne,
+              many: t.notSignedInMany,
+            })}
             variant="info"
             data-testid="member-not-signed-in"
           />
@@ -307,11 +351,11 @@ function MemberFields({
         {withoutGuid.length > 0 && (
           <InlineAlert
             title={t.notSignedInTitle}
-            description={
-              single
-                ? t.notSignedInNoId
-                : t.notSignedInNoIdMany.replace('{names}', names(withoutGuid))
-            }
+            description={alertText(withoutGuid, {
+              unnamed: t.notSignedInNoId,
+              one: t.notSignedInNoIdOne,
+              many: t.notSignedInNoIdMany,
+            })}
             variant="info"
             data-testid="member-not-signed-in-no-id"
           />

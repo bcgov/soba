@@ -236,6 +236,8 @@
       "notSignedInTitle": "Pas encore connectée",
       "notSignedIn": "Cette personne ne s'est pas encore connectée à CHEFS. L'ajouter crée son compte CHEFS, qu'elle utilisera lors de sa première connexion.",
       "notSignedInNoId": "Cette personne ne s'est pas encore connectée à CHEFS, et l'annuaire n'a fourni aucun identifiant pour créer son compte. Elle pourra être ajoutée après sa première connexion.",
+      "notSignedInOne": "{name} : cette personne ne s'est pas encore connectée à CHEFS. L'ajouter crée son compte CHEFS, qu'elle utilisera lors de sa première connexion.",
+      "notSignedInNoIdOne": "{name} : cette personne ne s'est pas encore connectée à CHEFS, et l'annuaire n'a fourni aucun identifiant pour créer son compte. Retirez-la pour ajouter les autres; elle pourra être ajoutée après sa première connexion.",
       "notSignedInMany": "{names} ne se sont pas encore connectées à CHEFS. Les ajouter crée leurs comptes CHEFS, qu'elles utiliseront lors de leur première connexion.",
       "notSignedInNoIdMany": "{names} ne se sont pas encore connectées à CHEFS, et l'annuaire n'a fourni aucun identifiant pour créer leurs comptes. Retirez-les pour ajouter les autres; elles pourront être ajoutées après leur première connexion.",
       "unnamed": "Utilisateur sans nom",

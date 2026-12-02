@@ -3,6 +3,7 @@
 import { useCallback } from 'react';
 import { useSWRConfig } from 'swr';
 import type { WriteOutcome } from '@/src/shared/api/dataContracts';
+import type { WorkspaceAccessMember } from '@/src/types/workspaceAccess';
 import { addWorkspaceAccess, removeWorkspaceAccess, setWorkspaceAccessGroups } from './accessApi';
 import { WORKSPACE_ACCESS_KEY } from './useWorkspaceAccess';
 import { WORKSPACE_GROUPS_KEY } from './useWorkspaceGroups';
@@ -25,10 +26,14 @@ export function useWorkspaceAccessWriter(workspaceId: string) {
   );
 
   const add = useCallback(
-    async (token: string, userId: string, groupIds: string[]): Promise<WriteOutcome<void>> => {
-      await addWorkspaceAccess(token, workspaceId, { userId, groupIds });
+    async (
+      token: string,
+      userId: string,
+      groupIds: string[],
+    ): Promise<WriteOutcome<WorkspaceAccessMember>> => {
+      const member = await addWorkspaceAccess(token, workspaceId, { userId, groupIds });
       await refresh();
-      return { status: 'applied', value: undefined };
+      return { status: 'applied', value: member };
     },
     [workspaceId, refresh],
   );
