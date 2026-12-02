@@ -78,14 +78,12 @@ export const integrationPublicRateLimit = rateLimit({
 });
 
 /**
- * Integration requests that fail gateway JWT verification, counted per address. Verified requests
- * are taken back off the count when they finish, so traffic the gateway signed does not use it.
+ * Integration requests that fail gateway JWT verification, counted per address. Runs only after the
+ * failure, so traffic the gateway signed neither uses this limit nor is refused by it.
  * Env: RATE_LIMIT_PUBLIC_WINDOW_MS (default 60 000), RATE_LIMIT_PUBLIC_MAX (default 200).
  */
 export const integrationUnverifiedRateLimit = rateLimit({
   ...defaults,
   windowMs: env.getRateLimitPublicWindowMs() ?? 60_000,
   max: env.getRateLimitPublicMax() ?? 200,
-  skipSuccessfulRequests: true,
-  requestWasSuccessful: (req) => Boolean(req.integrationClientId),
 });

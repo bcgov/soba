@@ -15,8 +15,10 @@ import {
   credentialTypeAssignments,
   workspaceCredentials,
 } from '../schema/workspaceCredential';
+import { forms } from '../schema';
 import { sobaSchema } from '../schema/sobaSchema';
 import type { IssuedApiKey } from '../../integrations/credential-issuer/CredentialIssuerAdapter';
+import { liveForm } from './liveRows';
 
 /** Who a key belongs to: the workspace, or one of its forms. */
 export type CredentialOwner = { workspaceId: string; formId: string | null };
@@ -81,7 +83,10 @@ const assignTypes = (tx: DbOrTx, key: KeyRef, types: CredentialType[]) =>
 
 const sortedTypes = (types: CredentialType[]) => [...types].sort((a, b) => a.localeCompare(b));
 
-/** Only a configured issuer's live, active API credentials may authenticate incoming requests. */
+/**
+ * Only a configured issuer's live, active API credentials may authenticate incoming requests. A
+ * form's key stops working while its form is deleted.
+ */
 export const findActiveApiCredential = async (
   issuerCode: string,
   clientId: string,
@@ -89,12 +94,15 @@ export const findActiveApiCredential = async (
   const rows = await db
     .select(credentialSelection)
     .from(workspaceCredentials)
+    // A workspace's key has no form, so the outer join keeps it.
+    .leftJoin(forms, eq(forms.id, workspaceCredentials.formId))
     .where(
       and(
         eq(workspaceCredentials.issuerCode, issuerCode),
         eq(workspaceCredentials.clientId, clientId),
         eq(workspaceCredentials.status, 'active'),
         live,
+        liveForm,
       ),
     )
     .limit(1);

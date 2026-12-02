@@ -56,9 +56,8 @@ same per-release gateway lock. The gateway job checks out the PR source ref so t
 configuration matches the deployed feature code.
 
 `values-pr.yaml` sets the PR gateway ID and product environment appId, and the PR Vault secret holds
-the issuer account for that gateway. PR Close reads the gateway ID from the deployed backend's
-ConfigMap before uninstalling the release. If gateway cleanup fails, the release remains available
-for a retry.
+the issuer account for that gateway. PR Close reads the gateway ID from `values-pr.yaml`. A failed
+gateway cleanup does not stop the release being uninstalled, and can be retried after it.
 
 The CI key for automated health checks, `APS_INTEGRATION_HEALTH_API_KEY`, is a secret on the GitHub
 environment: a dedicated key approved for that Product Environment, never a GWA management client

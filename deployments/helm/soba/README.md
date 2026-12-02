@@ -692,7 +692,7 @@ Dev, PR, test, UAT and prod run `aps-credential-issuer-v3` with `backend.feature
 PRs have their own gateway and product environment, set in `values-pr.yaml`, and their own Vault
 secret, selected by the GitHub `pr` environment's `VAULT_SECRET_PATH`, which holds the issuer
 account for the PR gateway. The gateway job publishes to the gateway and admits the appId in the
-deployed backend's ConfigMap, and PR Close reads the same gateway ID to remove the routes. APS
+deployed backend's ConfigMap. PR Close removes the routes from the gateway in `values-pr.yaml`. APS
 consumers remain after the PR closes. Follow
 [Obtain the product environment appId](../../../docs/credential-issuer.md#obtain-the-product-environment-appid)
 to look up the appId for a deployment's gateway.

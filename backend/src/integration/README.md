@@ -58,10 +58,13 @@ integration check. NetworkPolicy and protected transport remain necessary for th
 it returns the credential's metadata and the request's method, path and IP. No raw API key is stored.
 Missing gateway configuration, or signing keys that cannot be read, fail closed with 503. An
 invalid JWT returns 401; one naming a key the key set does not hold returns 401, or 503 while the
-key set's fetch limit (10 a minute) is spent. A credential that is inactive, or whose workspace or
-form does not have the `api-keys` feature, returns 401. `/me` is rate-limited per gateway consumer
-(`RATE_LIMIT_API_*`), counted before the credential lookup, and its requests that fail gateway
-verification per address. `/health`, `/openapi.json` and unknown paths are limited per address
+key set's fetch limit (10 a minute) is spent. A credential that is inactive, whose form is deleted, or
+whose workspace or form does not have the `api-keys` feature, returns 401. A key is inactive while it
+is being regenerated or deleted, and while its outcome is `unknown`: the issuer may already have
+replaced it. `/me` is rate-limited per gateway consumer
+(`RATE_LIMIT_API_*`), counted before the credential lookup. Its requests that fail gateway
+verification are limited per address, counted after they fail, so they cannot block requests the
+gateway signed. `/health`, `/openapi.json` and unknown paths are limited per address
 (`RATE_LIMIT_PUBLIC_*`), which through the gateway all consumers share.
 `/health` and `/openapi.json` need no credential at the backend; the gateway requires an API key,
 so the spec declares the key on every operation.

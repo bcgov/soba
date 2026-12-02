@@ -10,7 +10,6 @@ import { gatewayClientId } from '../middleware/gatewayJwt';
 import {
   integrationConsumerRateLimit,
   integrationPublicRateLimit,
-  integrationUnverifiedRateLimit,
 } from '../../core/middleware/rateLimit';
 
 const router = express.Router();
@@ -39,7 +38,6 @@ router.get('/openapi.json', integrationPublicRateLimit, (_req, res) => {
 // Identity introspection only; resource access requires additional per-request authorization.
 router.get(
   '/me',
-  integrationUnverifiedRateLimit,
   verifyIntegrationGateway,
   integrationConsumerRateLimit,
   resolveIntegrationCredential,

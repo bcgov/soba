@@ -2,16 +2,23 @@ import { asyncHandler } from '../../core/api/shared/asyncHandler';
 import { findActiveApiCredential } from '../../core/db/repos/workspaceCredentialRepo';
 import { resolveDefaultCredentialIssuerCode } from '../../core/integrations/credential-issuer/CredentialIssuerRegistry';
 import { UnauthorizedError } from '../../core/errors';
+import { integrationUnverifiedRateLimit } from '../../core/middleware/rateLimit';
 import { Features } from '../../core/db/codes';
 import { isFeatureAvailable } from '../../core/services/featureAvailabilityService';
 import { gatewayClientId } from './gatewayJwt';
 
 /**
  * Verify the gateway JWT and record its signed consumer identity. Unsigned X-Consumer-* headers and
- * the original API key are not used for identity.
+ * the original API key are not used for identity. Only a request that fails here is counted per
+ * address, so failures cannot block requests the gateway signed.
  */
-export const verifyIntegrationGateway = asyncHandler(async (req, _res, next) => {
-  req.integrationClientId = await gatewayClientId(req.headers['gw-jwt']);
+export const verifyIntegrationGateway = asyncHandler(async (req, res, next) => {
+  try {
+    req.integrationClientId = await gatewayClientId(req.headers['gw-jwt']);
+  } catch (error) {
+    integrationUnverifiedRateLimit(req, res, (limitError?: unknown) => next(limitError ?? error));
+    return;
+  }
   next();
 });
 
