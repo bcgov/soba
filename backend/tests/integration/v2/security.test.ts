@@ -250,6 +250,12 @@ describe('Published specification', () => {
     expect(page.status).toBe(200);
     expect(page.text).not.toContain('download-url-wrapper { display: none }');
   });
+
+  it('does not have the docs page send spec URLs to an outside validator', async () => {
+    const init = await request(staffApp).get('/chefs/api/docs/swagger-ui-init.js');
+    expect(init.status).toBe(200);
+    expect(init.text).toContain('"validatorUrl": null');
+  });
 });
 
 describe('Rate limits', () => {

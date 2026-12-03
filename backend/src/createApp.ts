@@ -91,6 +91,8 @@ export const createApp = () => {
       // Without explorer, swagger-ui-express hides the spec selector.
       explorer: true,
       swaggerOptions: {
+        // Otherwise the page sends the spec's URL to validator.swagger.io.
+        validatorUrl: null,
         urls: [
           { url: apiSpecPath, name: 'Backend API v1' },
           { url: integrationSpecPath, name: INTEGRATION_API_DOCS_NAME },
