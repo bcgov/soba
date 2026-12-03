@@ -88,6 +88,8 @@ const submitterForm = (overrides: Record<string, unknown> = {}) => ({
   allowSubmitterRevision: false,
   allowSubmitterEmailCopy: false,
   showConfirmationId: true,
+  allowSubmissionUrlSharing: false,
+  hideSubmissionContentOnSuccess: false,
   ...overrides,
 });
 
@@ -488,7 +490,7 @@ describe('submit reads to start a submission', () => {
     const res = await signedIn().get('/api/v1/submit/forms/f1');
     expect(res.status).toBe(200);
     // The confirmation settings are read by submit-mode rules but not sent with the form.
-    const { allowSubmitterEmailCopy, showConfirmationId, ...sent } = submitterForm();
+    const { allowSubmitterEmailCopy, showConfirmationId, allowSubmissionUrlSharing, hideSubmissionContentOnSuccess, ...sent } = submitterForm();
     expect(allowSubmitterEmailCopy).toBe(false);
     expect(showConfirmationId).toBe(true);
     expect(res.body).toEqual(sent);

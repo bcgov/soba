@@ -42,17 +42,15 @@ export async function getSubmissionConfirmationMetadata(
   const isPublic = audience.mode === 'public';
 
   // Get confirmation settings for the form (falls back to workspace defaults)
-  const confirmationSettings = await findConfirmationSettings(workspaceId, formId);
-  if (!confirmationSettings) return null;
+  const settingsRow = await findConfirmationSettings(workspaceId, formId);
+  if (!settingsRow) return null;
+
+  // Use form-specific settings if set; otherwise use workspace defaults
+  const settings = settingsRow.own ?? settingsRow.workspace;
 
   return {
     formId,
     isPublic,
-    confirmationSettings: {
-      allowSubmitterEmailCopy: confirmationSettings.allowSubmitterEmailCopy,
-      showConfirmationId: confirmationSettings.showConfirmationId,
-      allowSubmissionUrlSharing: confirmationSettings.allowSubmissionUrlSharing,
-      hideSubmissionContentOnSuccess: confirmationSettings.hideSubmissionContentOnSuccess,
-    },
+    confirmationSettings: settings,
   };
 }

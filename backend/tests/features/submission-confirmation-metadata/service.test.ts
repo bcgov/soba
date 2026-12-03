@@ -33,6 +33,11 @@ describe('getSubmissionConfirmationMetadata service', () => {
     allowSubmissionUrlSharing: false,
     hideSubmissionContentOnSuccess: false,
   };
+  const mockSettingsRow = {
+    own: mockSettings,
+    workspace: mockSettings,
+    inherit: false,
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -41,7 +46,7 @@ describe('getSubmissionConfirmationMetadata service', () => {
   it('returns metadata with isPublic=true for form-level public audience', async () => {
     (formRepo.getFormById as jest.Mock).mockResolvedValueOnce(mockForm);
     (audienceRepo.findFormAudience as jest.Mock).mockResolvedValueOnce(mockPublicAudience);
-    (confirmationRepo.findConfirmationSettings as jest.Mock).mockResolvedValueOnce(mockSettings);
+    (confirmationRepo.findConfirmationSettings as jest.Mock).mockResolvedValueOnce(mockSettingsRow);
 
     const result = await getSubmissionConfirmationMetadata(workspaceId, formId);
 
@@ -55,7 +60,7 @@ describe('getSubmissionConfirmationMetadata service', () => {
   it('returns metadata with isPublic=false for private form and workspace', async () => {
     (formRepo.getFormById as jest.Mock).mockResolvedValueOnce(mockForm);
     (audienceRepo.findFormAudience as jest.Mock).mockResolvedValueOnce(mockPrivateAudience);
-    (confirmationRepo.findConfirmationSettings as jest.Mock).mockResolvedValueOnce(mockSettings);
+    (confirmationRepo.findConfirmationSettings as jest.Mock).mockResolvedValueOnce(mockSettingsRow);
 
     const result = await getSubmissionConfirmationMetadata(workspaceId, formId);
 
@@ -69,7 +74,7 @@ describe('getSubmissionConfirmationMetadata service', () => {
   it('returns isPublic=true when form inherits public workspace audience', async () => {
     (formRepo.getFormById as jest.Mock).mockResolvedValueOnce(mockForm);
     (audienceRepo.findFormAudience as jest.Mock).mockResolvedValueOnce(mockPublicWorkspaceAudience);
-    (confirmationRepo.findConfirmationSettings as jest.Mock).mockResolvedValueOnce(mockSettings);
+    (confirmationRepo.findConfirmationSettings as jest.Mock).mockResolvedValueOnce(mockSettingsRow);
 
     const result = await getSubmissionConfirmationMetadata(workspaceId, formId);
 
@@ -111,13 +116,19 @@ describe('getSubmissionConfirmationMetadata service', () => {
       allowSubmissionUrlSharing: true,
       hideSubmissionContentOnSuccess: true,
     };
+    const customSettingsRow = {
+      own: customSettings,
+      workspace: customSettings,
+      inherit: false,
+    };
 
     (formRepo.getFormById as jest.Mock).mockResolvedValueOnce(mockForm);
     (audienceRepo.findFormAudience as jest.Mock).mockResolvedValueOnce(mockPublicAudience);
-    (confirmationRepo.findConfirmationSettings as jest.Mock).mockResolvedValueOnce(customSettings);
+    (confirmationRepo.findConfirmationSettings as jest.Mock).mockResolvedValueOnce(customSettingsRow);
 
     const result = await getSubmissionConfirmationMetadata(workspaceId, formId);
 
     expect(result?.confirmationSettings).toEqual(customSettings);
   });
 });
+

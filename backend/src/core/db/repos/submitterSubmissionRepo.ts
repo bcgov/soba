@@ -138,6 +138,8 @@ export const findSubmitterSubmission = async (
       allowSubmitterRevision,
       allowSubmitterEmailCopy,
       showConfirmationId,
+      allowSubmissionUrlSharing: row.allowSubmissionUrlSharing,
+      hideSubmissionContentOnSuccess: row.hideSubmissionContentOnSuccess,
     },
   };
 };
