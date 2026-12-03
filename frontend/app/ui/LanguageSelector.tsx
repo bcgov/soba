@@ -20,7 +20,7 @@ export function LanguageSelector({
   const selectedLabel = options.find((option) => option.value === locale)?.label ?? locale;
 
   return (
-    <Dropdown className={styles.languageSelector} align="end">
+    <Dropdown align="end">
       <Dropdown.Toggle
         id="lang-selector"
         data-testid="lang-selector"
@@ -32,19 +32,25 @@ export function LanguageSelector({
         {selectedLabel}
       </Dropdown.Toggle>
       <Dropdown.Menu className={styles.menu}>
-        {options.map((option) => (
-          <Dropdown.Item
-            as="button"
-            className="px-2"
-            key={option.value}
-            data-testid={`lang-option-${option.value}`}
-            active={option.value === locale}
-            aria-current={option.value === locale ? 'true' : undefined}
-            onClick={() => onChange(option.value)}
-          >
-            {option.label}
-          </Dropdown.Item>
-        ))}
+        {options.map((option) => {
+          const isCurrent = option.value === locale;
+          return (
+            // `active` sets aria-selected, which ARIA does not allow on a button.
+            <Dropdown.Item
+              as="button"
+              type="button"
+              className={isCurrent ? 'active' : undefined}
+              key={option.value}
+              data-testid={`lang-option-${option.value}`}
+              aria-current={isCurrent ? 'true' : undefined}
+              onClick={() => {
+                if (!isCurrent) onChange(option.value);
+              }}
+            >
+              {option.label}
+            </Dropdown.Item>
+          );
+        })}
       </Dropdown.Menu>
     </Dropdown>
   );

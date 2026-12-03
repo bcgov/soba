@@ -75,6 +75,14 @@
   }
 }
 
+.controls {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--layout-margin-medium);
+}
+
 .userDrop {
   /* Flex layout keeps the person icon, name, and caret aligned regardless of
      Bootstrap `.btn` defaults or Form.io's injected global CSS. */
@@ -123,4 +131,5 @@
 .limitText {
   max-width: 100px;
   display: inline-block;
+  margin-inline: var(--layout-margin-small);
 }
