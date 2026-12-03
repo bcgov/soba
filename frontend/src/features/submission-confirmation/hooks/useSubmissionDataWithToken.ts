@@ -21,8 +21,10 @@ import { useCallToken } from '@/src/shared/api/callToken';
 import type { SobaFetchOptions } from '@/src/shared/api/sobaFetch';
 import type {
   SubmitSubmissionResponse,
-  SubmissionDataDocument,
 } from '@/src/types/submissions';
+import type {
+  SubmissionDataDocument,
+} from '@/src/types/forms';
 import { useSubmissionAccessToken } from '../hooks/useSubmissionAccessToken';
 import { FormType } from '@formio/react';
 

@@ -113,7 +113,31 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
         </div>
       );
     }
-    if (error) return <SubmissionLoadAlert error={error} />;
+    if (error) {
+      // On the confirmation screen, 401 is an expected state (token unavailable/expired)
+      // Show a user-friendly message instead of an error
+      if (success && error.kind === 'forbidden') {
+        return (
+          <div data-testid="submission-success-static">
+            <div className="mb-3">
+              <InlineAlert
+                variant="success"
+                role="status"
+                title={dict.submission.success.message}
+              />
+            </div>
+            <InlineAlert
+              variant="info"
+              role="status"
+              title={dict.submission.loadError}
+              description="Your submission was successfully received."
+              data-testid="submission-confirmation-data-unavailable"
+            />
+          </div>
+        );
+      }
+      return <SubmissionLoadAlert error={error} />;
+    }
     if (isLoading) return <CenteredProgress label={dict.general.loading} />;
     return <SubmissionLoadAlert error={{ kind: 'notFound', cause: null }} />;
   };

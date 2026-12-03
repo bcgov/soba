@@ -53,8 +53,8 @@ export function extractAndStripToken(
 } {
   // Both token and expiry must be present to consider it valid
   const hasValidToken = !!response.submissionAccessToken && !!response.expiresAt;
-  const token = hasValidToken ? response.submissionAccessToken : null;
-  const expiresAtMs = hasValidToken ? response.expiresAt : null;
+  const token: string | null = hasValidToken ? response.submissionAccessToken ?? null : null;
+  const expiresAtMs: number | null = hasValidToken ? response.expiresAt ?? null : null;
 
   // Create a copy without the sensitive fields
   const { submissionAccessToken, expiresAt, ...cleanedResponse } = response;

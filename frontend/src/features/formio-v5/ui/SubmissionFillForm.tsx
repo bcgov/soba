@@ -31,6 +31,7 @@ import { useSubmitterPrint } from '@/src/features/templates/data/useSubmissionPr
 import { printBaseName } from '@/src/features/templates/printFileName';
 import { PrintMarks } from '@/src/features/templates/ui/PrintMarks';
 import { PrintSubmissionButton } from '@/src/features/templates/ui/PrintSubmissionButton';
+import { useTokenAwareSubmit } from '@/src/features/submission-confirmation/hooks/useTokenAwareSubmit';
 import { LeaveGuard } from '@/src/components/LeaveGuard';
 import { usePageHeading } from '@/src/components/PageHeader';
 import type {
@@ -159,6 +160,7 @@ export function SubmissionFillForm({
     open: openShown,
   });
   const { busy, held, opened, save: saveStatus } = writer.status;
+  const { processSubmitResponse } = useTokenAwareSubmit(submissionId);
   const formatTime = useFormatTime();
   usePageHeading({ heading: snapshot.form.name });
 
@@ -302,6 +304,14 @@ export function SubmissionFillForm({
           addNotification({ text: labels.submitSuccess, type: 'success' });
           // Lets BCGovFile forget the browser's records of the files this submission now holds.
           formInstanceRef.current?.emit('submitDone', submission);
+          
+          // Extract and store access token (Phase 4 integration)
+          const tokenResult = processSubmitResponse(outcome);
+          if (tokenResult.tokenError) {
+            // Log but don't block flow - token unavailable is handled by backend
+            console.warn(`Submit token storage failed: ${tokenResult.tokenError}`);
+          }
+          
           // Straight to the confirmation. replace, so Back does not return to the fill page of a
           // submitted record.
           router.replace(`${submissionPath}/success`);
