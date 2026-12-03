@@ -14,28 +14,40 @@ you installed it elsewhere.
 
 The public plan defaults to the SOBA test API at
 `submit-test-api.apps.gold.devops.gov.bc.ca`. It sends anonymous API requests
-and requires no Playwright setup or environment file.
+and requires no Playwright setup.
 
-Replace `YOUR_PUBLIC_FORM_UUID` with the ID of a published public form in the
-test environment. Choose an answer file whose keys match the form.
+Before running the commands below, create
+`jmeter/.env.soba-jmeter-public.properties`. The `-q` option loads this file
+for the API host and form ID. The file is Git-ignored, so each developer
+creates a local copy. Replace the placeholder with the ID of a published
+public form in the test environment.
+
+```properties
+api_host=submit-test-api.apps.gold.devops.gov.bc.ca
+form_id=YOUR_PUBLIC_FORM_UUID
+```
+
+Choose an answer file whose keys match the form. You can also pass the form ID
+directly with `-Jform_id=YOUR_PUBLIC_FORM_UUID` when running without the
+properties file.
 
 ### One submission
 
 ```powershell
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-& '.\apache-jmeter-5.4.1\bin\jmeter.bat' -n -t '.\Chefs-Public.jmx' '-Jform_id=YOUR_PUBLIC_FORM_UUID' '-Jdata_file=test-load-100.csv' -l ".\public-results-$stamp.jtl" -e -o ".\public-report-$stamp"
+& '.\apache-jmeter-5.4.1\bin\jmeter.bat' -n -t '.\Chefs-Public.jmx' -q '.\.env.soba-jmeter-public.properties' '-Jdata_file=test-load-100.csv' -l ".\public-results-$stamp.jtl" -e -o ".\public-report-$stamp"
 ```
 
 ### 100 submissions
 
 ```powershell
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-& '.\apache-jmeter-5.4.1\bin\jmeter.bat' -n -t '.\Chefs-Public.jmx' '-Jform_id=YOUR_PUBLIC_FORM_UUID' '-Jdata_file=test-load-100.csv' -Jthreads=10 -Jloops=10 -l ".\public-results-$stamp.jtl" -e -o ".\public-report-$stamp"
+& '.\apache-jmeter-5.4.1\bin\jmeter.bat' -n -t '.\Chefs-Public.jmx' -q '.\.env.soba-jmeter-public.properties' '-Jdata_file=test-load-100.csv' -Jthreads=10 -Jloops=10 -l ".\public-results-$stamp.jtl" -e -o ".\public-report-$stamp"
 ```
 
 ## Protected forms
 
-Create a private `jmeter/.env.soba-jmeter-prod.properties` file. For the test
+Create a private `jmeter/.env.soba-jmeter-protected.properties` file. For the test
 environment, use the values below and replace the form UUID.
 
 ```properties
@@ -67,7 +79,7 @@ precedence when enabled. Keep credentials and tokens out of Git.
 
 ```powershell
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-& '.\apache-jmeter-5.4.1\bin\jmeter.bat' -n -t '.\Chefs.jmx' -q '.\.env.soba-jmeter-prod.properties' '-Jdata_file=test-load-100.csv' -Jthreads=10 -Jloops=10 -l ".\protected-results-$stamp.jtl" -e -o ".\protected-report-$stamp"
+& '.\apache-jmeter-5.4.1\bin\jmeter.bat' -n -t '.\Chefs.jmx' -q '.\.env.soba-jmeter-protected.properties' '-Jdata_file=test-load-100.csv' -Jthreads=10 -Jloops=10 -l ".\protected-results-$stamp.jtl" -e -o ".\protected-report-$stamp"
 ```
 
 For a smoke test, use `-Jthreads=1 -Jloops=1`.
@@ -150,3 +162,26 @@ Import-Csv (Get-ChildItem public-results-*.jtl | Sort-Object LastWriteTime -Desc
 
 The `elapsed` column is in milliseconds. A successful submission has two
 successful samples, one to open it and one to submit its answers.
+
+### Submission counts
+
+Run this from the repository's `jmeter` folder to summarize the latest
+public or protected run.
+
+```powershell
+$run = Get-ChildItem -File -Filter '*.jtl' |
+    Sort-Object LastWriteTime -Descending |
+    Select-Object -First 1
+$rows = Import-Csv -LiteralPath $run.FullName
+$submitted = @($rows | Where-Object label -eq 'SOBA submit form answers')
+[pscustomobject]@{
+    Run        = $run.Name
+    Attempted  = $submitted.Count
+    Successful = @($submitted | Where-Object success -eq 'true').Count
+    Failed     = @($submitted | Where-Object success -eq 'false').Count
+    OpenFailed = @($rows | Where-Object { $_.label -eq 'SOBA open submission' -and $_.success -eq 'false' }).Count
+}
+```
+
+`Attempted` counts requests that tried to submit answers. `OpenFailed` counts
+submissions that failed to open, so their answers were never sent.
