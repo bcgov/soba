@@ -7,15 +7,17 @@ import {
   type SortToken,
 } from '@soba/lib';
 import { db, type DbOrTx, type Tx } from '../client';
-import { collated, likePattern, orderByForSort, type SortColumns } from '../listSort';
+import { collated, exactPattern, likePattern, orderByForSort, type SortColumns } from '../listSort';
 import { readListPage } from '../listRead';
 import {
   appUsers,
   workspaceGroupMemberships,
+  WORKSPACE_GROUP_WORKSPACE_NAME_UNIQUE,
   workspaceGroupRoles,
   workspaceGroups,
   workspaceMemberships,
 } from '../schema';
+import { isUniqueViolationOn } from '../pgError';
 import {
   GroupMemberKind,
   SystemGroup,
@@ -26,6 +28,7 @@ import {
 } from '../codes';
 import { ConflictError, NotFoundError, ValidationError } from '../../errors';
 import {
+  GROUP_NAME_TAKEN,
   GROUP_NOT_FOUND,
   LAST_FORM_ADMIN,
   MEMBER_IN_GROUP,
@@ -359,7 +362,19 @@ export const assertFormAdminsKeepMember = async (
   }
 };
 
-/** True if an active group with this name exists in the workspace (optionally excluding one group). */
+/**
+ * Two saves can both pass the name pre-check and race to the write; the loser hits the name's
+ * unique index. That is the same conflict the pre-check reports, so it gets the same code.
+ */
+const nameConflictOr = (err: unknown): unknown =>
+  isUniqueViolationOn(err, WORKSPACE_GROUP_WORKSPACE_NAME_UNIQUE)
+    ? new ConflictError(GROUP_NAME_TAKEN, ApiErrorCodes.group_name_taken)
+    : err;
+
+/**
+ * True if an active group in the workspace has this name in any case (optionally excluding one
+ * group).
+ */
 export const groupNameExistsInWorkspace = async (
   workspaceId: string,
   name: string,
@@ -371,7 +386,7 @@ export const groupNameExistsInWorkspace = async (
     .where(
       and(
         eq(workspaceGroups.workspaceId, workspaceId),
-        ilike(workspaceGroups.name, name),
+        ilike(workspaceGroups.name, exactPattern(name)),
         eq(workspaceGroups.status, WorkspaceGroupStatus.active),
         ...(exceptGroupId ? [ne(workspaceGroups.id, exceptGroupId)] : []),
       ),
@@ -435,17 +450,22 @@ const lockGroupRoles = async (tx: Tx, workspaceId: string, roleCodes: string[]):
 };
 
 /** Creates a group carrying the given roles; returns the new group id. */
-export const createWorkspaceGroup = (args: {
+export const createWorkspaceGroup = async (args: {
   workspaceId: string;
   name: string;
   description?: string | null;
   roleCodes: string[];
   displayLabel: string | null;
-}): Promise<string> =>
-  db.transaction(async (tx) => {
-    await lockGroupRoles(tx, args.workspaceId, args.roleCodes);
-    return createGroupWithRole(tx, args);
-  });
+}): Promise<string> => {
+  try {
+    return await db.transaction(async (tx) => {
+      await lockGroupRoles(tx, args.workspaceId, args.roleCodes);
+      return createGroupWithRole(tx, args);
+    });
+  } catch (err) {
+    throw nameConflictOr(err);
+  }
+};
 
 /**
  * Locked before its role or member rows: saves to one group run in turn, and wait for a delete to
@@ -566,7 +586,11 @@ export const renameGroup = async (args: {
   };
   if (args.name !== undefined) set.name = args.name;
   if (args.description !== undefined) set.description = args.description;
-  await db.update(workspaceGroups).set(set).where(eq(workspaceGroups.id, args.groupId));
+  try {
+    await db.update(workspaceGroups).set(set).where(eq(workspaceGroups.id, args.groupId));
+  } catch (err) {
+    throw nameConflictOr(err);
+  }
 };
 
 /**

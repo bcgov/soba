@@ -39,41 +39,39 @@ export default function FormSettingsDrawer({ dict, drawerName, formId }: FormSet
   });
 
   const saveChanges = async () => {
-    if (token !== undefined) {
-      setSaving(true);
-      try {
-        const payload: { name?: string; description?: string } = {};
-        if (editedName !== null) {
-          payload.name = editedName.trim();
-        }
-        if (editedDescription !== null) {
-          payload.description = editedDescription;
-        }
-        if (Object.keys(payload).length === 0) {
-          setSaving(false);
-          return;
-        }
-        await formWriter.update(token, payload);
-        setEditedDescription(null);
-        setEditedName(null);
-        addNotification({
-          type: 'success',
-          text:
-            dict.form.settings.formSettingsDrawerSaveSuccessMessage ||
-            'Changes saved successfully.',
-        });
-      } catch (err: unknown) {
-        // Someone else may just have taken the name: check it again, so it stops saying "Available".
-        if (isConflict(err)) nameCheck.revalidate();
-        addNotification({
-          type: 'error',
-          text:
-            dict.form.settings.formSettingsDrawerSaveErrorMessage ||
-            'Failed to save changes. Please try again.',
-        });
+    if (saving || nameCheck.blocksSave || token === undefined) return;
+    setSaving(true);
+    try {
+      const payload: { name?: string; description?: string } = {};
+      if (editedName !== null) {
+        payload.name = editedName.trim();
       }
-      setSaving(false);
+      if (editedDescription !== null) {
+        payload.description = editedDescription;
+      }
+      if (Object.keys(payload).length === 0) {
+        setSaving(false);
+        return;
+      }
+      await formWriter.update(token, payload);
+      setEditedDescription(null);
+      setEditedName(null);
+      addNotification({
+        type: 'success',
+        text:
+          dict.form.settings.formSettingsDrawerSaveSuccessMessage || 'Changes saved successfully.',
+      });
+    } catch (err: unknown) {
+      // Someone else may just have taken the name: check it again, so it stops saying "Available".
+      if (isConflict(err)) nameCheck.revalidate();
+      addNotification({
+        type: 'error',
+        text:
+          dict.form.settings.formSettingsDrawerSaveErrorMessage ||
+          'Failed to save changes. Please try again.',
+      });
     }
+    setSaving(false);
   };
 
   const cancelChanges = () => {

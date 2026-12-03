@@ -13,9 +13,8 @@ import { CenteredProgress } from '@/app/ui/base/CenteredProgress';
 import { useKeycloak } from '@/lib/hooks/useKeycloak';
 import { useNotificationStore } from '@/lib/hooks/useNotificationStore';
 import { apiErrorMessage, isConflict, messageForDataError } from '@/src/shared/api/dataError';
-import { useNameCheck } from '@/src/shared/api/useNameCheck';
 import { NameCheckAnnouncement } from '@/src/components/NameCheckAnnouncement';
-import { checkWorkspaceRoleName } from '../data/api';
+import { useWorkspaceRoleNameCheck } from '../data/useWorkspaceRoleNameCheck';
 import { useAuthErrorDefaults } from '@/src/shared/api/useDataErrorNotice';
 import type { Dictionary } from '@/src/types/dictionary';
 import { WORKSPACE_ROLE_NAME_MAX_LENGTH, type WorkspaceRole } from '@/src/types/workspaceRoles';
@@ -116,20 +115,10 @@ function RoleFields({ dict, workspaceId, role, onDone }: Readonly<RoleFieldsProp
 
   const trimmedName = name.trim();
   // A fixed role can't be renamed, so its name is never checked.
-  const nameCheck = useNameCheck({
-    name,
-    scope: isFixed ? null : ['workspace-role', workspaceId],
-    savedName: seed?.name,
-    check: (authToken, checked) =>
-      checkWorkspaceRoleName(authToken, workspaceId, {
-        name: checked,
-        excludeCode: seed?.roleCode,
-      }),
-    labels: {
-      checking: dict.general.nameChecking,
-      available: dict.general.nameAvailable,
-      unavailable: dict.general.nameUnavailable,
-    },
+  const nameCheck = useWorkspaceRoleNameCheck(name, isFixed ? null : workspaceId, seed, {
+    checking: dict.general.nameChecking,
+    available: dict.general.nameAvailable,
+    unavailable: dict.general.nameUnavailable,
   });
   const canSave =
     Boolean(token) &&
