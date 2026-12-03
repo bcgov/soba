@@ -164,7 +164,7 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
   function pick(user: UserSearchUser) {
     if (props.multi) {
       if (!chosen.some((person) => keyOf(person) === keyOf(user))) changeChosen([...chosen, user]);
-      setChange(text.added.replace('{name}', nameOf(user)));
+      setChange(text.added.replace('{name}', () => nameOf(user)));
       // Clear for the next search.
       setTerm('');
       return;
