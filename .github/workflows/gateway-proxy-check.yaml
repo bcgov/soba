@@ -130,9 +130,9 @@ jobs:
           GATEWAY_JWT_ISSUER=$(jq -r '.data.INTEGRATION_GATEWAY_ISSUER // ""' <<< "$APP_SETTINGS")
           PUBLIC_URL=$(jq -r '.data.INTEGRATION_API_PUBLIC_URL // ""' <<< "$APP_SETTINGS")
           [[ "$GATEWAY_ID" =~ ^gw-[a-z0-9-]+$ ]] \
-            || { echo '::error::Set backend.credentialIssuer.apsCredentialIssuerV3.gatewayId (gw-...) in the release values'; exit 1; }
+            || { echo '::error::The deployed release has no gatewayId (gw-...). Redeploy it, after setting backend.credentialIssuer.apsCredentialIssuerV3.gatewayId if its values file lacks it'; exit 1; }
           [[ "$GATEWAY_ENVIRONMENT_APP_ID" =~ ^[a-zA-Z0-9_-]+$ ]] \
-            || { echo '::error::Set backend.credentialIssuer.apsCredentialIssuerV3.environmentAppId in the release values'; exit 1; }
+            || { echo '::error::The deployed release has no environmentAppId. Redeploy it, after setting backend.credentialIssuer.apsCredentialIssuerV3.environmentAppId if its values file lacks it'; exit 1; }
           [[ -z "$GATEWAY_JWT_ISSUER" || "$GATEWAY_JWT_ISSUER" =~ ^https://[^[:space:]]+$ ]] \
             || { echo '::error::Invalid backend.integrationGateway.issuer'; exit 1; }
           GATEWAY_ROUTE_PATH=/
@@ -142,7 +142,7 @@ jobs:
           fi
           EXPECTED_PATH="${GATEWAY_ROUTE_PATH}integrations/v2"
           if [[ ! "$PUBLIC_URL" =~ ^https://([a-z0-9]([a-z0-9.-]*[a-z0-9])?)"$EXPECTED_PATH"$ ]]; then
-            echo "::error::Set backend.integrationGateway.publicUrl to https://<host>${EXPECTED_PATH} in the release values"
+            echo "::error::The deployed release's publicUrl is not https://<host>${EXPECTED_PATH}. Redeploy it, after setting backend.integrationGateway.publicUrl if its values file differs"
             exit 1
           fi
           GATEWAY_HOSTNAME="${BASH_REMATCH[1]}"

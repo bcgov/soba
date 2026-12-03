@@ -213,7 +213,9 @@ node deployments/gateway/scripts/generate-gateway-config.mjs
 - Job skipped: the deploy failed.
 - Validation step exits 1 without a message: the release must start with `soba-` and be at most
   49 characters, and `OC_NAMESPACE` must be a valid namespace.
-- Validation step names a value: set it in the release's values file and redeploy. `publicUrl`
-  must be `https://<host>/integrations/v2`, or `https://<host>/pr/<number>/integrations/v2` for a PR.
+- Validation step names a value: the deployed release lacks it. Redeploy, after setting it in the
+  release's values file if it isn't there. Releases deployed before these settings existed fail
+  here until they are redeployed, even with `integration_enabled` off. `publicUrl` must be
+  `https://<host>/integrations/v2`, or `https://<host>/pr/<number>/integrations/v2` for a PR.
 - `/health` fails: check the NetworkPolicy labels, ready backend endpoints, and any plugins
   inherited from the gateway.
