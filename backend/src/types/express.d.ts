@@ -36,6 +36,8 @@ declare global {
       sortLocale?: SortLocale;
       actorId?: string;
       isSobaAdmin?: boolean;
+      /** Set to true if submission access was authorized via a valid access token. */
+      tokenAuthorizationPassed?: boolean;
     }
   }
 }

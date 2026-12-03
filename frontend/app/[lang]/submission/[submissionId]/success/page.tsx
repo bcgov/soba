@@ -1,4 +1,4 @@
-import { SubmissionView } from '@/src/features/submit-mode/ui/SubmissionView';
+import { SubmissionSuccessView } from './SubmissionSuccessView';
 import { PageLayout } from '@/src/components/PageLayout';
 import { getDictionary, resolveLocale } from '../../../dictionaries';
 import { pageMetadata } from '@/src/shared/config/pageMetadata';
@@ -23,7 +23,7 @@ export default async function Page({ params }: Readonly<PageProps>) {
   const dict = await getDictionary(resolveLocale(lang));
   return (
     <PageLayout headingId="submission-success-heading" heading={dict.submission.success.pageTitle}>
-      <SubmissionView key={submissionId} success />
+      <SubmissionSuccessView submissionId={submissionId} />
     </PageLayout>
   );
 }

@@ -31,6 +31,8 @@ it('makes every setting available while every feature is on', async () => {
   await expect(confirmationSettingAvailability(scope)).resolves.toEqual({
     allowSubmitterEmailCopy: true,
     showConfirmationId: true,
+    allowSubmissionUrlSharing: true,
+    hideSubmissionContentOnSuccess: true,
   });
   expect(mockFeature).toHaveBeenCalledWith('confirmation-screen', scope);
 });
@@ -40,6 +42,8 @@ it('makes no setting available while the group is off', async () => {
   await expect(confirmationSettingAvailability(scope)).resolves.toEqual({
     allowSubmitterEmailCopy: false,
     showConfirmationId: false,
+    allowSubmissionUrlSharing: false,
+    hideSubmissionContentOnSuccess: false,
   });
 });
 
@@ -48,5 +52,7 @@ it('takes each setting off with its own feature', async () => {
   await expect(confirmationSettingAvailability(scope)).resolves.toEqual({
     allowSubmitterEmailCopy: true,
     showConfirmationId: false,
+    allowSubmissionUrlSharing: true,
+    hideSubmissionContentOnSuccess: true,
   });
 });

@@ -347,13 +347,13 @@ describe('WorkspaceForm', () => {
       'only the actions',
       ['post-submission'],
       'true',
-      { allowSubmitterEmailCopy: false, showConfirmationId: false },
+      { allowSubmitterEmailCopy: false, showConfirmationId: false, allowSubmissionUrlSharing: false, hideSubmissionContentOnSuccess: false },
     ],
     [
       'only the Confirmation Screen',
       ['confirmation-screen', 'confirmation-email-copy', 'notifications'],
       'false',
-      { allowSubmitterEmailCopy: true, showConfirmationId: false },
+      { allowSubmitterEmailCopy: true, showConfirmationId: false, allowSubmissionUrlSharing: false, hideSubmissionContentOnSuccess: false },
     ],
   ])(
     'manage mode shows the After Submission tab where %s are available',

@@ -12,6 +12,8 @@ import { asyncHandler } from '../shared/asyncHandler';
 import { ApiErrorCodes } from '@soba/lib';
 import { NotFoundError } from '../../errors';
 import type { Request } from 'express';
+import { generateSubmissionAccessTokenIfNeeded } from '../../../features/submission-confirmation-metadata/tokenGeneration';
+import { resolveCaller } from '../../middleware/actor';
 
 type OpenSubmissionBody = z.infer<typeof OpenSubmissionBodySchema>;
 type SubmissionIdParams = z.infer<typeof SubmissionIdParamsSchema>;
@@ -80,6 +82,26 @@ export const submitSubmission = asyncHandler(
   async (req: Request<SubmissionIdParams, unknown, SubmitSubmissionBody>, res: Response) => {
     const ctx = req.coreContext!;
     const result = await submissionsApiService.submit(ctx, req.params.id, req.body);
+
+    // Generate and attach submission access token when applicable (unauthenticated + public + sharing disabled)
+    // Get the full submission record to check isDraft state
+    const fullSubmission = await submissionsApiService.get(ctx, req.params.id);
+    if (fullSubmission) {
+      const userId = resolveCaller(req).userId || null;
+      const accessToken = await generateSubmissionAccessTokenIfNeeded(
+        ctx.workspaceId,
+        fullSubmission.formId,
+        fullSubmission,
+        userId,
+      );
+
+      if (accessToken) {
+        // Send token in X-Submission-Token header, not in response body
+        // This prevents the token from being accidentally logged or analyzed
+        res.setHeader('X-Submission-Token', accessToken);
+      }
+    }
+
     res.json(result);
   },
 );
@@ -105,3 +127,4 @@ export const deleteUnsubmittedSubmission = asyncHandler(
     res.status(204).send();
   },
 );
+

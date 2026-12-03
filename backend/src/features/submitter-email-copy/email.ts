@@ -42,9 +42,10 @@ export interface EmailCopyFacts {
 }
 
 /**
- * The copy, in each language: the Confirmation ID and the form. A signed-in requester also gets a
- * link to the submission, which needs their sign-in, and, on a form that is not public, a link to
- * their past submissions. Never its answers.
+ * The copy, in each language: the Confirmation ID and the form. A signed-in requester gets a
+ * link to the submission which needs their sign-in, or on a public form, an unsigned requester
+ * also gets the link. A signed-in requester on a non-public form also gets a link to their past
+ * submissions. Never its answers.
  */
 export const buildEmailCopy = (
   facts: EmailCopyFacts,
@@ -56,7 +57,7 @@ export const buildEmailCopy = (
       formName: facts.formName,
       confirmationCode: facts.confirmationCode,
       link: (language) =>
-        facts.signedIn
+        facts.signedIn || facts.publicForm
           ? formsSubmissionUrl(formsAppUrl, language, 'submission', facts.submissionId)
           : null,
       secondLink:

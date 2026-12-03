@@ -1,0 +1,200 @@
+import crypto from 'crypto';
+
+export interface SubmissionAccessTokenPayload {
+  submissionId: string;
+  expiryMs: number;
+}
+
+/**
+ * Service for creating and validating stateless submission access tokens.
+ * Tokens are HMAC-SHA256 signed and include an absolute expiration timestamp.
+ * Format: submissionId.expiryUnixMilliseconds.hexHmacSignature
+ */
+export class SubmissionAccessTokenService {
+  private readonly secret: Buffer;
+  private readonly lifetimeMs: number;
+
+  constructor(secret?: string, lifetimeMs?: number) {
+    // Load from environment if not provided
+    this.secret = this.loadSecret(secret);
+    if (lifetimeMs !== undefined) {
+      this.lifetimeMs = this.validateLifetime(lifetimeMs);
+    } else {
+      this.lifetimeMs = this.loadLifetime();
+    }
+  }
+
+  private loadSecret(envSecret?: string): Buffer {
+    const secretStr = envSecret || process.env.SUBMISSION_ACCESS_TOKEN_SECRET;
+    if (!secretStr) {
+      throw new Error('SUBMISSION_ACCESS_TOKEN_SECRET environment variable is required');
+    }
+
+    // Try to decode as base64 first (most likely format)
+    let buffer: Buffer;
+    
+    // Check if it looks like base64 (has padding and proper format)
+    const isLikelyBase64 = /^[A-Za-z0-9+/]+=*$/.test(secretStr);
+    
+    if (isLikelyBase64 && secretStr.length % 4 === 0) {
+      try {
+        const decoded = Buffer.from(secretStr, 'base64');
+        // If decode was successful, re-encode and check it matches, AND the decoded result is at least 32 bytes
+        if (decoded.toString('base64') === secretStr && decoded.length >= 32) {
+          buffer = decoded;
+        } else {
+          buffer = Buffer.from(secretStr, 'utf8');
+        }
+      } catch {
+        buffer = Buffer.from(secretStr, 'utf8');
+      }
+    } else {
+      buffer = Buffer.from(secretStr, 'utf8');
+    }
+
+    if (buffer.length < 32) {
+      throw new Error(
+        `SUBMISSION_ACCESS_TOKEN_SECRET must be at least 32 bytes; got ${buffer.length}`,
+      );
+    }
+
+    return buffer;
+  }
+
+  private loadLifetime(): number {
+    const lifetimeStr = process.env.SUBMISSION_ACCESS_TOKEN_LIFETIME_MS;
+    if (!lifetimeStr) {
+      throw new Error('SUBMISSION_ACCESS_TOKEN_LIFETIME_MS environment variable is required');
+    }
+
+    const lifetime = parseInt(lifetimeStr, 10);
+    return this.validateLifetime(lifetime);
+  }
+
+  private validateLifetime(lifetime: number): number {
+    if (!Number.isInteger(lifetime) || lifetime <= 0) {
+      throw new Error('SUBMISSION_ACCESS_TOKEN_LIFETIME_MS must be a positive integer');
+    }
+    return lifetime;
+  }
+
+  /**
+   * Generate a new access token for a submission.
+   * @param submissionId The submission ID to include in the token
+   * @returns Token string in format: submissionId.expiryMs.hmacSignature
+   */
+  generate(submissionId: string): string {
+    if (!submissionId || typeof submissionId !== 'string') {
+      throw new Error('submissionId is required');
+    }
+
+    const now = Date.now();
+    const expiryMs = now + this.lifetimeMs;
+    const payload = `${submissionId}|${expiryMs}`;
+
+    const hmac = crypto
+      .createHmac('sha256', this.secret)
+      .update(payload)
+      .digest('hex');
+
+    return `${submissionId}.${expiryMs}.${hmac}`;
+  }
+
+  /**
+   * Validate and parse a token, returning the submission ID if valid.
+   * Uses timing-safe comparison to prevent timing attacks.
+   * @param token The token string to validate
+   * @returns The submission ID if valid, null if invalid or expired
+   */
+  validate(token: string): string | null {
+    if (!token || typeof token !== 'string') {
+      return null;
+    }
+
+    const parts = token.split('.');
+    if (parts.length !== 3) {
+      return null;
+    }
+
+    const [submissionId, expiryStr, providedHmac] = parts;
+
+    if (!submissionId || !expiryStr || !providedHmac) {
+      return null;
+    }
+
+    // Parse expiry timestamp
+    const expiryMs = Number(expiryStr);
+    if (!Number.isInteger(expiryMs) || expiryMs <= 0) {
+      return null;
+    }
+
+    // Check expiration
+    if (Date.now() > expiryMs) {
+      return null;
+    }
+
+    // Verify signature using timing-safe comparison
+    const payload = `${submissionId}|${expiryMs}`;
+    const expectedHmac = crypto
+      .createHmac('sha256', this.secret)
+      .update(payload)
+      .digest('hex');
+
+    // Use timingSafeEqual to prevent timing attacks
+    if (!this.timingSafeEqual(providedHmac, expectedHmac)) {
+      return null;
+    }
+
+    return submissionId;
+  }
+
+  /**
+   * Timing-safe comparison of two strings.
+   * Compares all characters even after finding a mismatch.
+   * Protects against timing attacks.
+   */
+  private timingSafeEqual(a: string, b: string): boolean {
+    // Convert to buffers first
+    const bufA = Buffer.from(a, 'utf8');
+    const bufB = Buffer.from(b, 'utf8');
+
+    // If lengths differ, return false but do constant-time comparison anyway
+    if (bufA.length !== bufB.length) {
+      // Create a buffer of the longer length to avoid short-circuit timing leaks
+      const minLen = Math.min(bufA.length, bufB.length);
+      let result = 0;
+      for (let i = 0; i < minLen; i++) {
+        result |= bufA[i]! ^ bufB[i]!;
+      }
+      return false;
+    }
+
+    // Equal length: use Node's built-in timing-safe comparison
+    try {
+      return crypto.timingSafeEqual(bufA, bufB);
+    } catch {
+      return false;
+    }
+  }
+}
+
+// Singleton instance
+let instance: SubmissionAccessTokenService | null = null;
+
+/**
+ * Get or create the singleton token service.
+ * Throws if environment variables are not properly configured.
+ */
+export function getSubmissionAccessTokenService(): SubmissionAccessTokenService {
+  if (!instance) {
+    instance = new SubmissionAccessTokenService();
+  }
+  return instance;
+}
+
+/**
+ * Reset the singleton (primarily for testing).
+ */
+export function resetSubmissionAccessTokenService(): void {
+  instance = null;
+}

@@ -180,6 +180,10 @@ export const Features = {
   confirmation_email_copy: 'confirmation-email-copy',
   /** Forms choosing whether the confirmation screen shows the Confirmation ID. */
   confirmation_id_visibility: 'confirmation-id-visibility',
+  /** Forms allowing submission URL sharing for anonymous access to submissions. */
+  submission_url_sharing: 'submission-url-sharing',
+  /** Forms hiding submission content on the confirmation screen. */
+  hide_submission_content_on_success: 'hide-submission-content-on-success',
   /** Exporting a form's submissions to a file, run as a background job. */
   submission_export: 'submission-export',
   /** Generating and managing gateway API keys for a workspace and its forms. */

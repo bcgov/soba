@@ -139,11 +139,13 @@ it('attributes a re-run to whoever ran the job again', async () => {
   await expect(actor()).resolves.toBe('admin-1');
 });
 
-// Anyone with the link can open the public user's submission, so only a signed-in requester gets
-// links; past submissions only on a form that is not public.
+// For a public form, anyone with the link can open the submission. For a non-public form,
+// only a signed-in requester can. Past submissions link only on a non-public form for a
+// signed-in requester.
 it.each([
-  ['the public user on a public form', 'public', 'public', false, false],
-  ['a requester with no provider', null, 'public', false, false],
+  ['an unsigned user on a public form', 'public', 'public', true, false],
+  ['a requester with no provider on a public form', null, 'public', true, false],
+  ['an unsigned user on a non-public form', 'public', 'protected', false, false],
   ['a signed-in requester on a public form', 'idir', 'public', true, false],
   ['a signed-in requester on a protected form', 'idir', 'protected', true, true],
 ] as const)('links for %s', async (_label, idpCode, audienceMode, submissionLinked, pastLinked) => {

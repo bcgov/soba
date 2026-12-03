@@ -25,6 +25,8 @@ import {
   listMyWorkspaces,
   reviseOwnSubmission,
 } from './controller';
+import { getSubmissionConfirmationMeta } from '../../../features/submission-confirmation-metadata/controller';
+import { requireSubmissionReadWithTokenSupport } from '../../../features/submission-confirmation-metadata/requireSubmissionReadWithToken';
 import { requireDraftSave } from './draftSave';
 import { replayRecordedOpen, replayRecordedSave, replayRecordedSubmit } from './replay';
 import {
@@ -109,6 +111,14 @@ router.get(
   getSubmitForm,
 );
 
+// Get submission confirmation metadata for a form: public status and confirmation settings.
+// Unauthenticated endpoint that enables client-side authorization routing.
+router.get(
+  '/meta/forms/:formId',
+  validateRequest({ params: SubmitFormIdParamsSchema }),
+  getSubmissionConfirmationMeta,
+);
+
 // The published version's schema, to render a new submission before it is opened.
 router.get(
   '/form-versions/:id/schema',
@@ -139,14 +149,14 @@ router.get(
   '/submissions/:id',
   submissionParams,
   loadSubmitterSubmission,
-  requireSubmissionRead,
+  requireSubmissionReadWithTokenSupport,
   getSubmitSubmission,
 );
 router.get(
   '/submissions/:id/data',
   submissionParams,
   loadSubmitterSubmission,
-  requireSubmissionRead,
+  requireSubmissionReadWithTokenSupport,
   getSubmitSubmissionData,
 );
 
@@ -155,7 +165,7 @@ router.get(
   '/submissions/:id/schema',
   submissionParams,
   loadSubmitterSubmission,
-  requireSubmissionRead,
+  requireSubmissionReadWithTokenSupport,
   getSubmitSubmissionSchema,
 );
 
@@ -165,7 +175,7 @@ router.get(
   '/submissions/:id/fill',
   submissionParams,
   loadSubmitterSubmission,
-  requireSubmissionRead,
+  requireSubmissionReadWithTokenSupport,
   getSubmitFillBundle,
 );
 
