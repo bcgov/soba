@@ -8,6 +8,7 @@ import { useKeycloak } from '@/lib/hooks/useKeycloak';
 import { SubmissionDetail } from '@/src/features/submissions/ui/SubmissionDetail';
 import { SubmissionLoadAlert } from '@/src/features/submissions/ui/SubmissionLoadAlert';
 import { useSubmitSubmission } from '@/src/features/submit-mode/data/useSubmitSubmission';
+import { useShouldRenderSubmissionDetails } from '@/src/features/submit-mode/data/useShouldRenderSubmissionDetails';
 import { useSubmitterPrint } from '@/src/features/templates/data/useSubmissionPrint';
 import { printBaseName } from '@/src/features/templates/printFileName';
 import { PrintSubmissionButton } from '@/src/features/templates/ui/PrintSubmissionButton';
@@ -29,6 +30,11 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
 
   const { data, isLoading, error } = useSubmitSubmission(submissionId);
   const print = useSubmitterPrint(submissionId);
+
+  // Check if we should render submission details (only relevant on success page)
+  const shouldRenderDetails = useShouldRenderSubmissionDetails(
+    success ? data?.submission.hideSubmissionContentOnSuccess ?? false : false,
+  );
 
   const renderContent = () => {
     // A failed background revalidation keeps the submission already on screen.
@@ -52,7 +58,14 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
           {success && data.submission.canEmailCopy && (
             <EmailReceiptButton submissionId={submissionId} />
           )}
-          <PrintSubmissionButton print={print} baseName={printBaseName(data.submission)} />
+          {/* Print button only shown when details are rendered */}
+          {success && shouldRenderDetails && (
+            <PrintSubmissionButton print={print} baseName={printBaseName(data.submission)} />
+          )}
+          {/* Always show print on non-success pages */}
+          {!success && (
+            <PrintSubmissionButton print={print} baseName={printBaseName(data.submission)} />
+          )}
         </div>
       );
       if (!success) {
@@ -109,7 +122,7 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
               </Link>
             ) : null,
           )}
-          {detail}
+          {shouldRenderDetails && detail}
         </div>
       );
     }

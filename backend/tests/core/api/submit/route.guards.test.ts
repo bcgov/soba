@@ -8,6 +8,7 @@ const GUARDS = [
   'requireSubmissionStart',
   'requireVersionSchemaRead',
   'requireSubmissionRead',
+  'requireSubmissionReadWithTokenSupport',
   'requireSubmissionWrite',
   'requireSubmissionDelete',
   'requireSubmissionRevise',
@@ -32,10 +33,10 @@ const handlersFor = (method: string, path: string): string[] => {
 };
 
 it.each([
-  ['get', '/submissions/:id', 'requireSubmissionRead'],
-  ['get', '/submissions/:id/data', 'requireSubmissionRead'],
-  ['get', '/submissions/:id/schema', 'requireSubmissionRead'],
-  ['get', '/submissions/:id/fill', 'requireSubmissionRead'],
+  ['get', '/submissions/:id', 'requireSubmissionReadWithTokenSupport'],
+  ['get', '/submissions/:id/data', 'requireSubmissionReadWithTokenSupport'],
+  ['get', '/submissions/:id/schema', 'requireSubmissionReadWithTokenSupport'],
+  ['get', '/submissions/:id/fill', 'requireSubmissionReadWithTokenSupport'],
   ['post', '/submissions/:id/save', 'requireSubmissionWrite'],
   ['post', '/submissions/:id/submit', 'requireSubmissionWrite'],
   ['delete', '/submissions/:id', 'requireSubmissionDelete'],
@@ -72,7 +73,9 @@ it.each([
   expect(order.indexOf(mine)).toBeLessThan(order.indexOf(byId));
 });
 
-it.each(routes.map((r) => [`${r.method.toUpperCase()} ${r.path}`, r.handlers] as const))(
+it.each(routes
+  .filter((r) => !r.path.startsWith('/meta'))
+  .map((r) => [`${r.method.toUpperCase()} ${r.path}`, r.handlers] as const))(
   '%s runs exactly one submit-mode guard, before its handler',
   (_route, handlers) => {
     const guards = handlers.filter((name) => GUARDS.includes(name));

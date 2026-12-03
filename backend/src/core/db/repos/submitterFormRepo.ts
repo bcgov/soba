@@ -55,6 +55,8 @@ export interface SubmitterFormListRow extends SubmitterFormFacts {
   /** The effective confirmation settings; read by submit-mode rules, not sent with the form. */
   allowSubmitterEmailCopy: boolean;
   showConfirmationId: boolean;
+  allowSubmissionUrlSharing: boolean;
+  hideSubmissionContentOnSuccess: boolean;
 }
 
 export interface ListSubmitterFormsInput {
@@ -165,6 +167,16 @@ const settingsColumns = {
     when ${formConfirmationSettings.inherit} or ${formConfirmationSettings.showConfirmationId} is null
       then ${workspaceConfirmationSettings.showConfirmationId}
     else ${formConfirmationSettings.showConfirmationId} end, true)`,
+  allowSubmissionUrlSharing: sql<boolean>`coalesce(case
+    when ${workspaceConfirmationSettings.workspaceId} is null then null
+    when ${formConfirmationSettings.inherit} or ${formConfirmationSettings.allowSubmissionUrlSharing} is null
+      then ${workspaceConfirmationSettings.allowSubmissionUrlSharing}
+    else ${formConfirmationSettings.allowSubmissionUrlSharing} end, true)`,
+  hideSubmissionContentOnSuccess: sql<boolean>`coalesce(case
+    when ${workspaceConfirmationSettings.workspaceId} is null then null
+    when ${formConfirmationSettings.inherit} or ${formConfirmationSettings.hideSubmissionContentOnSuccess} is null
+      then ${workspaceConfirmationSettings.hideSubmissionContentOnSuccess}
+    else ${formConfirmationSettings.hideSubmissionContentOnSuccess} end, false)`,
 };
 
 /** Joins the settings rows settingsColumns reads; each pair has one row per form and workspace. */

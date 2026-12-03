@@ -87,7 +87,8 @@ export const submitSubmission = asyncHandler(
     // Get the full submission record to check isDraft state
     const fullSubmission = await submissionsApiService.get(ctx, req.params.id);
     if (fullSubmission) {
-      const userId = resolveCaller(req).userId || null;
+      // User is authenticated if req.user is set; null for anonymous users
+      const userId = req.user ? resolveCaller(req).actorId || null : null;
       const accessToken = await generateSubmissionAccessTokenIfNeeded(
         ctx.workspaceId,
         fullSubmission.formId,

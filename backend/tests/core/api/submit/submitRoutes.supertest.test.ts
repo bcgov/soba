@@ -5,6 +5,7 @@ jest.mock('../../../../src/core/container', () => ({
     save: jest.fn(),
     submit: jest.fn(),
     deleteUnsubmitted: jest.fn(),
+    get: jest.fn(),
   },
   formVersionService: { readSchema: jest.fn(), schemaHash: jest.fn() },
   formsApiService: {},
@@ -367,6 +368,7 @@ describe('submit routes over one read', () => {
   it('passes a submit on a submitted submission to the service, which holds it', async () => {
     mockRead.mockResolvedValue(storedSubmission({ workflowState: 'submitted' }));
     service.submit.mockResolvedValue({ id: 's1' } as never);
+    service.get.mockResolvedValue({ id: 's1' } as never);
     expect((await signedIn().post(`${BASE}/s1/submit`).send(writeBody)).status).toBe(200);
   });
 
