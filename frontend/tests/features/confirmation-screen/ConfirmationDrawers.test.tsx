@@ -64,7 +64,12 @@ const input = (testId: string) =>
 const saveButton = () => screen.getByTestId('form-settings-confirmation-screen-save');
 
 const EVERYTHING: ConfirmationScreenAvailability = {
-  settings: { allowSubmitterEmailCopy: true, showConfirmationId: true },
+  settings: { 
+    allowSubmitterEmailCopy: true, 
+    showConfirmationId: true,
+    allowSubmissionUrlSharing: true,
+    hideSubmissionContentOnSuccess: true,
+  },
   notifications: true,
 };
 
@@ -231,8 +236,18 @@ describe('FormConfirmationDrawer', () => {
   const inherited = (allowSubmitterEmailCopy: boolean): FormConfirmationSettings => ({
     inherit: true,
     own: null,
-    workspace: { allowSubmitterEmailCopy, showConfirmationId: true },
-    effective: { allowSubmitterEmailCopy, showConfirmationId: true },
+    workspace: { 
+      allowSubmitterEmailCopy, 
+      showConfirmationId: true,
+      allowSubmissionUrlSharing: true,
+      hideSubmissionContentOnSuccess: false,
+    },
+    effective: { 
+      allowSubmitterEmailCopy, 
+      showConfirmationId: true,
+      allowSubmissionUrlSharing: true,
+      hideSubmissionContentOnSuccess: false,
+    },
     version: 1,
   });
 
@@ -250,9 +265,24 @@ describe('FormConfirmationDrawer', () => {
     mockGetFormSettings.mockResolvedValue(inherited(true));
     mockSetFormSettings.mockResolvedValue({
       inherit: false,
-      own: { allowSubmitterEmailCopy: false, showConfirmationId: true },
-      workspace: { allowSubmitterEmailCopy: true, showConfirmationId: true },
-      effective: { allowSubmitterEmailCopy: false, showConfirmationId: true },
+      own: { 
+        allowSubmitterEmailCopy: false, 
+        showConfirmationId: true,
+        allowSubmissionUrlSharing: true,
+        hideSubmissionContentOnSuccess: false,
+      },
+      workspace: { 
+        allowSubmitterEmailCopy: true, 
+        showConfirmationId: true,
+        allowSubmissionUrlSharing: true,
+        hideSubmissionContentOnSuccess: false,
+      },
+      effective: { 
+        allowSubmitterEmailCopy: false, 
+        showConfirmationId: true,
+        allowSubmissionUrlSharing: true,
+        hideSubmissionContentOnSuccess: false,
+      },
       version: 2,
     });
     renderDrawer();
@@ -276,9 +306,24 @@ describe('FormConfirmationDrawer', () => {
     const user = userEvent.setup();
     mockGetFormSettings.mockResolvedValue({
       inherit: false,
-      own: { allowSubmitterEmailCopy: false, showConfirmationId: true },
-      workspace: { allowSubmitterEmailCopy: true, showConfirmationId: true },
-      effective: { allowSubmitterEmailCopy: false, showConfirmationId: true },
+      own: { 
+        allowSubmitterEmailCopy: false, 
+        showConfirmationId: true,
+        allowSubmissionUrlSharing: true,
+        hideSubmissionContentOnSuccess: false,
+      },
+      workspace: { 
+        allowSubmitterEmailCopy: true, 
+        showConfirmationId: true,
+        allowSubmissionUrlSharing: true,
+        hideSubmissionContentOnSuccess: false,
+      },
+      effective: { 
+        allowSubmitterEmailCopy: false, 
+        showConfirmationId: true,
+        allowSubmissionUrlSharing: true,
+        hideSubmissionContentOnSuccess: false,
+      },
       version: 2,
     });
     mockSetFormSettings.mockResolvedValue(inherited(true));
