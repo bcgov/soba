@@ -11,7 +11,7 @@ import {
   Popover,
   type Key,
 } from 'react-aria-components';
-import { Select } from '@bcgov/design-system-react-components';
+import { Select, TagGroup, TagList } from '@bcgov/design-system-react-components';
 import { useDictionary } from '@/app/[lang]/Providers';
 import { messageForDataError } from '@/src/shared/api/dataError';
 import type { Dictionary } from '@/src/types/dictionary';
@@ -51,12 +51,15 @@ const MAX_LENGTH: Record<UserSearchField, number> = {
 function statusOf(
   text: UserSearchText,
   term: string,
-  selected: UserSearchUser | null,
+  pick: { selected: UserSearchUser | null; change: string | null },
   search: ReturnType<typeof useUserSearch>,
 ): string {
   // The error shows on its own; the status region stays mounted so later updates are announced.
   if (search.error) return '';
-  if (selected) return text.selected.replace('{name}', nameOf(selected));
+  if (pick.selected) return text.selected.replace('{name}', nameOf(pick.selected));
+  // A multi pick clears the input, and the tag list's label is not live, so without this a
+  // screen reader hears the hint rather than who was added or removed.
+  if (pick.change) return pick.change;
   if (term.trim().length < USER_SEARCH_MIN_LENGTH) {
     return text.hint.replace('{min}', String(USER_SEARCH_MIN_LENGTH));
   }
@@ -106,19 +109,28 @@ function PersonOption({
  * Finds a person across every identity provider searchable in the scope. Picking one reports it
  * through `onSelect`; nothing is saved.
  */
-export function UserSearchPicker({
-  scope,
-  onSelect,
-}: Readonly<{
-  scope: UserSearchScope;
-  onSelect?: (user: UserSearchUser | null) => void;
-}>) {
+export type UserSearchPickerProps = Readonly<
+  { scope: UserSearchScope } & (
+    | { multi?: false; onSelect?: (user: UserSearchUser | null) => void }
+    /** Picks gather as removable tags; `onSelect` gets the whole list after each change. */
+    | { multi: true; onSelect?: (users: UserSearchUser[]) => void }
+  )
+>;
+
+export function UserSearchPicker(props: UserSearchPickerProps) {
+  const { scope } = props;
   const dict = useDictionary();
   const text = dict.userSearch;
   const capabilities = useUserSearchCapabilities(scope);
   const [chosenField, setChosenField] = useState<UserSearchField>('email');
   const [term, setTerm] = useState('');
   const [selected, setSelected] = useState<UserSearchUser | null>(null);
+  // Multi mode keeps its picks here, not in the combo box: the box's items are the current
+  // results, so an earlier pick would drop out of its collection at the next search.
+  const [chosen, setChosen] = useState<UserSearchUser[]>([]);
+  /** Who the last multi-mode add or removal was, said in the status until the next search starts. */
+  const [change, setChange] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const providers = capabilities.identityProviders;
   // A search covers the account types that accept its field.
@@ -131,11 +143,40 @@ export function UserSearchPicker({
 
   function clearSelection() {
     setSelected(null);
-    onSelect?.(null);
+    if (!props.multi) props.onSelect?.(null);
+  }
+
+  function changeChosen(next: UserSearchUser[]) {
+    setChosen(next);
+    if (props.multi) props.onSelect?.(next);
+  }
+
+  function removeChosen(keys: Iterable<Key>) {
+    const removed = new Set(keys);
+    const gone = chosen.filter((person) => removed.has(keyOf(person)));
+    const next = chosen.filter((person) => !removed.has(keyOf(person)));
+    changeChosen(next);
+    setChange(text.removed.replace('{names}', () => gone.map(nameOf).join(', ')));
+    // With the last tag gone there is nothing left to focus in the list, so go back to the search.
+    if (next.length === 0) inputRef.current?.focus();
+  }
+
+  function pick(user: UserSearchUser) {
+    if (props.multi) {
+      if (!chosen.some((person) => keyOf(person) === keyOf(user))) changeChosen([...chosen, user]);
+      setChange(text.added.replace('{name}', () => nameOf(user)));
+      // Clear for the next search.
+      setTerm('');
+      return;
+    }
+    setSelected(user);
+    setTerm(inputTextOf(user, field));
+    props.onSelect?.(user);
   }
 
   function restart() {
     setTerm('');
+    setChange(null);
     if (selected) clearSelection();
   }
 
@@ -170,16 +211,18 @@ export function UserSearchPicker({
           className={styles.comboBox}
           items={search.users}
           inputValue={term}
+          // Multi mode holds no selection, so the box never writes a pick back into the input.
+          value={props.multi ? null : undefined}
+          disabledKeys={chosen.map(keyOf)}
           onInputChange={(value) => {
             setTerm(value);
+            // Typing starts the next search. The box also reports the input it clears on a pick.
+            if (value !== '') setChange(null);
             if (selected && value !== inputTextOf(selected, field)) clearSelection();
           }}
-          onSelectionChange={(key: Key | null) => {
+          onChange={(key: Key | null) => {
             const user = search.users.find((candidate) => keyOf(candidate) === key);
-            if (!user) return;
-            setSelected(user);
-            setTerm(inputTextOf(user, field));
-            onSelect?.(user);
+            if (user) pick(user);
           }}
           menuTrigger="input"
           allowsCustomValue
@@ -187,6 +230,7 @@ export function UserSearchPicker({
           <OpenOnResults users={search.users} />
           <Label className={styles.label}>{text.inputLabel}</Label>
           <Input
+            ref={inputRef}
             className={styles.input}
             placeholder={text.placeholder}
             maxLength={MAX_LENGTH[field]}
@@ -223,8 +267,25 @@ export function UserSearchPicker({
         className={styles.status}
         data-testid="user-search-status"
       >
-        {statusOf(text, term, selected, search)}
+        {statusOf(text, term, { selected, change }, search)}
       </p>
+      {/* Laid out like the email recipients on After Submission: a labelled list under the field. */}
+      {props.multi && (
+        <TagGroup
+          label={text.chosen.replace('{count}', String(chosen.length))}
+          onRemove={removeChosen}
+          data-testid="user-search-chosen"
+        >
+          <TagList
+            items={chosen.map((person) => ({
+              id: keyOf(person),
+              textValue: nameOf(person),
+              'data-testid': `user-search-chosen-${person.subject}`,
+            }))}
+            renderEmptyState={() => text.noneChosen}
+          />
+        </TagGroup>
+      )}
     </div>
   );
 }
