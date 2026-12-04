@@ -240,6 +240,8 @@
       "notSignedInNoIdOne": "{name} : cette personne ne s'est pas encore connectée à CHEFS, et l'annuaire n'a fourni aucun identifiant pour créer son compte. Retirez-la pour ajouter les autres; elle pourra être ajoutée après sa première connexion.",
       "notSignedInMany": "{names} ne se sont pas encore connectées à CHEFS. Les ajouter crée leurs comptes CHEFS, qu'elles utiliseront lors de leur première connexion.",
       "notSignedInNoIdMany": "{names} ne se sont pas encore connectées à CHEFS, et l'annuaire n'a fourni aucun identifiant pour créer leurs comptes. Retirez-les pour ajouter les autres; elles pourront être ajoutées après leur première connexion.",
+      "tooManyPickedTitle": "Trop de personnes",
+      "tooManyPicked": "Jusqu'à {max} personnes peuvent être ajoutées à la fois. Retirez-en pour ajouter celles-ci, puis ajoutez les autres ensuite.",
       "unnamed": "Utilisateur sans nom",
       "show": "Afficher",
       "showGrouped": "Personnes dans un groupe",

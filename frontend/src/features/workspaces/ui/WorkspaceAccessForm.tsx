@@ -32,8 +32,15 @@ import { fillTemplate } from '@/src/shared/util/stringUtils';
 const GROUP_CHOICES_LIMIT = 100;
 
 /**
- * How many picked people are saved at once. The API limits each address to a number of requests a
- * minute, and the searches that found the people count too, so a long list goes a few at a time.
+ * The most people one add takes. The API limits each address to 60 requests a minute, and the
+ * searches that found the people count too. Each person costs up to two requests (a user made for
+ * someone not signed in, then the add), so ten leaves room for the searches and the reads after.
+ */
+const MAX_PEOPLE_PER_ADD = 10;
+
+/**
+ * How many picked people are saved at once. This only keeps a few requests open at a time; it does
+ * not spread them over the minute, so it does nothing for the rate limit.
  */
 const ADD_BATCH_SIZE = 5;
 
@@ -198,7 +205,9 @@ function MemberFields({
   const notSignedIn = picked.filter((person) => !userIdOf(person));
   const withGuid = notSignedIn.filter((person) => person.guid);
   const withoutGuid = notSignedIn.filter((person) => !person.guid);
-  const hasPeople = member !== null || (picked.length > 0 && withoutGuid.length === 0);
+  const tooManyPicked = picked.length > MAX_PEOPLE_PER_ADD;
+  const hasPeople =
+    member !== null || (picked.length > 0 && withoutGuid.length === 0 && !tooManyPicked);
   const canSave = Boolean(token) && hasPeople && chosen.length > 0 && !saving;
   // With one person picked, messages need not say who; with several, they name whom they mean.
   const severalPicked = picked.length > 1;
@@ -238,8 +247,8 @@ function MemberFields({
     });
     const madeBefore = Object.keys(made).length;
     // Each person is saved on their own, so one refusal leaves the others saved. The lists are
-    // read again once at the end rather than after each person, and the people go a batch at a
-    // time, to stay under the API's request limit.
+    // read again once at the end rather than after each person, which with MAX_PEOPLE_PER_ADD is
+    // what keeps an add under the API's request limit.
     const saveOne = async (person: UserSearchUser): Promise<string> => {
       const earlier = added[keyOf(person)];
       if (earlier) {
@@ -253,7 +262,7 @@ function MemberFields({
     };
     const results: PromiseSettledResult<string>[] = [];
     for (const batch of inBatches(toSave, ADD_BATCH_SIZE)) {
-      // One batch after another is the point: running them together is what the limit refuses.
+      // One batch after another, so no more than a batch's requests are open at once.
       // eslint-disable-next-line no-await-in-loop
       results.push(...(await Promise.allSettled(batch.map(saveOne))));
     }
@@ -362,6 +371,14 @@ function MemberFields({
           void save();
         }}
       >
+        {tooManyPicked && (
+          <InlineAlert
+            title={t.tooManyPickedTitle}
+            description={fillTemplate(t.tooManyPicked, { max: String(MAX_PEOPLE_PER_ADD) })}
+            variant="warning"
+            data-testid="member-too-many"
+          />
+        )}
         {withGuid.length > 0 && (
           <InlineAlert
             title={t.notSignedInTitle}

@@ -226,7 +226,27 @@ describe('WorkspaceAccessForm', () => {
     expect(mockGroupsApi.listWorkspaceGroups).toHaveBeenCalledTimes(groupReads + 1);
   });
 
-  it('saves a long list a few people at a time', async () => {
+  // The API limits requests a minute per address: an add takes no more people than fit in it.
+  it('will not add more than ten people at once, and says so', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    const people = Array.from({ length: 11 }, (_, index) =>
+      foundPerson({ subject: `p${index}`, sobaUserId: `user-${index}` }),
+    );
+
+    await pick(user, ...people);
+    await user.click(await screen.findByRole('checkbox', { name: REVIEWERS.name }));
+    expect(screen.getByTestId('member-too-many')).toHaveTextContent(
+      t.tooManyPicked.replace('{max}', '10'),
+    );
+    expect(saveButton()).toBeDisabled();
+
+    await pick(user, ...people.slice(0, 10));
+    expect(screen.queryByTestId('member-too-many')).not.toBeInTheDocument();
+    expect(saveButton()).toBeEnabled();
+  });
+
+  it('keeps only a few saves open at a time', async () => {
     const user = userEvent.setup();
     const pending: (() => void)[] = [];
     mockAccessApi.addWorkspaceAccess.mockImplementation(

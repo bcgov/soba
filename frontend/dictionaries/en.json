@@ -240,6 +240,8 @@
       "notSignedInNoIdOne": "{name} has not signed in to CHEFS yet, and the directory gave no ID to create their account with. Remove them to add the others; they can be added once they sign in.",
       "notSignedInMany": "{names} have not signed in to CHEFS yet. Adding them creates their CHEFS accounts, which they use when they first sign in.",
       "notSignedInNoIdMany": "{names} have not signed in to CHEFS yet, and the directory gave no ID to create their accounts with. Remove them to add the others; they can be added once they sign in.",
+      "tooManyPickedTitle": "Too many people",
+      "tooManyPicked": "Up to {max} people can be added at a time. Remove some to add these, then add the others after.",
       "unnamed": "Unnamed user",
       "show": "Show",
       "showGrouped": "People in a group",
