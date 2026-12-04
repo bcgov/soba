@@ -1,7 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import type { SortLocale } from '@soba/lib';
-import { likePattern, orderByForSort } from '../../../src/core/db/listSort';
+import { exactPattern, likePattern, orderByForSort } from '../../../src/core/db/listSort';
 import { appUsers, submissions, forms } from '../../../src/core/db/schema';
 
 const dialect = new PgDialect();
@@ -104,5 +104,16 @@ describe('likePattern', () => {
 
   it('escapes wildcards so they are matched literally', () => {
     expect(likePattern('50%_off')).toBe('%50\\%\\_off%');
+  });
+});
+
+describe('exactPattern', () => {
+  it('matches the whole term, adding no wildcards', () => {
+    expect(exactPattern('Reviewers')).toBe('Reviewers');
+  });
+
+  it('escapes wildcards and the escape character, so % does not match every name', () => {
+    expect(exactPattern('%')).toBe('\\%');
+    expect(exactPattern('a_b\\c')).toBe('a\\_b\\\\c');
   });
 });
