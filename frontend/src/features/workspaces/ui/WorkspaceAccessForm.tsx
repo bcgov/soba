@@ -31,6 +31,18 @@ import { fillTemplate } from '@/src/shared/util/stringUtils';
 /** The groups API's largest page; a workspace with more lists only these. */
 const GROUP_CHOICES_LIMIT = 100;
 
+/**
+ * How many picked people are saved at once. The API limits each address to a number of requests a
+ * minute, and the searches that found the people count too, so a long list goes a few at a time.
+ */
+const ADD_BATCH_SIZE = 5;
+
+/** `items` in runs of `size`, in order. */
+const inBatches = <T,>(items: T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
+    items.slice(index * size, (index + 1) * size),
+  );
+
 const keyOf = (person: UserSearchUser) => `${person.identityProvider}:${person.subject}`;
 
 const nameOf = (person: UserSearchUser) =>
@@ -200,10 +212,12 @@ function MemberFields({
     const existing = person.sobaUserId ?? made[keyOf(person)];
     if (existing) return existing;
     if (!person.guid) throw new Error('No person to add');
-    const created = await userWriter.create(activeToken, {
-      identityProvider: person.identityProvider,
-      guid: person.guid,
-    });
+    // The searches are read again once, after the last person is saved.
+    const created = await userWriter.create(
+      activeToken,
+      { identityProvider: person.identityProvider, guid: person.guid },
+      { refresh: false },
+    );
     if (created.status !== 'applied') throw new Error('The SOBA user was not made');
     made[keyOf(person)] = created.value.userId;
     return created.value.userId;
@@ -222,20 +236,32 @@ function MemberFields({
       const earlier = added[keyOf(person)];
       return !earlier || !sameGroups(earlier.groupIds, chosen);
     });
-    // Each person is saved on their own, so one refusal leaves the others saved.
-    const results = await Promise.allSettled(
-      toSave.map(async (person): Promise<string> => {
-        const earlier = added[keyOf(person)];
-        if (earlier) {
-          await writer.setGroups(activeToken, earlier.membershipId, chosen);
-          return earlier.membershipId;
-        }
-        const userId = await userIdToAdd(activeToken, person, made);
-        const result = await writer.add(activeToken, userId, chosen);
-        if (result.status !== 'applied') throw new Error('The person was not added');
-        return result.value.membershipId;
-      }),
-    );
+    const madeBefore = Object.keys(made).length;
+    // Each person is saved on their own, so one refusal leaves the others saved. The lists are
+    // read again once at the end rather than after each person, and the people go a batch at a
+    // time, to stay under the API's request limit.
+    const saveOne = async (person: UserSearchUser): Promise<string> => {
+      const earlier = added[keyOf(person)];
+      if (earlier) {
+        await writer.setGroups(activeToken, earlier.membershipId, chosen, { refresh: false });
+        return earlier.membershipId;
+      }
+      const userId = await userIdToAdd(activeToken, person, made);
+      const result = await writer.add(activeToken, userId, chosen, { refresh: false });
+      if (result.status !== 'applied') throw new Error('The person was not added');
+      return result.value.membershipId;
+    };
+    const results: PromiseSettledResult<string>[] = [];
+    for (const batch of inBatches(toSave, ADD_BATCH_SIZE)) {
+      // One batch after another is the point: running them together is what the limit refuses.
+      // eslint-disable-next-line no-await-in-loop
+      results.push(...(await Promise.allSettled(batch.map(saveOne))));
+    }
+    // Read even when every save failed: a user made before a failed add is now signed in.
+    await Promise.all([
+      writer.refresh(),
+      Object.keys(made).length > madeBefore ? userWriter.refresh() : undefined,
+    ]);
     let savedNow = 0;
     results.forEach((result, index) => {
       const person = toSave[index];

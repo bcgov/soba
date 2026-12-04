@@ -207,6 +207,54 @@ describe('WorkspaceAccessForm', () => {
     );
   });
 
+  // The API limits requests a minute per address, so a long list must not cost reads per person.
+  it('reads the lists once after adding several people, not after each', async () => {
+    const user = userEvent.setup();
+    mockAccessApi.addWorkspaceAccess.mockResolvedValue(REVIEWER);
+    renderForm();
+    const people = Array.from({ length: 7 }, (_, index) =>
+      foundPerson({ subject: `p${index}`, sobaUserId: `user-${index}` }),
+    );
+
+    await pick(user, ...people);
+    await user.click(await screen.findByRole('checkbox', { name: REVIEWERS.name }));
+    const groupReads = mockGroupsApi.listWorkspaceGroups.mock.calls.length;
+    await user.click(saveButton());
+
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(mockAccessApi.addWorkspaceAccess).toHaveBeenCalledTimes(7);
+    expect(mockGroupsApi.listWorkspaceGroups).toHaveBeenCalledTimes(groupReads + 1);
+  });
+
+  it('saves a long list a few people at a time', async () => {
+    const user = userEvent.setup();
+    const pending: (() => void)[] = [];
+    mockAccessApi.addWorkspaceAccess.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          pending.push(() => resolve(REVIEWER));
+        }),
+    );
+    renderForm();
+    const people = Array.from({ length: 7 }, (_, index) =>
+      foundPerson({ subject: `p${index}`, sobaUserId: `user-${index}` }),
+    );
+
+    await pick(user, ...people);
+    await user.click(await screen.findByRole('checkbox', { name: REVIEWERS.name }));
+    await user.click(saveButton());
+
+    await waitFor(() => expect(mockAccessApi.addWorkspaceAccess).toHaveBeenCalledTimes(5));
+    await act(async () => pending.splice(0).forEach((resolve) => resolve()));
+    await waitFor(() => expect(mockAccessApi.addWorkspaceAccess).toHaveBeenCalledTimes(7));
+    await act(async () => pending.splice(0).forEach((resolve) => resolve()));
+
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(mockAddNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'success', text: '7 people added successfully.' }),
+    );
+  });
+
   it('will not add several people while one cannot be made a user, and names them', async () => {
     const user = userEvent.setup();
     renderForm();
