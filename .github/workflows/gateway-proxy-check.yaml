@@ -10,10 +10,18 @@ on:
       release:
         required: true
         type: string
-      gateway_hostname:
-        description: Optional route hostname; PR and Dev use APS_GATEWAY_HOST_PREFIX with APS_HOST
+      ref:
+        description: Source ref used for the deployed backend
         default: ""
         type: string
+      integration_health_check:
+        description: Verify protected integration health with an approved CI API key
+        default: true
+        type: boolean
+      integration_enabled:
+        description: Publish and authenticate the integration v2 service too
+        default: false
+        type: boolean
   workflow_dispatch:
     inputs:
       environment:
@@ -25,10 +33,14 @@ on:
         description: Existing Helm release (e.g. soba-dev or soba-pr-156)
         required: true
         type: string
-      gateway_hostname:
-        description: Route hostname in the <name>.api.gov.bc.ca form (no scheme/path)
-        required: true
-        type: string
+      integration_health_check:
+        description: Verify protected integration health with an approved CI API key
+        default: true
+        type: boolean
+      integration_enabled:
+        description: Also publish and verify the protected integration v2 service (backend JWT settings must already match)
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -41,67 +53,24 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment: ${{ inputs.environment }}
     env:
       RELEASE: ${{ inputs.release }}
       OPENSHIFT_NAMESPACE: ${{ vars.OC_NAMESPACE }}
       APP_ENVIRONMENT: ${{ inputs.environment }}
-      APS_HOST: ${{ vars.APS_HOST }}
-      GATEWAY_ID: ${{ vars.APS_GATEWAY_ID }}
-      GATEWAY_HOSTNAME: ${{ inputs.gateway_hostname }}
-      APS_GATEWAY_HOST_PREFIX: ${{ vars.APS_GATEWAY_HOST_PREFIX }}
+      # The Gold APS instance.
+      APS_HOST: api.gov.bc.ca
+      # gwa-cli v3.2.0, checked against the release's published digest. pr_close.yaml pins the same.
+      GWA_URL: https://github.com/bcgov/gwa-cli/releases/download/v3.2.0/gwa_Linux_x86_64.tgz
+      GWA_SHA256: f3ff4ddb69802805f67b05ae5983d00f6328e2209148863342efcb0491e6ec52
       GATEWAY_QUALIFIER: proxy-proof-${{ inputs.release }}
-      GWA_SHA256: ${{ vars.GWA_LINUX_AMD64_SHA256 }}
+      INTEGRATIONS_ENABLED: ${{ inputs.integration_enabled }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Validate settings and render gateway
-        shell: bash
-        run: |
-          set -euo pipefail
-          # 49 leaves room for the -api-gov-bc-ca suffix in a 63-character DNS label.
-          [[ "$RELEASE" =~ ^soba-[a-z0-9-]+$ && ${#RELEASE} -le 49 ]]
-          [[ "$OPENSHIFT_NAMESPACE" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] \
-            || { echo '::error::Set OC_NAMESPACE on the selected environment'; exit 1; }
-          case "$APP_ENVIRONMENT" in
-            pr|dev|test|uat|prod)
-              : "${APS_HOST:?Set APS_HOST repository variable.}"
-              ;;
-            *)
-              echo "::error::Unsupported application environment: $APP_ENVIRONMENT"
-              exit 1
-              ;;
-          esac
-          if [[ ! "$GWA_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
-            echo '::error::Set Actions variable GWA_LINUX_AMD64_SHA256 to the reviewed 64-character SHA256 of the pinned GWA release archive'
-            exit 1
-          fi
-          if [[ ! "$GATEWAY_ID" =~ ^gw-[a-z0-9-]+$ ]]; then
-            echo '::error::Set the Gold gateway ID for the selected environment (gw-...)'
-            exit 1
-          fi
-          if [[ -z "$GATEWAY_HOSTNAME" ]]; then
-            if [[ "$APP_ENVIRONMENT" == pr ]]; then
-              export GATEWAY_HOSTNAME="${APS_GATEWAY_HOST_PREFIX:?Set APS_GATEWAY_HOST_PREFIX in the pr environment.}.${APS_HOST}"
-            elif [[ "$APP_ENVIRONMENT" == dev ]]; then
-              export GATEWAY_HOSTNAME="${APS_GATEWAY_HOST_PREFIX:?Set APS_GATEWAY_HOST_PREFIX in the dev environment.}.${APS_HOST}"
-            else
-              export GATEWAY_HOSTNAME="${RELEASE}.api.gov.bc.ca"
-            fi
-          fi
-          export GATEWAY_ROUTE_PATH=/
-          if [[ "$APP_ENVIRONMENT" == pr ]]; then
-            [[ "$RELEASE" =~ ^soba-pr-([1-9][0-9]*)$ ]] || exit 1
-            export GATEWAY_ROUTE_PATH="/pr/${BASH_REMATCH[1]}/"
-          fi
-          echo "GATEWAY_ROUTE_PATH=$GATEWAY_ROUTE_PATH" >> "$GITHUB_ENV"
-          export GATEWAY_SERVICE_NAME="soba-${GATEWAY_QUALIFIER}"
-          export BACKEND_HOST="${RELEASE}-backend.${OPENSHIFT_NAMESPACE}.svc"
-          node deployments/gateway/scripts/generate-gateway-config.mjs \
-            --output "$RUNNER_TEMP/gateway-kong.yaml"
-          cat "$RUNNER_TEMP/gateway-kong.yaml"
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Install OpenShift CLI
         uses: redhat-actions/openshift-tools-installer@e3b32c2ab7b064b2ce189121c4a49f509a99a7b4 # v3.0
@@ -131,6 +100,81 @@ jobs:
             echo "::error::NetworkPolicy ${RELEASE}-aps not found; enable gatewayNetworkPolicy in the release values"
             exit 1
           fi
+          if [[ "$INTEGRATIONS_ENABLED" == true ]]; then
+            oc get service "${RELEASE}-backend" -n "$OPENSHIFT_NAMESPACE" -o json \
+              | jq -e '.spec.ports | any(.port == 4001)'
+            oc get networkpolicy "${RELEASE}-aps" -n "$OPENSHIFT_NAMESPACE" -o json \
+              | jq -e '[.spec.ingress[]?.ports[]?.port] | any(. == 4001)'
+            oc get configmap "${RELEASE}-backend-app" -n "$OPENSHIFT_NAMESPACE" -o json \
+              | jq -e --arg audience "${RELEASE}-integrations-v2" '
+                .data.INTEGRATION_GATEWAY_AUDIENCE == $audience
+                and (.data.INTEGRATION_GATEWAY_ISSUER | type == "string" and length > 0)
+                and (.data.INTEGRATION_GATEWAY_JWKS_URI | type == "string" and length > 0)'
+          fi
+
+      - name: Validate settings and render gateway
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 49 leaves room for the -api-gov-bc-ca suffix in a 63-character DNS label.
+          [[ "$RELEASE" =~ ^soba-[a-z0-9-]+$ && ${#RELEASE} -le 49 ]]
+          [[ "$OPENSHIFT_NAMESPACE" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] \
+            || { echo '::error::Set OC_NAMESPACE on the selected environment'; exit 1; }
+          # Publish what the deployed backend uses: its issuer's gateway and product environment,
+          # its upstream JWT issuer, and the host and path of its public integration URL.
+          ISSUER_SETTINGS=$(oc get configmap "${RELEASE}-backend-credential-issuer" -n "$OPENSHIFT_NAMESPACE" -o json)
+          APP_SETTINGS=$(oc get configmap "${RELEASE}-backend-app" -n "$OPENSHIFT_NAMESPACE" -o json)
+          export GATEWAY_ID GATEWAY_ENVIRONMENT_APP_ID GATEWAY_JWT_ISSUER GATEWAY_HOSTNAME GATEWAY_ROUTE_PATH
+          GATEWAY_ID=$(jq -r '.data.PLUGIN_APS_CREDENTIAL_ISSUER_V3_GATEWAY_ID // ""' <<< "$ISSUER_SETTINGS")
+          GATEWAY_ENVIRONMENT_APP_ID=$(jq -r '.data.PLUGIN_APS_CREDENTIAL_ISSUER_V3_ENVIRONMENT_APP_ID // ""' <<< "$ISSUER_SETTINGS")
+          GATEWAY_JWT_ISSUER=$(jq -r '.data.INTEGRATION_GATEWAY_ISSUER // ""' <<< "$APP_SETTINGS")
+          PUBLIC_URL=$(jq -r '.data.INTEGRATION_API_PUBLIC_URL // ""' <<< "$APP_SETTINGS")
+          [[ "$GATEWAY_ID" =~ ^gw-[a-z0-9-]+$ ]] \
+            || { echo '::error::The deployed release has no gatewayId (gw-...). Redeploy it, after setting backend.credentialIssuer.apsCredentialIssuerV3.gatewayId if its values file lacks it'; exit 1; }
+          [[ "$GATEWAY_ENVIRONMENT_APP_ID" =~ ^[a-zA-Z0-9_-]+$ ]] \
+            || { echo '::error::The deployed release has no environmentAppId. Redeploy it, after setting backend.credentialIssuer.apsCredentialIssuerV3.environmentAppId if its values file lacks it'; exit 1; }
+          [[ -z "$GATEWAY_JWT_ISSUER" || "$GATEWAY_JWT_ISSUER" =~ ^https://[^[:space:]]+$ ]] \
+            || { echo '::error::Invalid backend.integrationGateway.issuer'; exit 1; }
+          GATEWAY_ROUTE_PATH=/
+          if [[ "$APP_ENVIRONMENT" == pr ]]; then
+            [[ "$RELEASE" =~ ^soba-pr-([1-9][0-9]*)$ ]] || exit 1
+            GATEWAY_ROUTE_PATH="/pr/${BASH_REMATCH[1]}/"
+          fi
+          EXPECTED_PATH="${GATEWAY_ROUTE_PATH}integrations/v2"
+          if [[ ! "$PUBLIC_URL" =~ ^https://([a-z0-9]([a-z0-9.-]*[a-z0-9])?)"$EXPECTED_PATH"$ ]]; then
+            echo "::error::The deployed release's publicUrl is not https://<host>${EXPECTED_PATH}. Redeploy it, after setting backend.integrationGateway.publicUrl if its values file differs"
+            exit 1
+          fi
+          GATEWAY_HOSTNAME="${BASH_REMATCH[1]}"
+          {
+            printf 'GATEWAY_ID=%s\n' "$GATEWAY_ID"
+            printf 'GATEWAY_ENVIRONMENT_APP_ID=%s\n' "$GATEWAY_ENVIRONMENT_APP_ID"
+            printf 'GATEWAY_JWT_ISSUER=%s\n' "$GATEWAY_JWT_ISSUER"
+            printf 'GATEWAY_HOSTNAME=%s\n' "$GATEWAY_HOSTNAME"
+            printf 'GATEWAY_ROUTE_PATH=%s\n' "$GATEWAY_ROUTE_PATH"
+          } >> "$GITHUB_ENV"
+          printf 'Gateway %s, product environment %s, host %s%s\n' \
+            "$GATEWAY_ID" "$GATEWAY_ENVIRONMENT_APP_ID" "$GATEWAY_HOSTNAME" "$GATEWAY_ROUTE_PATH"
+          export GATEWAY_SERVICE_NAME="soba-${GATEWAY_QUALIFIER}"
+          export BACKEND_HOST="${RELEASE}-backend.${OPENSHIFT_NAMESPACE}.svc"
+          node deployments/gateway/scripts/generate-gateway-config.mjs \
+            --output "$RUNNER_TEMP/gateway-kong.yaml"
+          cat "$RUNNER_TEMP/gateway-kong.yaml"
+
+      - name: Render integration gateway
+        if: ${{ inputs.integration_enabled }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export BACKEND_HOST="${RELEASE}-backend.${OPENSHIFT_NAMESPACE}.svc"
+          INTEGRATION_ROUTE_PATH="${GATEWAY_ROUTE_PATH}integrations/v2/"
+          echo "INTEGRATION_ROUTE_PATH=$INTEGRATION_ROUTE_PATH" >> "$GITHUB_ENV"
+          GATEWAY_QUALIFIER="integrations-${RELEASE}" \
+          GATEWAY_SERVICE_NAME="${RELEASE}-integrations-v2" \
+          GATEWAY_ROUTE_PATH="$INTEGRATION_ROUTE_PATH" \
+            node deployments/gateway/scripts/generate-gateway-config.mjs --integration \
+              --output "$RUNNER_TEMP/gateway-integrations.yaml"
+          cat "$RUNNER_TEMP/gateway-integrations.yaml"
 
       - name: Install pinned GWA
         shell: bash
@@ -138,8 +182,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/gwa-bin"
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-            https://github.com/bcgov/gwa-cli/releases/download/v3.2.0/gwa_Linux_x86_64.tgz \
-            -o "$RUNNER_TEMP/gwa.tgz"
+            "$GWA_URL" -o "$RUNNER_TEMP/gwa.tgz"
           printf '%s  %s\n' "$GWA_SHA256" "$RUNNER_TEMP/gwa.tgz" | sha256sum --check -
           tar -xzf "$RUNNER_TEMP/gwa.tgz" -C "$RUNNER_TEMP/gwa-bin"
           echo "$RUNNER_TEMP/gwa-bin" >> "$GITHUB_PATH"
@@ -178,6 +221,12 @@ jobs:
             --qualifier "$GATEWAY_QUALIFIER" --dry-run
           gwa publish-gateway gateway-kong.yaml \
             --qualifier "$GATEWAY_QUALIFIER"
+          if [[ "$INTEGRATIONS_ENABLED" == true ]]; then
+            gwa publish-gateway gateway-integrations.yaml \
+              --qualifier "integrations-${RELEASE}" --dry-run
+            gwa publish-gateway gateway-integrations.yaml \
+              --qualifier "integrations-${RELEASE}"
+          fi
 
       - name: Verify APS upstream and public health response
         shell: bash
@@ -201,6 +250,44 @@ jobs:
           echo 'Gateway health verification failed; inspect status and NetworkPolicy.' >&2
           cat "$RUNNER_TEMP/gateway-status.json"
           exit 1
+
+      - name: Verify protected integration health through APS
+        if: ${{ inputs.integration_enabled && inputs.integration_health_check }}
+        shell: bash
+        env:
+          APS_INTEGRATION_HEALTH_API_KEY: ${{ secrets.APS_INTEGRATION_HEALTH_API_KEY }}
+        run: |
+          set -euo pipefail
+          : "${APS_INTEGRATION_HEALTH_API_KEY:?Set APS_INTEGRATION_HEALTH_API_KEY to an approved CI API key}"
+          for attempt in {1..12}; do
+            if gwa status --json > "$RUNNER_TEMP/integration-status.json" \
+              && INTEGRATION_HOST=$(jq -er --arg name "${RELEASE}-integrations-v2" '
+                [.[] | select(.name == $name and .status == "UP") | .env_host
+                  | select(type == "string" and length > 0)] | unique
+                | if length == 1 then .[0] else error("Expected one hostname for the integration service") end
+              ' "$RUNNER_TEMP/integration-status.json") \
+              && GATEWAY_HOSTNAME="$INTEGRATION_HOST" node deployments/gateway/scripts/verify-integration-health.mjs; then
+              printf 'Integration health: https://%s%shealth (API key + ACL + upstream JWT verified)\n' \
+                "$INTEGRATION_HOST" "$INTEGRATION_ROUTE_PATH" >> "$GITHUB_STEP_SUMMARY"
+              printf 'Integration identity: https://%s%sme (requires a key issued in this environment)\n' \
+                "$INTEGRATION_HOST" "$INTEGRATION_ROUTE_PATH" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo '::error::Protected integration health failed; check API key approval, ACL, issuer, JWKS and audience.'
+          exit 1
+
+      - name: Record manual integration checks
+        if: ${{ inputs.integration_enabled && !inputs.integration_health_check }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'Authenticated integration health check skipped; manual verification required.' >> "$GITHUB_STEP_SUMMARY"
+          printf 'Integration health: https://%s%shealth (requires an approved API key)\n' \
+            "$GATEWAY_HOSTNAME" "$INTEGRATION_ROUTE_PATH" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Integration identity: https://%s%sme (requires a key issued in this environment)\n' \
+            "$GATEWAY_HOSTNAME" "$INTEGRATION_ROUTE_PATH" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove local GWA credentials
         if: always()

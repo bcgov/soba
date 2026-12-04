@@ -81,7 +81,6 @@ jobs:
       ref: ${{ steps.vars.outputs.ref }}
       PR_NUM: ${{ steps.vars.outputs.PR_NUM }}
       FRONTEND_HOST: ${{ steps.vars.outputs.FRONTEND_HOST }}
-      APS_PR_ENABLED: ${{ steps.vars.outputs.APS_PR_ENABLED }}
     steps:
       - name: Setting variables
         id: vars
@@ -100,7 +99,6 @@ jobs:
           echo "URL=https://${FRONTEND_HOST}/designer-${PR_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "URL_FORMS=https://${FRONTEND_HOST}/forms-${PR_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "ref=refs/pull/$PR_NUMBER/head" >> "$GITHUB_OUTPUT"
-          echo "APS_PR_ENABLED=${{ vars.APS_PR_ENABLED == 'true' }}" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build & Push
@@ -214,7 +212,6 @@ jobs:
           DOMAIN: ${{ vars.OC_DOMAIN }}
           PR_NUM: ${{ needs.set-vars.outputs.PR_NUM }}
           FRONTEND_HOST: ${{ needs.set-vars.outputs.FRONTEND_HOST }}
-          APS_PR_ENABLED: ${{ vars.APS_PR_ENABLED == 'true' }}
           VAULT_AUTH_PATH: ${{ vars.VAULT_AUTH_PATH }}
           VAULT_NAMESPACE: ${{ vars.VAULT_NAMESPACE }}
           VAULT_ROLE: ${{ vars.VAULT_ROLE_NONPROD }}
@@ -279,8 +276,6 @@ jobs:
             # PR-unique Redis namespace (by PR number, not the reused slot) so a recycled slot never
             # inherits a previous PR's cached rows, bus channels or streams on the shared Valkey.
             prefix: "soba-pr-${PR_NUM}:"
-          gatewayNetworkPolicy:
-            enabled: ${APS_PR_ENABLED}
 
           OVERRIDE
 
@@ -326,7 +321,6 @@ jobs:
   gateway:
     name: Verify PR through APS gateway
     needs: [deploy, set-vars]
-    if: ${{ needs.set-vars.outputs.APS_PR_ENABLED == 'true' }}
     permissions:
       contents: read
       pull-requests: read
@@ -334,6 +328,10 @@ jobs:
     with:
       environment: pr
       release: soba-${{ needs.set-vars.outputs.JOB_NAME }}
+      ref: ${{ needs.set-vars.outputs.ref }}
+      integration_enabled: true
+      # Temporarily verify with a manually approved key after deployment.
+      integration_health_check: false
     secrets: inherit
 
   Tests:
