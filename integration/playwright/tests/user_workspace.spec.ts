@@ -191,14 +191,16 @@ test('User can validate and save the workspace form audience', async ({ page }) 
   await expect(audienceSave).toBeDisabled();
 });
 
-for (const { id, label, options } of [
+for (const { id, settingsKey, label, options } of [
   {
     id: 'workspace-submitter',
+    settingsKey: 'submitter',
     label: settingsLabels.submitterSettingsDrawerLabel,
     options: [settingsLabels.allowSubmitterDraftsLabel],
   },
   {
     id: 'workspace-review',
+    settingsKey: 'review',
     label: settingsLabels.reviewSettingsDrawerLabel,
     options: [settingsLabels.allowStatusUpdatesLabel, settingsLabels.allowSubmitterRevisionLabel],
   },
@@ -215,8 +217,23 @@ for (const { id, label, options } of [
       checkbox: drawer.getByRole('checkbox', { name, exact: true }),
       label: drawer.getByText(name, { exact: true }),
     }));
-    const openDrawer = async () => {
-      await openWorkspaceFormSettings(page);
+    const workspaceId = new URL(page.url()).pathname.split('/').pop();
+    const settingsPath = `/workspaces/${workspaceId}/settings/${settingsKey}`;
+    const openDrawer = async (reload = false) => {
+      // A reload can start the GET before we click the tab if it was already selected.
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (res) =>
+            res.request().method() === 'GET' && new URL(res.url()).pathname.endsWith(settingsPath),
+          { timeout: 20_000 },
+        ),
+        (async () => {
+          if (reload) await page.reload();
+          await openWorkspaceFormSettings(page);
+        })(),
+      ]);
+      expect(response.ok(), `GET ${settingsPath} returned HTTP ${response.status()}`).toBe(true);
+
       await toggle.click();
       await expect(toggle).toHaveAttribute('aria-expanded', 'true');
       for (const { checkbox } of controls) await expect(checkbox).toBeEnabled();
@@ -246,18 +263,18 @@ for (const { id, label, options } of [
     await expect(save).toBeDisabled();
 
     await changeOptions();
+    let reopened = false;
     try {
       await save.click();
       await expect(saved).toBeVisible();
       await expect(save).toBeDisabled();
-      await page.reload();
-      await openDrawer();
+      await openDrawer(true);
+      reopened = true;
       for (const { checkbox, checked } of original) {
         await expect(checkbox).toBeChecked({ checked: !checked });
       }
     } finally {
-      await page.reload();
-      await openDrawer();
+      if (!reopened) await openDrawer(true);
       for (const { checkbox, label, checked } of original) {
         if ((await checkbox.isChecked()) !== checked) await label.click();
       }
