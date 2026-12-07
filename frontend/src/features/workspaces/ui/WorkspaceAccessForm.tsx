@@ -334,7 +334,8 @@ function MemberFields({
   });
   let saveLabel = t.save;
   if (!member) {
-    saveLabel = picked.length > 1 ? t.addMany.replace('{count}', String(picked.length)) : t.add;
+    saveLabel =
+      picked.length > 1 ? fillTemplate(t.addMany, { count: String(picked.length) }) : t.add;
   }
   if (saving) saveLabel = t.saving;
   /**
@@ -361,7 +362,7 @@ function MemberFields({
         // Outside the form: Enter in the search box picks a person rather than submitting.
         <div className="mb-4">
           <p>{t.searchStep}</p>
-          <UserSearchPicker scope={scope} multi={true} onSelect={setPicked} />
+          <UserSearchPicker scope={scope} disabled={saving} multi={true} onSelect={setPicked} />
         </div>
       )}
       <Form

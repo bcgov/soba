@@ -26,6 +26,7 @@ import {
   useUserSearch,
   useUserSearchCapabilities,
 } from '../data/useUserSearch';
+import { fillTemplate } from '@/src/shared/util/stringUtils';
 import styles from './UserSearchPicker.module.css';
 
 type UserSearchText = Dictionary['userSearch'];
@@ -56,18 +57,18 @@ function statusOf(
 ): string {
   // The error shows on its own; the status region stays mounted so later updates are announced.
   if (search.error) return '';
-  if (pick.selected) return text.selected.replace('{name}', nameOf(pick.selected));
+  if (pick.selected) return fillTemplate(text.selected, { name: nameOf(pick.selected) });
   // A multi pick clears the input, and the tag list's label is not live, so without this a
   // screen reader hears the hint rather than who was added or removed.
   if (pick.change) return pick.change;
   if (term.trim().length < USER_SEARCH_MIN_LENGTH) {
-    return text.hint.replace('{min}', String(USER_SEARCH_MIN_LENGTH));
+    return fillTemplate(text.hint, { min: String(USER_SEARCH_MIN_LENGTH) });
   }
   if (!search.searched || search.isSearching) return text.searching;
   if (search.users.length === 0) return text.noResults;
   const found = search.truncated
-    ? text.truncated.replace('{count}', String(search.users.length))
-    : text.resultCount.replace('{count}', String(search.users.length));
+    ? fillTemplate(text.truncated, { count: String(search.users.length) })
+    : fillTemplate(text.resultCount, { count: String(search.users.length) });
   return search.unavailable.length > 0 ? `${found} ${text.someUnavailable}` : found;
 }
 
@@ -111,9 +112,9 @@ function PersonOption({
  */
 export type UserSearchPickerProps = Readonly<
   { scope: UserSearchScope } & (
-    | { multi?: false; onSelect?: (user: UserSearchUser | null) => void }
+    | { multi?: false; disabled?: boolean; onSelect?: (user: UserSearchUser | null) => void }
     /** Picks gather as removable tags; `onSelect` gets the whole list after each change. */
-    | { multi: true; onSelect?: (users: UserSearchUser[]) => void }
+    | { multi: true; disabled?: boolean; onSelect?: (users: UserSearchUser[]) => void }
   )
 >;
 
@@ -200,6 +201,7 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
             data-testid="user-search-field"
             label={text.fieldLabel}
             items={fields.map((code) => ({ id: code, label: text.fields[code] }))}
+            isDisabled={!!props.disabled}
             selectedKey={field}
             onSelectionChange={(key) => {
               setChosenField(key as UserSearchField);
@@ -272,8 +274,8 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
       {/* Laid out like the email recipients on After Submission: a labelled list under the field. */}
       {props.multi && (
         <TagGroup
-          label={text.chosen.replace('{count}', String(chosen.length))}
-          onRemove={removeChosen}
+          label={fillTemplate(text.chosen, { count: String(chosen.length) })}
+          onRemove={props.disabled ? undefined : removeChosen}
           data-testid="user-search-chosen"
         >
           <TagList
