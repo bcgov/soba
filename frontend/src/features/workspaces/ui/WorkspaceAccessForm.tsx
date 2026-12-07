@@ -1,13 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import {
-  Button,
-  Checkbox,
-  CheckboxGroup,
-  Form,
-  InlineAlert,
-} from '@bcgov/design-system-react-components';
+import { Button, Checkbox, CheckboxGroup, Form } from '@bcgov/design-system-react-components';
 import { CenteredProgress } from '@/app/ui/base/CenteredProgress';
 import { SecondaryText } from '@/src/components/SecondaryText';
 import { useKeycloak } from '@/lib/hooks/useKeycloak';
@@ -15,10 +9,11 @@ import { useNotificationStore } from '@/lib/hooks/useNotificationStore';
 import { apiErrorMessage, messageForDataError } from '@/src/shared/api/dataError';
 import { useAuthErrorDefaults } from '@/src/shared/api/useDataErrorNotice';
 import { lookupTruncatedNote } from '@/src/shared/list/lookupOptions';
-import { useUserFromSearchWriter } from '@/src/features/user-search/data/useUserSearch';
+import { usePickedPeople } from '@/src/features/user-search/data/usePickedPeople';
+import { NotSignedInAlerts } from '@/src/features/user-search/ui/NotSignedInAlerts';
 import { UserSearchPicker } from '@/src/features/user-search/ui/UserSearchPicker';
 import type { Dictionary } from '@/src/types/dictionary';
-import type { UserSearchScope, UserSearchUser } from '@/src/types/userSearch';
+import type { UserSearchScope } from '@/src/types/userSearch';
 import type { WorkspaceAccessGroup, WorkspaceAccessMember } from '@/src/types/workspaceAccess';
 import type { WorkspaceGroup } from '@/src/types/workspaceGroups';
 import { useWorkspaceAccessMember } from '../data/useWorkspaceAccessMember';
@@ -29,11 +24,6 @@ import styles from './WorkspaceForm.module.css';
 
 /** The groups API's largest page; a workspace with more lists only these. */
 const GROUP_CHOICES_LIMIT = 100;
-
-const keyOf = (person: UserSearchUser) => `${person.identityProvider}:${person.subject}`;
-
-const nameOf = (person: UserSearchUser) =>
-  person.displayName ?? person.email ?? person.username ?? person.subject;
 
 export interface WorkspaceAccessFormProps {
   dict: Dictionary;
@@ -150,13 +140,10 @@ function MemberFields({
   const { addNotification } = useNotificationStore();
   const writer = useWorkspaceAccessWriter(workspaceId);
   const scope: UserSearchScope = { kind: 'workspace', id: workspaceId };
-  const userWriter = useUserFromSearchWriter(scope);
-
-  const [picked, setPicked] = useState<UserSearchUser[]>([]);
-  /** Users made for picked people, so trying again after a failed add only adds. */
-  const [madeIds, setMadeIds] = useState<Record<string, string>>({});
-  /** People added by an earlier try that failed for others; trying again skips them. */
-  const [addedKeys, setAddedKeys] = useState<string[]>([]);
+  const { picked, setPicked, withGuid, withoutGuid, single, addPicked } = usePickedPeople(
+    dict,
+    scope,
+  );
   const [groupIds, setGroupIds] = useState<string[]>(
     () => member?.groups.map((group) => group.id) ?? [],
   );
@@ -166,77 +153,8 @@ function MemberFields({
   // A group deleted while the form is open drops out of the choices and of what is saved.
   const chosen = groupIds.filter((id) => choices.some((group) => group.id === id));
 
-  // Someone who has never signed in has no user; adding them makes one from the directory,
-  // which needs the directory's guid for them.
-  const userIdOf = (person: UserSearchUser): string | undefined =>
-    person.sobaUserId ?? madeIds[keyOf(person)];
-  const notSignedIn = picked.filter((person) => !userIdOf(person));
-  const withGuid = notSignedIn.filter((person) => person.guid);
-  const withoutGuid = notSignedIn.filter((person) => !person.guid);
   const hasPeople = member !== null || (picked.length > 0 && withoutGuid.length === 0);
   const canSave = Boolean(token) && hasPeople && chosen.length > 0 && !saving;
-  // One person keeps the singular wording; several are named.
-  const single = picked.length === 1;
-
-  /** The user to add: the picked person's own, or one made for them. */
-  const userIdToAdd = async (
-    activeToken: string,
-    person: UserSearchUser,
-    made: Record<string, string>,
-  ): Promise<string> => {
-    const existing = person.sobaUserId ?? made[keyOf(person)];
-    if (existing) return existing;
-    if (!person.guid) throw new Error('No person to add');
-    const created = await userWriter.create(activeToken, {
-      identityProvider: person.identityProvider,
-      guid: person.guid,
-    });
-    if (created.status !== 'applied') throw new Error('The SOBA user was not made');
-    made[keyOf(person)] = created.value.userId;
-    return created.value.userId;
-  };
-
-  /** A refusal's own reason, such as a person who already has access; anything else is generic. */
-  const failureText = (err: unknown, fallback: string) =>
-    apiErrorMessage(err, dict.apiErrors) ?? fallback;
-
-  const addPicked = async (activeToken: string) => {
-    const made = { ...madeIds };
-    const added = [...addedKeys];
-    const failures: { person: UserSearchUser; err: unknown }[] = [];
-    const toAdd = picked.filter((person) => !added.includes(keyOf(person)));
-    // Each person is added on their own, so one refusal leaves the others added.
-    const results = await Promise.allSettled(
-      toAdd.map(async (person) =>
-        writer.add(activeToken, await userIdToAdd(activeToken, person, made), chosen),
-      ),
-    );
-    results.forEach((result, index) => {
-      const person = toAdd[index];
-      if (result.status === 'fulfilled') added.push(keyOf(person));
-      else failures.push({ person, err: result.reason });
-    });
-    setMadeIds(made);
-    setAddedKeys(added);
-
-    const addedNow = picked.filter((person) => added.includes(keyOf(person))).length;
-    const successText =
-      addedNow === 1 ? t.addSuccess : t.addSuccessMany.replace('{count}', String(addedNow));
-    if (failures.length === 0) {
-      addNotification({ text: successText, type: 'success' });
-      onDone();
-      return;
-    }
-    if (addedNow > 0) addNotification({ text: successText, type: 'success' });
-    for (const { person, err } of failures) {
-      const reason = failureText(err, t.addError);
-      addNotification({
-        text: single ? reason : `${nameOf(person)}: ${reason}`,
-        type: 'error',
-        consoleError: err,
-      });
-    }
-  };
 
   const save = async () => {
     if (!token || !canSave) return;
@@ -249,13 +167,16 @@ function MemberFields({
           onDone();
         } catch (err: unknown) {
           addNotification({
-            text: failureText(err, t.updateError),
+            // A refusal's own reason; anything else is generic.
+            text: apiErrorMessage(err, dict.apiErrors) ?? t.updateError,
             type: 'error',
             consoleError: err,
           });
         }
-      } else {
-        await addPicked(token);
+      } else if (
+        await addPicked(token, (activeToken, userId) => writer.add(activeToken, userId, chosen), t)
+      ) {
+        onDone();
       }
     } finally {
       setSaving(false);
@@ -271,7 +192,6 @@ function MemberFields({
     saveLabel = picked.length > 1 ? t.addMany.replace('{count}', String(picked.length)) : t.add;
   }
   if (saving) saveLabel = t.saving;
-  const names = (people: UserSearchUser[]) => people.map(nameOf).join(', ');
 
   return (
     <>
@@ -294,28 +214,13 @@ function MemberFields({
           void save();
         }}
       >
-        {withGuid.length > 0 && (
-          <InlineAlert
-            title={t.notSignedInTitle}
-            description={
-              single ? t.notSignedIn : t.notSignedInMany.replace('{names}', names(withGuid))
-            }
-            variant="info"
-            data-testid="member-not-signed-in"
-          />
-        )}
-        {withoutGuid.length > 0 && (
-          <InlineAlert
-            title={t.notSignedInTitle}
-            description={
-              single
-                ? t.notSignedInNoId
-                : t.notSignedInNoIdMany.replace('{names}', names(withoutGuid))
-            }
-            variant="info"
-            data-testid="member-not-signed-in-no-id"
-          />
-        )}
+        <NotSignedInAlerts
+          dict={dict}
+          withGuid={withGuid}
+          withoutGuid={withoutGuid}
+          single={single}
+          testIdPrefix="member"
+        />
         <CheckboxGroup
           label={t.groups}
           description={truncatedNote ? `${t.groupsHelp} ${truncatedNote}` : t.groupsHelp}

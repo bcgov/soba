@@ -23,6 +23,8 @@ import {
   writeSessionValue,
 } from '@/src/shared/storage/sessionStore';
 
+const DISP_LABEL_ASC = 'displayLabel:asc';
+
 /**
  * A list's URL params: the filters it owns plus the paging set every list carries. They are
  * remembered and restored as one set, so a list that gains a filter only has to declare it here.
@@ -114,7 +116,7 @@ export const FORM_PERMISSIONS_LIST_QUERY: ListQuerySpec = {
   resource: 'formPermissions',
   filters: [],
   sortOptions: sortTokensFor(FORM_PERMISSIONS_SORT_FIELDS),
-  defaultSort: 'displayLabel:asc',
+  defaultSort: DISP_LABEL_ASC,
 };
 
 /** The access tab inside the designer. Its columns do not sort. */
@@ -129,7 +131,7 @@ export const SOBA_ADMINS_LIST_QUERY: ListQuerySpec = {
   resource: 'sobaAdmins',
   filters: [],
   sortOptions: sortTokensFor(SOBA_ADMIN_SORT_FIELDS),
-  defaultSort: 'displayLabel:asc',
+  defaultSort: DISP_LABEL_ASC,
 };
 
 export const FEATURE_SCOPES_LIST_QUERY: ListQuerySpec = {
@@ -208,7 +210,7 @@ export const WORKSPACE_ACCESS_LIST_QUERY: ListQuerySpec = {
   resource: 'workspaceAccess',
   filters: ['include'],
   sortOptions: sortTokensFor(WORKSPACE_ACCESS_SORT_FIELDS),
-  defaultSort: 'displayLabel:asc',
+  defaultSort: DISP_LABEL_ASC,
 };
 
 const KEY_PREFIX = 'soba.listQuery.';
