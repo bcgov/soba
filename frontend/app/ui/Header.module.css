@@ -75,6 +75,14 @@
   }
 }
 
+.controls {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--layout-margin-medium);
+}
+
 .userDrop {
   /* Flex layout keeps the person icon, name, and caret aligned regardless of
      Bootstrap `.btn` defaults or Form.io's injected global CSS. */
@@ -84,7 +92,8 @@
 
 /* Bootstrap buttons take their rest, hover and active colours from these variables. Two classes
    outrank `.btn-primary`, which sets them with one, whatever the stylesheet order. */
-:global(.btn).userDrop {
+:global(.btn).dropdownToggle {
+  min-height: 40px;
   --bs-btn-color: var(--app-text);
   --bs-btn-bg: var(--app-surface);
   --bs-btn-border-color: var(--app-border);
@@ -96,11 +105,12 @@
   --bs-btn-active-border-color: var(--app-border);
 }
 
-:global(.btn).userDrop:focus-visible {
+:global(.btn).dropdownToggle:focus-visible {
   /* Keyboard focus needs a clearly visible ring; the surface-pinning rules
      above otherwise leave focus indistinguishable from the resting state. */
   outline: var(--layout-border-width-medium) solid var(--app-focus-ring);
   outline-offset: 2px;
+  box-shadow: none;
 }
 
 .userNameSkeleton {
@@ -121,4 +131,5 @@
 .limitText {
   max-width: 100px;
   display: inline-block;
+  margin-inline: var(--layout-margin-small);
 }

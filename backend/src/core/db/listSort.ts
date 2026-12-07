@@ -74,6 +74,12 @@ export const likePattern = (term: string): string => `%${escapeLike(term)}%`;
 /** `like` pattern for a prefix search, with wildcards escaped the same way. */
 export const prefixPattern = (term: string): string => `${escapeLike(term)}%`;
 
+/**
+ * `ilike` pattern for a whole value, ignoring case: wildcards in the term are escaped, so `%` or `_`
+ * matches only itself rather than any name.
+ */
+export const exactPattern = (term: string): string => escapeLike(term);
+
 function escapeLike(term: string): string {
   return term.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
