@@ -14,6 +14,7 @@ export * from './schemas/workspaces';
 export * from './schemas/workspaceGroups';
 export * from './schemas/workspaceRoles';
 export * from './schemas/workspaceAccess';
+export * from './schemas/formPermissions';
 export * from './formio/normalizeSchema';
 export * from './formio/newFormSchema';
 export * from './schemas/me';

@@ -1,0 +1,53 @@
+/*
+ * Group chips on a form's Permissions tab. The hues follow the Okabe-Ito palette, which is built to
+ * stay apart for red-green colour blindness: added is a dark bluish green and removed a light
+ * vermilion, so the two differ in lightness as well as hue (CIELAB L about 41 against 90, delta E
+ * over 45 with deuteranopia or protanopia simulated). Colour is never the only cue: added carries a
+ * plus, removed a minus and a strike-through, and every chip says its source to a screen reader.
+ * Text on each fill is at least 6:1.
+ */
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--layout-margin-xsmall);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border: var(--layout-border-width-small) solid;
+  border-radius: var(--layout-border-radius-medium);
+  font-size: var(--typography-font-size-small-body);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.mark {
+  font-weight: var(--typography-font-weights-bold);
+}
+
+.workspace {
+  background-color: #fceba6;
+  border-color: #8f6f00;
+  color: #3b2f00;
+}
+
+.added {
+  background-color: #0b6e56;
+  border-color: #0b6e56;
+  color: #ffffff;
+}
+
+.removed {
+  background-color: #fbdccb;
+  border-color: #b23e00;
+  border-style: dashed;
+  color: #6e2200;
+}
+
+.removed .name {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}

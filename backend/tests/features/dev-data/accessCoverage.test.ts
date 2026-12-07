@@ -45,7 +45,8 @@ describe('dev data access coverage plan', () => {
     for (const workspace of plan.workspaces) {
       const seated = new Set<string>(workspace.seats.map((s) => s.persona));
       for (const form of workspace.forms) {
-        for (const persona of form.groupOverride?.members ?? []) {
+        const override = form.groupOverride;
+        for (const persona of [...(override?.add ?? []), ...(override?.remove ?? [])]) {
           expect(seated.has(persona)).toBe(true);
         }
       }

@@ -39,6 +39,7 @@ vi.mock('@/app/[lang]/Providers', () => ({
       unsavedChangesSave: en.form.unsavedChangesSave,
       unsavedChangesDiscard: en.form.unsavedChangesDiscard,
       unsavedChangesStay: en.form.unsavedChangesStay,
+      permissionsTab: en.form.permissionsTab,
       settings: {
         formSettingsDrawerLabel: 'Form Settings',
         formKindList: { team: 'Team', public: 'Public' },
@@ -102,6 +103,10 @@ vi.mock('@/src/features/post-submission/ui/FormPostSubmissionTab', () => ({
 
 vi.mock('@/src/features/jobs/ui/ScopedJobsTabs', () => ({
   FormJobsTab: () => <div data-testid="jobs-content" />,
+}));
+
+vi.mock('@/src/features/form-permissions/ui/FormPermissionsTab', () => ({
+  default: () => <div data-testid="permissions-content" />,
 }));
 
 type Workspace = {
@@ -1130,6 +1135,7 @@ describe('FormForm', () => {
       'settings-tab',
       'jobs-tab',
       'submission-tab',
+      'permissions-tab',
       'share-tab',
     ];
 
@@ -1171,6 +1177,7 @@ describe('FormForm', () => {
       // The Access tab is hidden for now, so team_update alone shows only Share.
       ['team_update', ['share-tab']],
       ['submission_read', ['submission-tab', 'share-tab']],
+      // Permissions is only for the form's administrators.
       ['*', allTabs],
     ])('shows expected tabs when user has %s permission', async (permission, expectedTabs) => {
       withPermissions([permission]);
@@ -1357,7 +1364,12 @@ describe('FormForm', () => {
 
         await screen.findByTestId('jobs-tab');
         const order = screen.getAllByRole('tab').map((tab) => tab.getAttribute('data-testid'));
-        expect(order.slice(-3)).toEqual(['submission-tab', 'jobs-tab', 'share-tab']);
+        expect(order.slice(-4)).toEqual([
+          'submission-tab',
+          'permissions-tab',
+          'jobs-tab',
+          'share-tab',
+        ]);
       });
 
       it('opens the tab a link names, which a job page links back to', async () => {

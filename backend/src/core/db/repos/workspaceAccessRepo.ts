@@ -198,7 +198,7 @@ const withGroups = async (
 };
 
 /** Locks the active membership and returns its user and role. Not found when it isn't active. */
-const lockActiveMembership = async (
+export const lockActiveMembership = async (
   tx: Tx,
   workspaceId: string,
   membershipId: string,
@@ -218,7 +218,7 @@ const lockActiveMembership = async (
  * Locks the groups, which must all be active in the workspace, so none is deleted before the
  * transaction commits. Returns the ids without repeats.
  */
-const lockActiveGroups = async (
+export const lockActiveGroups = async (
   tx: Tx,
   workspaceId: string,
   groupIds: string[],
@@ -342,6 +342,79 @@ const applyGroupSet = async (tx: Tx, args: GroupSetArgs): Promise<void> => {
 };
 
 /**
+ * Gives an addable user an active membership in the workspace with `role`, reactivating an inactive
+ * or pending one, which takes `role` too, whatever it held before. An active membership is refused
+ * with `existingActive: 'refuse'` and returned as it is with 'keep'. Returns the membership id.
+ */
+export const activateMembership = async (
+  tx: Tx,
+  args: {
+    workspaceId: string;
+    userId: string;
+    role: WorkspaceMembershipRoleCode;
+    actorId: string;
+    displayLabel: string | null;
+    existingActive: 'refuse' | 'keep';
+  },
+): Promise<string> => {
+  await lockAddableUser(tx, args.userId);
+  const now = new Date();
+  const grant = {
+    role: args.role,
+    status: WorkspaceMembershipStatus.active,
+    invitedByUserId: args.actorId,
+    invitedAt: now,
+    acceptedAt: now,
+    updatedBy: args.displayLabel,
+    updatedAt: now,
+  };
+  const findExisting = () =>
+    tx
+      .select({ id: workspaceMemberships.id, status: workspaceMemberships.status })
+      .from(workspaceMemberships)
+      .where(
+        and(
+          eq(workspaceMemberships.workspaceId, args.workspaceId),
+          eq(workspaceMemberships.userId, args.userId),
+        ),
+      )
+      .for('update');
+  const keepActive = (membershipId: string): string => {
+    if (args.existingActive === 'refuse') {
+      throw new ConflictError(MEMBER_EXISTS, ApiErrorCodes.member_exists);
+    }
+    return membershipId;
+  };
+
+  const [existing] = await findExisting();
+  if (existing) {
+    if (existing.status === WorkspaceMembershipStatus.active) return keepActive(existing.id);
+    await tx
+      .update(workspaceMemberships)
+      .set(grant)
+      .where(eq(workspaceMemberships.id, existing.id));
+    return existing.id;
+  }
+  const [inserted] = await tx
+    .insert(workspaceMemberships)
+    .values({
+      id: uuidv7(),
+      workspaceId: args.workspaceId,
+      userId: args.userId,
+      source: WorkspaceMembershipSource.user_created,
+      createdBy: args.displayLabel,
+      ...grant,
+    })
+    .onConflictDoNothing()
+    .returning({ id: workspaceMemberships.id });
+  if (inserted) return inserted.id;
+  // A concurrent add of the same user inserted it first; its insert has committed by now.
+  const [raced] = await findExisting();
+  if (!raced) throw new ConflictError(MEMBER_EXISTS, ApiErrorCodes.member_exists);
+  return keepActive(raced.id);
+};
+
+/**
  * Gives the user an active membership in the workspace with `role`, reactivating an inactive or
  * pending one, and puts it in `groupIds`. A reactivated membership takes `role` too, whatever it
  * held before. Refuses a user who is already an active member. Returns the membership id.
@@ -355,58 +428,7 @@ export const addWorkspaceAccess = (args: {
   displayLabel: string | null;
 }): Promise<string> =>
   db.transaction(async (tx) => {
-    await lockAddableUser(tx, args.userId);
-    const now = new Date();
-    const grant = {
-      role: args.role,
-      status: WorkspaceMembershipStatus.active,
-      invitedByUserId: args.actorId,
-      invitedAt: now,
-      acceptedAt: now,
-      updatedBy: args.displayLabel,
-      updatedAt: now,
-    };
-    const existing = await tx
-      .select({ id: workspaceMemberships.id, status: workspaceMemberships.status })
-      .from(workspaceMemberships)
-      .where(
-        and(
-          eq(workspaceMemberships.workspaceId, args.workspaceId),
-          eq(workspaceMemberships.userId, args.userId),
-        ),
-      )
-      .for('update');
-
-    let membershipId: string;
-    if (existing[0]) {
-      if (existing[0].status === WorkspaceMembershipStatus.active) {
-        throw new ConflictError(MEMBER_EXISTS, ApiErrorCodes.member_exists);
-      }
-      membershipId = existing[0].id;
-      await tx
-        .update(workspaceMemberships)
-        .set(grant)
-        .where(eq(workspaceMemberships.id, membershipId));
-    } else {
-      // A concurrent add of the same user inserts nothing here.
-      const inserted = await tx
-        .insert(workspaceMemberships)
-        .values({
-          id: uuidv7(),
-          workspaceId: args.workspaceId,
-          userId: args.userId,
-          source: WorkspaceMembershipSource.user_created,
-          createdBy: args.displayLabel,
-          ...grant,
-        })
-        .onConflictDoNothing()
-        .returning({ id: workspaceMemberships.id });
-      if (!inserted[0]) {
-        throw new ConflictError(MEMBER_EXISTS, ApiErrorCodes.member_exists);
-      }
-      membershipId = inserted[0].id;
-    }
-
+    const membershipId = await activateMembership(tx, { ...args, existingActive: 'refuse' });
     await applyGroupSet(tx, { ...args, membershipId });
     return membershipId;
   });

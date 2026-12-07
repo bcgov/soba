@@ -12,6 +12,7 @@ type ListPageSearchFieldProps = {
   onSubmit?: () => void;
   testIdPrefix: string;
   showSearchButton?: boolean;
+  'aria-describedby'?: string;
 };
 
 export function ListPageSearchField({
@@ -20,6 +21,7 @@ export function ListPageSearchField({
   onSubmit,
   testIdPrefix,
   showSearchButton = true,
+  'aria-describedby': describedBy,
 }: Readonly<ListPageSearchFieldProps>) {
   const dict = useDictionary();
 
@@ -28,6 +30,7 @@ export function ListPageSearchField({
       <TextField
         aria-label={dict.general.search}
         label={dict.general.search}
+        aria-describedby={describedBy}
         data-testid={`search-${testIdPrefix}-text`}
         value={value}
         onChange={onChange}

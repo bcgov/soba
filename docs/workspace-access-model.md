@@ -205,20 +205,43 @@ the submit role.
 
 ### Form-level overrides
 
-A form can override a workspace group's membership for itself. A new form overrides nothing and
-inherits every group, so a change to a workspace group reaches every form that has not overridden it.
+A form can change a workspace group's members for itself: put someone in the group on that form, or
+take one of the group's workspace members out of it there. A new form changes nothing, so it has
+every workspace group as it is, and a change to a workspace group reaches every form; on a form that
+changed the group, it reaches everyone the form did not add or take out.
 
-- `form_group_override` - one active row per (form, group) marks an explicit override.
+- `form_group_override` - one active row per (form, group) the form changes.
 - `form_group_override_member` - the override's members, with the same `member_kind` references and
-  constraints as `workspace_group_membership`.
+  constraints as `workspace_group_membership`, and an `effect`: `add` puts the member in the group on
+  the form, `remove` takes a workspace member of the group out of it there.
 
-An override replaces the group's whole membership for that form; roles stay on the workspace group.
-Returning to inherit sets the override `inactive` and deletes its members.
+Roles stay on the workspace group. An override left with no members is set `inactive`.
 `effectiveGroups` in `formAccessRepo.ts` resolves, per form, the groups a user is an effective
-member of: each active group's override members where the form has an active override, otherwise the
-workspace group's members.
+member of: the workspace group's members less the form's `remove` rows, plus its `add` rows.
 
-No API writes overrides yet.
+The form's **Permissions** tab writes them through `/design/forms/:id/permissions`, gated by
+`requireFormPermissions(['*'])`, so only the form's administrators see or change it:
+
+| method | path                                                 | effect                                                                              |
+| ------ | ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `GET`  | `/design/forms/:id/permissions`                      | the people with a place in a group on the form, each group with its source          |
+| `GET`  | `/design/forms/:id/permissions/groups`               | the workspace's active groups, to choose from                                       |
+| `GET`  | `/design/forms/:id/permissions/:membershipId`        | one person and their groups on the form                                             |
+| `POST` | `/design/forms/:id/permissions`                      | put a user in `groupIds` on the form, keeping the groups they have there            |
+| `PUT`  | `/design/forms/:id/permissions/:membershipId/groups` | make `groupIds` the person's groups on the form; an empty set takes them out of all |
+
+Each group in a row has a `source`: `workspace` (the workspace group has them), `added` (the form
+added them) or `removed` (the workspace group has them and the form took them out). The list's `q`
+matches the person's name or email, a group name, or a permission code or role name of a group they
+are in on the form; a group holding `*` matches any permission. A user added who is not an active
+workspace member joins the workspace as a `viewer` in no workspace group, so they hold nothing on its
+other forms. The writes only add or remove `form_group_override_member` rows; they never change a
+workspace group.
+
+A write that leaves the form without an active member who holds `*` on it and has signed in at least
+once is refused with 409 `form_admin_required`. A form that had no such member before the write is
+not held to it. The writes take the workspace's Form administrators lock first, as every write that
+can take someone out of that group does.
 
 The submit surface reads overrides: `hasFormSubmitAccess({workspaceId, formId}, ...)` reads the
 form's facts with `findSubmitterFormFacts` in `submitterFormRepo.ts`, whose permissions follow the

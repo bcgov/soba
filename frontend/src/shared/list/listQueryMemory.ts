@@ -2,6 +2,7 @@ import {
   DOCGEN_AUDIT_SORT_FIELDS,
   CREDENTIAL_SORT_FIELDS,
   FEATURE_SCOPE_SORT_FIELDS,
+  FORM_PERMISSIONS_SORT_FIELDS,
   FORM_SORT_FIELDS,
   FORM_VERSION_SORT_FIELDS,
   JOB_SORT_FIELDS,
@@ -106,6 +107,14 @@ export const FORM_VERSIONS_LIST_QUERY: ListQuerySpec = {
   filters: [],
   sortOptions: sortTokensFor(FORM_VERSION_SORT_FIELDS),
   defaultSort: 'versionNo:desc',
+};
+
+/** The people on a form and their groups there. Scope it to the form with `scopedListQuery`. */
+export const FORM_PERMISSIONS_LIST_QUERY: ListQuerySpec = {
+  resource: 'formPermissions',
+  filters: [],
+  sortOptions: sortTokensFor(FORM_PERMISSIONS_SORT_FIELDS),
+  defaultSort: 'displayLabel:asc',
 };
 
 /** The access tab inside the designer. Its columns do not sort. */

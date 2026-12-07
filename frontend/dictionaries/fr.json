@@ -581,6 +581,7 @@
     "historyTab": "Version l'historique",
     "submissionTab": "Soumissions",
     "shareTab": "Partager",
+    "permissionsTab": "Permissions",
     "readOnlyMode": "Mode lecture seule :",
     "viewingHistoricalVersion": "Vous consultez la version historique",
     "savePublishDisabled": "Les options Sauvegarder et Publier sont désactivées.",
@@ -735,6 +736,56 @@
     "removeMessage": "{name} perdra l’accès à ce formulaire.",
     "removeSuccess": "Membre de l’équipe retiré.",
     "removeFailure": "Impossible de retirer le membre de l’équipe."
+  },
+  "formPermissions": {
+    "scopeTitle": "Les changements faits ici s’appliquent à ce formulaire seulement",
+    "scopeNotice": "Tout ce que vous changez dans cet onglet s’applique uniquement à ce formulaire. Rien ici ne touche les autres formulaires, les groupes de l’espace de travail ou les autres espaces de travail.",
+    "searchHelp": "Recherchez par personne, groupe ou permission.",
+    "legendIntro": "Les groupes de chaque personne sur ce formulaire sont codés par couleur :",
+    "legendSample": "Groupe",
+    "legend": {
+      "workspace": "Par défaut, de l’espace de travail",
+      "added": "Ajouté par ce formulaire",
+      "removed": "Retiré par ce formulaire"
+    },
+    "sources": {
+      "workspace": "par défaut, de l’espace de travail",
+      "added": "ajouté par ce formulaire",
+      "removed": "retiré par ce formulaire"
+    },
+    "addPerson": "Ajouter une personne",
+    "editGroups": "Modifier les groupes de l’utilisateur",
+    "columns": {
+      "name": "Nom",
+      "email": "Courriel",
+      "groups": "Groupes",
+      "actions": "Actions"
+    },
+    "unnamed": "Utilisateur sans nom",
+    "noGroups": "Aucun groupe sur ce formulaire",
+    "empty": "Personne ne fait partie d’un groupe sur ce formulaire.",
+    "noMatches": "Aucune personne ne correspond à votre recherche.",
+    "loadError": "Échec du chargement des personnes de ce formulaire.",
+    "memberLoadError": "Échec du chargement de cette personne. Elle a peut-être été retirée de l’espace de travail.",
+    "groupsLoadError": "Échec du chargement des groupes de l’espace de travail. Rechargez la page pour réessayer.",
+    "searchStep": "Trouvez les personnes à ajouter.",
+    "outsideWorkspaceTitle": "Ce formulaire seulement",
+    "outsideWorkspace": "Les personnes sont ajoutées aux groupes choisis sur ce formulaire seulement. Une personne qui ne fait pas encore partie de l’espace de travail s’y joint sans aucun groupe de l’espace de travail, et n’a donc pas accès à ses autres formulaires.",
+    "groups": "Groupes sur ce formulaire",
+    "editGroupsHelp": "Décochez un groupe de l’espace de travail pour en retirer la personne sur ce formulaire. Cochez tout autre groupe pour l’y ajouter sur ce formulaire.",
+    "addGroupsHelp": "Les personnes sont ajoutées à ces groupes sur ce formulaire. Elles gardent les groupes qu’elles ont déjà ici.",
+    "groupsRequired": "Choisissez au moins un groupe.",
+    "preview": "Sur ce formulaire, une fois enregistré :",
+    "add": "Ajouter une personne",
+    "addMany": "Ajouter {count} personnes",
+    "save": "Enregistrer",
+    "saving": "Enregistrement en cours...",
+    "cancel": "Annuler",
+    "addSuccess": "Personne ajoutée aux groupes de ce formulaire.",
+    "addSuccessMany": "{count} personnes ajoutées aux groupes de ce formulaire.",
+    "addError": "Échec de l’ajout de cette personne.",
+    "updateSuccess": "Groupes de ce formulaire mis à jour.",
+    "updateError": "Échec de la mise à jour des groupes de cette personne sur ce formulaire."
   },
   "submission": {
     "success": {
@@ -1039,6 +1090,7 @@
     "member_exists": "Cette personne a déjà accès à cet espace de travail. Affichez tous les membres de l’espace de travail pour la trouver et modifier ses groupes.",
     "member_protected": "Le propriétaire de l’espace de travail et votre propre accès ne peuvent pas être retirés.",
     "last_form_admin": "Le groupe Administrateurs de formulaire doit garder au moins un membre.",
+    "form_admin_required": "Ce formulaire doit garder au moins un administrateur de formulaire qui s’est déjà connecté à CHEFS. Donnez d’abord à une personne qui s’est connectée un groupe ayant le rôle d’administrateur de formulaire sur ce formulaire.",
     "person_not_found": "Cette personne est introuvable dans l’annuaire. Recherchez-la de nouveau et choisissez-la dans les résultats.",
     "identity_unconfirmed": "Le compte de cette personne dans l’annuaire n’a pas pu être confirmé; elle ne peut donc pas être ajoutée avant de s’être connectée à CHEFS.",
     "export_limit_reached": "Ce formulaire a autant d’exportations en cours que permis, les vôtres et celles d’autres personnes. Démarrez-en une autre lorsqu’une sera terminée.",
