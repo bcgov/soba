@@ -45,9 +45,15 @@ vi.mock('@/src/features/user-search/data/api', () => mockUserSearchApi);
 
 // The picker has its own tests; here it only reports the people picked.
 vi.mock('@/src/features/user-search/ui/UserSearchPicker', () => ({
-  UserSearchPicker: ({ onSelect }: { onSelect: (users: unknown[]) => void }) => (
+  UserSearchPicker: ({
+    disabled,
+    onSelect,
+  }: {
+    disabled?: boolean;
+    onSelect: (users: unknown[]) => void;
+  }) => (
     <div data-testid="picker">
-      <button type="button" onClick={() => onSelect(picked.people)}>
+      <button type="button" disabled={disabled} onClick={() => onSelect(picked.people)}>
         pick
       </button>
     </div>
@@ -207,6 +213,97 @@ describe('WorkspaceAccessForm', () => {
     );
   });
 
+  // The API limits requests a minute per address, so a long list must not cost reads per person.
+  it('reads the lists once after adding several people, not after each', async () => {
+    const user = userEvent.setup();
+    mockAccessApi.addWorkspaceAccess.mockResolvedValue(REVIEWER);
+    renderForm();
+    const people = Array.from({ length: 7 }, (_, index) =>
+      foundPerson({ subject: `p${index}`, sobaUserId: `user-${index}` }),
+    );
+
+    await pick(user, ...people);
+    await user.click(await screen.findByRole('checkbox', { name: REVIEWERS.name }));
+    const groupReads = mockGroupsApi.listWorkspaceGroups.mock.calls.length;
+    await user.click(saveButton());
+
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(mockAccessApi.addWorkspaceAccess).toHaveBeenCalledTimes(7);
+    expect(mockGroupsApi.listWorkspaceGroups).toHaveBeenCalledTimes(groupReads + 1);
+  });
+
+  // The API limits requests a minute per address: an add takes no more people than fit in it.
+  it('will not add more than ten people at once, and says so', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    const people = Array.from({ length: 11 }, (_, index) =>
+      foundPerson({ subject: `p${index}`, sobaUserId: `user-${index}` }),
+    );
+
+    await pick(user, ...people);
+    await user.click(await screen.findByRole('checkbox', { name: REVIEWERS.name }));
+    expect(screen.getByTestId('member-too-many')).toHaveTextContent(
+      t.tooManyPicked.replace('{max}', '10'),
+    );
+    expect(saveButton()).toBeDisabled();
+
+    await pick(user, ...people.slice(0, 10));
+    expect(screen.queryByTestId('member-too-many')).not.toBeInTheDocument();
+    expect(saveButton()).toBeEnabled();
+  });
+
+  it('keeps only a few saves open at a time', async () => {
+    const user = userEvent.setup();
+    const pending: (() => void)[] = [];
+    mockAccessApi.addWorkspaceAccess.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          pending.push(() => resolve(REVIEWER));
+        }),
+    );
+    renderForm();
+    const people = Array.from({ length: 7 }, (_, index) =>
+      foundPerson({ subject: `p${index}`, sobaUserId: `user-${index}` }),
+    );
+
+    await pick(user, ...people);
+    await user.click(await screen.findByRole('checkbox', { name: REVIEWERS.name }));
+    await user.click(saveButton());
+
+    await waitFor(() => expect(mockAccessApi.addWorkspaceAccess).toHaveBeenCalledTimes(5));
+    await act(async () => pending.splice(0).forEach((resolve) => resolve()));
+    await waitFor(() => expect(mockAccessApi.addWorkspaceAccess).toHaveBeenCalledTimes(7));
+    await act(async () => pending.splice(0).forEach((resolve) => resolve()));
+
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(mockAddNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'success', text: '7 people added successfully.' }),
+    );
+  });
+
+  it('disables the picker while saving and re-enables it if a save fails', async () => {
+    const user = userEvent.setup();
+    let rejectAdd: (err: Error) => void = () => undefined;
+    mockAccessApi.addWorkspaceAccess.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectAdd = reject;
+        }),
+    );
+    renderForm();
+
+    await pick(user, foundPerson());
+    await user.click(await screen.findByRole('checkbox', { name: REVIEWERS.name }));
+    const pickButton = screen.getByRole('button', { name: 'pick' });
+    expect(pickButton).toBeEnabled();
+
+    await user.click(saveButton());
+    await waitFor(() => expect(pickButton).toBeDisabled());
+
+    await act(async () => rejectAdd(new ApiError('Request failed (500)', 500)));
+    await waitFor(() => expect(pickButton).toBeEnabled());
+  });
+
   it('will not add several people while one cannot be made a user, and names them', async () => {
     const user = userEvent.setup();
     renderForm();
@@ -221,6 +318,33 @@ describe('WorkspaceAccessForm', () => {
     expect(screen.getByTestId('member-not-signed-in-no-id')).toHaveTextContent('No Guid');
     expect(screen.queryByTestId('member-not-signed-in')).not.toBeInTheDocument();
     expect(saveButton()).toBeDisabled();
+  });
+
+  it('words each not-signed-in alert by how many it names, not by how many are picked', async () => {
+    const user = userEvent.setup();
+    renderForm();
+
+    await pick(
+      user,
+      foundPerson(),
+      foundPerson({ subject: 'a', displayName: 'Ann', sobaUserId: null }),
+      foundPerson({ subject: 'b', displayName: 'Bo', sobaUserId: null, guid: null }),
+    );
+    expect(screen.getByTestId('member-not-signed-in')).toHaveTextContent(
+      t.notSignedInOne.replace('{name}', 'Ann'),
+    );
+    expect(screen.getByTestId('member-not-signed-in-no-id')).toHaveTextContent(
+      t.notSignedInNoIdOne.replace('{name}', 'Bo'),
+    );
+
+    await pick(
+      user,
+      foundPerson({ subject: 'a', displayName: 'Ann', sobaUserId: null }),
+      foundPerson({ subject: 'c', displayName: 'Cy', sobaUserId: null }),
+    );
+    expect(screen.getByTestId('member-not-signed-in')).toHaveTextContent(
+      t.notSignedInMany.replace('{names}', 'Ann, Cy'),
+    );
   });
 
   it('names who could not be added, keeps the form open, and only retries them', async () => {
@@ -262,6 +386,52 @@ describe('WorkspaceAccessForm', () => {
       userId: 'user-other',
       groupIds: [REVIEWERS.id],
     });
+    expect(mockAccessApi.setWorkspaceAccessGroups).not.toHaveBeenCalled();
+    // One person each time: the retry does not count the person added before it.
+    const successes = mockAddNotification.mock.calls.filter(([n]) => n.type === 'success');
+    expect(successes.map(([n]) => n.text)).toEqual([t.addSuccess, t.addSuccess]);
+  });
+
+  it('on a retry, saves the groups now ticked for people an earlier try added', async () => {
+    const user = userEvent.setup();
+    mockAccessApi.addWorkspaceAccess
+      .mockResolvedValueOnce(REVIEWER)
+      .mockRejectedValueOnce(new ApiError('Request failed (500)', 500))
+      .mockResolvedValueOnce({ ...REVIEWER, membershipId: 'm-other' });
+    mockAccessApi.setWorkspaceAccessGroups.mockResolvedValue(REVIEWER);
+    renderForm();
+
+    await pick(
+      user,
+      foundPerson(),
+      foundPerson({ subject: 'other', displayName: 'Other Person', sobaUserId: 'user-other' }),
+    );
+    await user.click(await screen.findByRole('checkbox', { name: REVIEWERS.name }));
+    await user.click(saveButton());
+    await waitFor(() =>
+      expect(mockAddNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'error', text: `Other Person: ${t.addError}` }),
+      ),
+    );
+
+    await user.click(groupBox(ADMINS.name));
+    await user.click(saveButton());
+
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(mockAccessApi.setWorkspaceAccessGroups).toHaveBeenCalledWith(
+      'token',
+      WORKSPACE_ID,
+      REVIEWER.membershipId,
+      [REVIEWERS.id, ADMINS.id],
+    );
+    expect(mockAccessApi.addWorkspaceAccess).toHaveBeenCalledTimes(3);
+    expect(mockAccessApi.addWorkspaceAccess).toHaveBeenLastCalledWith('token', WORKSPACE_ID, {
+      userId: 'user-other',
+      groupIds: [REVIEWERS.id, ADMINS.id],
+    });
+    expect(mockAddNotification).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: 'success', text: '2 people added successfully.' }),
+    );
   });
 
   it('says why when the directory account cannot be confirmed, and adds no one', async () => {
