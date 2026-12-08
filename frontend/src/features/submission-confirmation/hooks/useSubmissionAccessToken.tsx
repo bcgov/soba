@@ -19,7 +19,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from 'react';
 import { storeToken, getToken, clearToken, hasToken } from '../services/tokenStorage';
 
@@ -58,16 +57,12 @@ export function SubmissionAccessTokenProvider({
 }: Readonly<SubmissionAccessTokenProviderProps>) {
   // Track if WE (this provider instance) stored the token so we only clean up what we created
   const storedByThisProviderRef = useRef(false);
-  // Force re-renders when token changes in sessionStorage
-  const [tokenUpdateTrigger, setTokenUpdateTrigger] = useState(0);
 
   // Store initial token if provided, and set up cleanup
   useEffect(() => {
     if (initialToken && expiresAtMs) {
       storeToken(submissionId, initialToken, expiresAtMs);
       storedByThisProviderRef.current = true;
-      // Trigger re-render to pick up newly stored token
-      setTokenUpdateTrigger((prev) => prev + 1);
     }
 
     return () => {
@@ -91,7 +86,7 @@ export function SubmissionAccessTokenProvider({
       hasToken: hasToken(submissionId),
       clearToken: handleClearToken,
     }),
-    [submissionId, handleClearToken, tokenUpdateTrigger],
+    [submissionId, handleClearToken],
   );
 
   return (

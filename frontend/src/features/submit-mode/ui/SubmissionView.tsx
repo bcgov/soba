@@ -66,7 +66,6 @@ const renderSuccessContent = ({
   actions,
   shouldRenderDetails,
   authenticated,
-  submissionId,
   locale,
   router,
   dict,
