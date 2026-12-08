@@ -7,7 +7,9 @@ import {
 import type { SubmissionRevisionInfo } from '@/src/types/submissions';
 
 // Test helper for creating a mock revision
-const createMockRevision = (overrides?: Partial<SubmissionRevisionInfo>): SubmissionRevisionInfo => ({
+const createMockRevision = (
+  overrides?: Partial<SubmissionRevisionInfo>,
+): SubmissionRevisionInfo => ({
   id: overrides?.id || 'rev-1',
   status: overrides?.status || 'current',
 });

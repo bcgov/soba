@@ -10,8 +10,5 @@ import { useMemo } from 'react';
  * - Otherwise, render (user has access to data since they got here)
  */
 export function useShouldRenderSubmissionDetails(hideSubmissionContentOnSuccess: boolean): boolean {
-  return useMemo(
-    () => !hideSubmissionContentOnSuccess,
-    [hideSubmissionContentOnSuccess],
-  );
+  return useMemo(() => !hideSubmissionContentOnSuccess, [hideSubmissionContentOnSuccess]);
 }

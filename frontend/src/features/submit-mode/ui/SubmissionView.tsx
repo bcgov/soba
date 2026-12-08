@@ -26,15 +26,16 @@ const renderNonSuccessContent = (
   router: ReturnType<typeof useRouter>,
   dict: ReturnType<typeof useDictionary>,
 ) => {
-  const continueLink = data?.submission.canContinue &&
+  const continueLink =
+    data?.submission.canContinue &&
     data?.submission.reviewLabel === SubmitterReviewLabels.revisionRequested ? (
-    <Link
-      data-testid="submission-view-continue"
-      onPress={() => router.push(`/${locale}/submit/${submissionId}`)}
-    >
-      {dict.mySubmissions.continue}
-    </Link>
-  ) : null;
+      <Link
+        data-testid="submission-view-continue"
+        onPress={() => router.push(`/${locale}/submit/${submissionId}`)}
+      >
+        {dict.mySubmissions.continue}
+      </Link>
+    ) : null;
 
   return (
     <>
@@ -86,7 +87,9 @@ const renderSuccessContent = (
           role="status"
           title={dict.submission.success.message}
           description={
-            data?.submission.showConfirmationId ? dict.submission.success.keepConfirmation : undefined
+            data?.submission.showConfirmationId
+              ? dict.submission.success.keepConfirmation
+              : undefined
           }
         />
       </div>
@@ -143,15 +146,7 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
       );
 
       if (!success) {
-        return renderNonSuccessContent(
-          data,
-          detail,
-          actions,
-          submissionId,
-          locale,
-          router,
-          dict,
-        );
+        return renderNonSuccessContent(data, detail, actions, submissionId, locale, router, dict);
       }
 
       return renderSuccessContent(

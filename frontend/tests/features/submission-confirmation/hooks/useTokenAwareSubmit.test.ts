@@ -2,10 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useTokenAwareSubmit } from '@/src/features/submission-confirmation/hooks/useTokenAwareSubmit';
 import * as tokenStorage from '@/src/features/submission-confirmation/services/tokenStorage';
-import type {
-  SubmissionWriteResponse,
-  SubmissionRevisionInfo,
-} from '@/src/types/submissions';
+import type { SubmissionWriteResponse, SubmissionRevisionInfo } from '@/src/types/submissions';
 import type { WriteOutcome } from '@/src/shared/api/dataContracts';
 
 vi.mock('@/src/features/submission-confirmation/services/tokenStorage', () => ({
