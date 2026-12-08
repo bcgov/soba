@@ -76,15 +76,24 @@ function statusOf(
  * Opens the list when a new set of people arrives while the input has focus. The combo box opens
  * only as the user types, and results come after typing pauses.
  */
-function OpenOnResults({ users }: Readonly<{ users: readonly UserSearchUser[] }>) {
+function OpenOnResults({
+  users,
+  disabled,
+}: Readonly<{ users: readonly UserSearchUser[]; disabled: boolean }>) {
   const state = useContext(ComboBoxStateContext);
   // Each set opens the list once, so closing it with Escape keeps it closed.
   const openedFor = useRef<readonly UserSearchUser[] | null>(null);
   useEffect(() => {
-    if (!state || users === openedFor.current) return;
+    if (!state) return;
+    if (disabled) {
+      openedFor.current = users;
+      if (state.isOpen) state.setOpen(false);
+      return;
+    }
+    if (users === openedFor.current) return;
     openedFor.current = users;
     if (users.length > 0 && state.isFocused && !state.isOpen) state.open(null, 'manual');
-  }, [state, users]);
+  }, [state, users, disabled]);
   return null;
 }
 
@@ -120,6 +129,7 @@ export type UserSearchPickerProps = Readonly<
 
 export function UserSearchPicker(props: UserSearchPickerProps) {
   const { scope } = props;
+  const disabled = Boolean(props.disabled);
   const dict = useDictionary();
   const text = dict.userSearch;
   const capabilities = useUserSearchCapabilities(scope);
@@ -163,6 +173,7 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
   }
 
   function pick(user: UserSearchUser) {
+    if (disabled) return;
     if (props.multi) {
       if (!chosen.some((person) => keyOf(person) === keyOf(user))) changeChosen([...chosen, user]);
       setChange(text.added.replace('{name}', () => nameOf(user)));
@@ -201,7 +212,7 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
             data-testid="user-search-field"
             label={text.fieldLabel}
             items={fields.map((code) => ({ id: code, label: text.fields[code] }))}
-            isDisabled={!!props.disabled}
+            isDisabled={disabled}
             selectedKey={field}
             onSelectionChange={(key) => {
               setChosenField(key as UserSearchField);
@@ -215,6 +226,7 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
           inputValue={term}
           // Multi mode holds no selection, so the box never writes a pick back into the input.
           value={props.multi ? null : undefined}
+          isDisabled={disabled}
           disabledKeys={chosen.map(keyOf)}
           onInputChange={(value) => {
             setTerm(value);
@@ -229,7 +241,7 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
           menuTrigger="input"
           allowsCustomValue
         >
-          <OpenOnResults users={search.users} />
+          <OpenOnResults users={search.users} disabled={disabled} />
           <Label className={styles.label}>{text.inputLabel}</Label>
           <Input
             ref={inputRef}
@@ -275,7 +287,7 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
       {props.multi && (
         <TagGroup
           label={fillTemplate(text.chosen, { count: String(chosen.length) })}
-          onRemove={props.disabled ? undefined : removeChosen}
+          onRemove={disabled ? undefined : removeChosen}
           data-testid="user-search-chosen"
         >
           <TagList

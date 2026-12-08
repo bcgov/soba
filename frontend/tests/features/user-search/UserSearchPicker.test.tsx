@@ -335,4 +335,42 @@ describe('UserSearchPicker', () => {
       'User search is unavailable.',
     );
   });
+
+  it('disables the field selector, search input, and tag removal when disabled', async () => {
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(<UserSearchPicker scope={scope} multi onSelect={onSelect} />);
+
+    await user.type(input(), 'smi');
+    await user.click(await screen.findByTestId('user-search-option-f0e1d2c3@azureidir'));
+    expect(onSelect).toHaveBeenLastCalledWith([alice]);
+
+    rerender(<UserSearchPicker scope={scope} multi disabled onSelect={onSelect} />);
+
+    expect(screen.getByRole('button', { name: /Search by/ })).toBeDisabled();
+    expect(input()).toBeDisabled();
+    expect(input()).toHaveAttribute('data-disabled', 'true');
+    const aliceTag = screen.getByTestId('user-search-chosen-f0e1d2c3@azureidir');
+    expect(within(aliceTag).queryByRole('button')).not.toBeInTheDocument();
+
+    await user.type(input(), 'bob');
+    expect(input()).toHaveValue('');
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the list when disabled and keeps it closed if results arrive while disabled', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<UserSearchPicker scope={scope} multi />);
+
+    await user.type(input(), 'smi');
+    expect(await screen.findAllByRole('option')).toHaveLength(2);
+
+    rerender(<UserSearchPicker scope={scope} multi disabled />);
+    await waitFor(() => expect(screen.queryAllByRole('option')).toHaveLength(0));
+
+    found = { ...found, users: [alice] };
+    rerender(<UserSearchPicker scope={scope} multi disabled />);
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+  });
 });

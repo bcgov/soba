@@ -43,6 +43,12 @@
   outline-offset: var(--layout-margin-hair);
 }
 
+.input[data-disabled] {
+  color: var(--typography-color-disabled);
+  background: var(--surface-color-forms-disabled);
+  cursor: not-allowed;
+}
+
 .popover {
   width: var(--trigger-width);
   max-height: 18rem;

@@ -45,9 +45,15 @@ vi.mock('@/src/features/user-search/data/api', () => mockUserSearchApi);
 
 // The picker has its own tests; here it only reports the people picked.
 vi.mock('@/src/features/user-search/ui/UserSearchPicker', () => ({
-  UserSearchPicker: ({ onSelect }: { onSelect: (users: unknown[]) => void }) => (
+  UserSearchPicker: ({
+    disabled,
+    onSelect,
+  }: {
+    disabled?: boolean;
+    onSelect: (users: unknown[]) => void;
+  }) => (
     <div data-testid="picker">
-      <button type="button" onClick={() => onSelect(picked.people)}>
+      <button type="button" disabled={disabled} onClick={() => onSelect(picked.people)}>
         pick
       </button>
     </div>
@@ -273,6 +279,29 @@ describe('WorkspaceAccessForm', () => {
     expect(mockAddNotification).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'success', text: '7 people added successfully.' }),
     );
+  });
+
+  it('disables the picker while saving and re-enables it if a save fails', async () => {
+    const user = userEvent.setup();
+    let rejectAdd: (err: Error) => void = () => undefined;
+    mockAccessApi.addWorkspaceAccess.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectAdd = reject;
+        }),
+    );
+    renderForm();
+
+    await pick(user, foundPerson());
+    await user.click(await screen.findByRole('checkbox', { name: REVIEWERS.name }));
+    const pickButton = screen.getByRole('button', { name: 'pick' });
+    expect(pickButton).toBeEnabled();
+
+    await user.click(saveButton());
+    await waitFor(() => expect(pickButton).toBeDisabled());
+
+    await act(async () => rejectAdd(new ApiError('Request failed (500)', 500)));
+    await waitFor(() => expect(pickButton).toBeEnabled());
   });
 
   it('will not add several people while one cannot be made a user, and names them', async () => {
