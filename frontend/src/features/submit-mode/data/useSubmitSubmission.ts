@@ -10,7 +10,7 @@ import {
 } from '@/src/shared/api/sobaApi';
 import { useMaybeAuthedSWR } from '@/src/shared/api/useAuthedSWR';
 import { classifyDataError } from '@/src/shared/api/dataError';
-import { getToken } from '@/src/features/submission-confirmation/services/tokenStorage';
+import { useSubmissionAccessToken } from '@/src/features/submission-confirmation/hooks/useSubmissionAccessToken';
 import type { Resource } from '@/src/shared/api/dataContracts';
 
 type SubmitSubmission = Awaited<ReturnType<typeof loadSubmitSubmission>>;
@@ -42,8 +42,16 @@ export function useSubmitSubmission(submissionId: string): Resource<SubmitSubmis
   if (token && !signedInHere) setSignedInHere(true);
   const signedIn = signedInHere || !!token;
   
-  // Get access token from sessionStorage for anonymous users on confirmation screen
-  const accessToken = !signedIn ? (getToken(submissionId) ?? undefined) : undefined;
+  // Get access token from context (when available) for anonymous users on confirmation screen
+  const { token: contextToken } = useSubmissionAccessToken();
+  const accessToken = !signedIn ? (contextToken ?? undefined) : undefined;
+  
+  console.log('[DEBUG] useSubmitSubmission: token from context:', {
+    submissionId,
+    signedIn,
+    contextToken: contextToken ? '(exists)' : '(null)',
+    accessToken: accessToken ? '(exists)' : '(undefined)',
+  });
   
   // Wait for Keycloak to answer before reading. Before init, "no token" is the default rather than
   // an answer. The identity is part of the key so signing in does not read the anonymous copy.

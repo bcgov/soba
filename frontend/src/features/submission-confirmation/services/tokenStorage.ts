@@ -26,10 +26,14 @@ function getStorageKey(submissionId: string): string {
 export function storeToken(submissionId: string, token: string, expiresAtMs: number): boolean {
   try {
     const stored: StoredToken = { value: token, expiresAt: expiresAtMs };
-    sessionStorage.setItem(getStorageKey(submissionId), JSON.stringify(stored));
+    const key = getStorageKey(submissionId);
+    console.log('[DEBUG] storeToken: storing with key', key, 'and value:', stored);
+    sessionStorage.setItem(key, JSON.stringify(stored));
+    console.log('[DEBUG] storeToken: successfully stored. sessionStorage now contains:', sessionStorage.getItem(key));
     return true;
-  } catch {
+  } catch (err) {
     // Storage unavailable (private browsing, quota exceeded, etc.)
+    console.error('[DEBUG] storeToken: failed to store token:', err);
     return false;
   }
 }

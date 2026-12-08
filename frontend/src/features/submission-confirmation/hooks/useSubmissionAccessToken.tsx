@@ -12,7 +12,7 @@
 
 'use client';
 
-import { createContext, useContext, useCallback, useEffect, useRef } from 'react';
+import { createContext, useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { storeToken, getToken, clearToken, hasToken } from '../services/tokenStorage';
 
 interface SubmissionAccessTokenContextValue {
@@ -48,18 +48,27 @@ export function SubmissionAccessTokenProvider({
   initialToken,
   expiresAtMs,
 }: Readonly<SubmissionAccessTokenProviderProps>) {
-  // Track if we stored a token so we can clean it up on unmount
-  const storedRef = useRef(false);
+  // Track if WE (this provider instance) stored the token so we only clean up what we created
+  const storedByThisProviderRef = useRef(false);
+  // State to trigger re-render when token is detected
+  const [tokenPresent, setTokenPresent] = useState(false);
 
-  // Store initial token if provided
+  // Store initial token if provided, OR read from sessionStorage if already stored
   useEffect(() => {
     if (initialToken && expiresAtMs) {
       storeToken(submissionId, initialToken, expiresAtMs);
-      storedRef.current = true;
+      storedByThisProviderRef.current = true;
+      setTokenPresent(true);
+    } else if (hasToken(submissionId)) {
+      // Token was already stored (e.g., during form submission)
+      // Mark that we found it, but DON'T mark that we stored it - so we don't clear it on effect re-run
+      setTokenPresent(true);
     }
+    
     return () => {
-      // Clean up on unmount (tab close, navigation away)
-      if (storedRef.current) {
+      // Only clear tokens that THIS provider instance stored (from initialToken)
+      // Do NOT clear tokens that existed before we mounted (e.g., from form submission)
+      if (storedByThisProviderRef.current) {
         clearToken(submissionId);
       }
     };
@@ -67,14 +76,23 @@ export function SubmissionAccessTokenProvider({
 
   const handleClearToken = useCallback(() => {
     clearToken(submissionId);
-    storedRef.current = false;
+    storedByThisProviderRef.current = false;
+    setTokenPresent(false);
   }, [submissionId]);
 
   const value: SubmissionAccessTokenContextValue = {
     token: getToken(submissionId),
-    hasToken: hasToken(submissionId),
+    hasToken: hasToken(submissionId) || tokenPresent,
     clearToken: handleClearToken,
   };
+
+  console.log('[DEBUG] SubmissionAccessTokenProvider: computed value:', {
+    submissionId,
+    hasStoredToken: hasToken(submissionId),
+    tokenPresent,
+    token: value.token ? '(exists)' : '(null)',
+    hasToken: value.hasToken,
+  });
 
   return (
     <SubmissionAccessTokenContext.Provider value={value}>

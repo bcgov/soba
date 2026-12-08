@@ -82,14 +82,51 @@ export const getSubmitSubmission = asyncHandler(async (req: Request, res: Respon
   // Shown unless the form hides it where its setting is available.
   const showConfirmationId =
     form.showConfirmationId || !(await isConfirmationSettingAvailable('showConfirmationId', scope));
-  res.json({
+  
+  // Generate submission access token if needed for unauthenticated users on public forms
+  // when URL sharing is disabled
+  let submissionAccessToken: string | undefined;
+  let expiresAt: number | undefined;
+  const isUnauthenticated = !req.user;
+  const isPublicForm = form.audienceMode === 'public';
+  const isUrlSharingDisabled = !form.allowSubmissionUrlSharing;
+  const isSubmissionFinal = submission.workflowState !== 'draft';
+  
+  if (isUnauthenticated && isPublicForm && isUrlSharingDisabled && isSubmissionFinal) {
+    try {
+      const { getSubmissionAccessTokenService } = await import(
+        '../../services/submissionAccessToken'
+      );
+      const tokenService = getSubmissionAccessTokenService();
+      submissionAccessToken = tokenService.generate(submission.id);
+      // Extract expiry from token (format: submissionId.expiryMs.signature)
+      const parts = submissionAccessToken.split('.');
+      if (parts.length === 3) {
+        expiresAt = parseInt(parts[1], 10);
+      }
+    } catch (err) {
+      // Log error but don't fail the submission - token is optional
+      console.error('[ERROR] Failed to generate access token:', err);
+    }
+  }
+  
+  const response = {
     ...toSubmissionDto(submission),
     reviewLabel: access.reviewStatus,
     canContinue: canContinueSubmission(access, form, resolveCaller(req)),
     canEmailCopy,
     showConfirmationId,
     hideSubmissionContentOnSuccess: form.hideSubmissionContentOnSuccess,
-  });
+  } as any;
+  
+  // Only include the token in the response if one was generated
+  // The frontend will extract it and store it in sessionStorage
+  if (submissionAccessToken && expiresAt) {
+    response.submissionAccessToken = submissionAccessToken;
+    response.expiresAt = expiresAt;
+  }
+  
+  res.json(response);
 });
 
 export const getSubmitSubmissionData = asyncHandler(async (req: Request, res: Response) => {

@@ -14,6 +14,7 @@ import { printBaseName } from '@/src/features/templates/printFileName';
 import { PrintSubmissionButton } from '@/src/features/templates/ui/PrintSubmissionButton';
 import { EmailReceiptButton } from '@/src/features/submitter-email-copy/ui/EmailReceiptButton';
 import { getLocaleFromPath } from '@/src/shared/util/locale';
+import { isUnauthorized } from '@/src/shared/api/dataError';
 import { SubmissionWorkflowState, SubmitterReviewLabels } from '@/src/types/submissions';
 
 /** A submitter's view of one submission; `success` is the confirmation shown right after submit. */
@@ -127,9 +128,10 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
       );
     }
     if (error) {
-      // On the confirmation screen, 401 is an expected state (token unavailable/expired)
-      // Show a user-friendly message instead of an error
-      if (success && error.kind === 'forbidden') {
+      // On the confirmation screen, 401 or 403 is an expected state (token unavailable/expired or lacking permission)
+      // Show a user-friendly message instead of redirecting to login or showing an error
+      const isAccessDenied = error.kind === 'forbidden' || isUnauthorized(error.cause);
+      if (success && isAccessDenied) {
         return (
           <div data-testid="submission-success-static">
             <div className="mb-3">

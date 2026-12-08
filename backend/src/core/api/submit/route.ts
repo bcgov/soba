@@ -27,6 +27,7 @@ import {
 } from './controller';
 import { getSubmissionConfirmationMeta } from '../../../features/submission-confirmation-metadata/controller';
 import { requireSubmissionReadWithTokenSupport } from '../../../features/submission-confirmation-metadata/requireSubmissionReadWithToken';
+import { validateSubmissionAccessToken } from '../../../features/submission-confirmation-metadata/validateTokenMiddleware';
 import { requireDraftSave } from './draftSave';
 import { replayRecordedOpen, replayRecordedSave, replayRecordedSubmit } from './replay';
 import {
@@ -149,6 +150,7 @@ router.get(
   '/submissions/:id',
   submissionParams,
   loadSubmitterSubmission,
+  validateSubmissionAccessToken,
   requireSubmissionReadWithTokenSupport,
   getSubmitSubmission,
 );
@@ -156,6 +158,7 @@ router.get(
   '/submissions/:id/data',
   submissionParams,
   loadSubmitterSubmission,
+  validateSubmissionAccessToken,
   requireSubmissionReadWithTokenSupport,
   getSubmitSubmissionData,
 );
@@ -165,6 +168,7 @@ router.get(
   '/submissions/:id/schema',
   submissionParams,
   loadSubmitterSubmission,
+  validateSubmissionAccessToken,
   requireSubmissionReadWithTokenSupport,
   getSubmitSubmissionSchema,
 );
@@ -175,6 +179,7 @@ router.get(
   '/submissions/:id/fill',
   submissionParams,
   loadSubmitterSubmission,
+  validateSubmissionAccessToken,
   requireSubmissionReadWithTokenSupport,
   getSubmitFillBundle,
 );
@@ -189,3 +194,4 @@ router.delete(
 );
 
 export { router as submitRouter };
+

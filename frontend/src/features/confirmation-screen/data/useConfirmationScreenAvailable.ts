@@ -22,7 +22,12 @@ export interface ConfirmationScreenAvailability {
 }
 
 const NOTHING: ConfirmationScreenAvailability = {
-  settings: { allowSubmitterEmailCopy: false, showConfirmationId: false },
+  settings: {
+    allowSubmitterEmailCopy: false,
+    showConfirmationId: false,
+    allowSubmissionUrlSharing: false,
+    hideSubmissionContentOnSuccess: false,
+  },
   notifications: false,
 };
 
