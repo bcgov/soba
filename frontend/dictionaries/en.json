@@ -1096,6 +1096,7 @@
     "status_updates_disabled": "Status changes are turned off in this form's review settings.",
     "assignee_invalid": "That person cannot review submissions of this form. Choose someone else.",
     "member_exists": "This person already has access to this workspace. Show all workspace members to find them and edit their groups.",
+    "member_inactive": "This person was removed from this workspace. A workspace owner or admin must restore their workspace access first.",
     "member_protected": "The workspace owner and your own access cannot be removed.",
     "last_form_admin": "Form Administrators must keep at least one member.",
     "form_admin_required": "This form must keep at least one form administrator who has signed in to CHEFS. Give someone who has signed in a group with the Form admin role on this form first.",

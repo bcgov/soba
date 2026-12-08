@@ -8,13 +8,16 @@ import { classifyDataError } from '@/src/shared/api/dataError';
 import type { ListResult, WriteOutcome } from '@/src/shared/api/dataContracts';
 import { useSortLocale } from '@/src/shared/list/useSortLocale';
 import type { ListQueryArgs } from '@/src/types/list';
-import type { FormPermissionsMember } from '@/src/types/formPermissions';
+import type {
+  FormPermissionsMember,
+  PatchFormPermissionsGroupsBody,
+} from '@/src/types/formPermissions';
 import {
   addFormPermissionsMember,
   getFormPermissionsMember,
   listFormPermissions,
   listFormPermissionsGroups,
-  setFormPermissionsGroups,
+  patchFormPermissionsGroups,
 } from './api';
 
 /** Every permissions-list key for the form starts with this, so a write can re-read them all. */
@@ -83,7 +86,16 @@ export function useFormPermissionsMember(formId: string, membershipId: string | 
   return { member: data ?? null, isLoading, error: error ? classifyDataError(error) : null };
 }
 
-/** Add a person to groups on the form, or set a person's groups there. Each write re-reads the list. */
+/** How a write leaves the permissions list. */
+export interface FormPermissionsWriteOptions {
+  /**
+   * False leaves the list as it is, for a caller making several writes in a row: it calls
+   * `refresh` once after the last. Default true.
+   */
+  refresh?: boolean;
+}
+
+/** Add a person to groups on the form, or change their groups there. */
 export function useFormPermissionsWriter(formId: string) {
   const { mutate } = useSWRConfig();
   const refresh = useCallback(
@@ -93,26 +105,32 @@ export function useFormPermissionsWriter(formId: string) {
   );
 
   const add = useCallback(
-    async (token: string, userId: string, groupIds: string[]): Promise<WriteOutcome<void>> => {
-      await addFormPermissionsMember(token, formId, { userId, groupIds });
-      await refresh();
-      return { status: 'applied', value: undefined };
+    async (
+      token: string,
+      userId: string,
+      groupIds: string[],
+      options: FormPermissionsWriteOptions = {},
+    ): Promise<WriteOutcome<FormPermissionsMember>> => {
+      const member = await addFormPermissionsMember(token, formId, { userId, groupIds });
+      if (options.refresh !== false) await refresh();
+      return { status: 'applied', value: member };
     },
     [formId, refresh],
   );
 
-  const setGroups = useCallback(
+  const patchGroups = useCallback(
     async (
       token: string,
       membershipId: string,
-      groupIds: string[],
+      body: PatchFormPermissionsGroupsBody,
+      options: FormPermissionsWriteOptions = {},
     ): Promise<WriteOutcome<void>> => {
-      await setFormPermissionsGroups(token, formId, membershipId, groupIds);
-      await refresh();
+      await patchFormPermissionsGroups(token, formId, membershipId, body);
+      if (options.refresh !== false) await refresh();
       return { status: 'applied', value: undefined };
     },
     [formId, refresh],
   );
 
-  return { add, setGroups };
+  return { add, patchGroups, refresh };
 }

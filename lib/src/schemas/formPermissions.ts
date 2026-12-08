@@ -66,8 +66,17 @@ export const AddFormPermissionsMemberBodySchema = z.object({
 });
 export type AddFormPermissionsMemberBody = z.infer<typeof AddFormPermissionsMemberBodySchema>;
 
-/** The member's groups on the form; an empty set takes them out of every group there. */
-export const SetFormPermissionsGroupsBodySchema = z.object({
-  groupIds: GroupIdsSchema,
-});
-export type SetFormPermissionsGroupsBody = z.infer<typeof SetFormPermissionsGroupsBodySchema>;
+/** Changes to the member's groups on the form; groups not named are left as they are. */
+export const PatchFormPermissionsGroupsBodySchema = z
+  .object({
+    add: GroupIdsSchema,
+    remove: GroupIdsSchema,
+  })
+  .refine(
+    ({ add, remove }) => {
+      const removed = new Set(remove);
+      return !add.some((id) => removed.has(id));
+    },
+    { message: 'A group cannot be both added and removed' },
+  );
+export type PatchFormPermissionsGroupsBody = z.infer<typeof PatchFormPermissionsGroupsBodySchema>;

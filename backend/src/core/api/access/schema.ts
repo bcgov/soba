@@ -8,7 +8,12 @@ import {
   WorkspaceAccessMemberSchema as LibMemberSchema,
   WorkspaceAccessSortSchema as LibSortSchema,
 } from '@soba/lib';
-import { LAST_FORM_ADMIN, MEMBER_EXISTS, MEMBER_PROTECTED } from '../../messages';
+import {
+  FORM_ADMIN_REQUIRED,
+  LAST_FORM_ADMIN,
+  MEMBER_EXISTS,
+  MEMBER_PROTECTED,
+} from '../../messages';
 import {
   offsetQueryFields,
   rejectedCursorField,
@@ -150,7 +155,7 @@ export const registerAccessOpenApi = (registry: OpenAPIRegistry) => {
       400: { description: ERR_INVALID_GROUPS },
       403: { description: ERR_MANAGE },
       404: { description: ERR_MEMBER_NOT_FOUND },
-      409: { description: LAST_FORM_ADMIN },
+      409: { description: `${LAST_FORM_ADMIN}. ${FORM_ADMIN_REQUIRED}.` },
     },
   });
 
@@ -165,7 +170,7 @@ export const registerAccessOpenApi = (registry: OpenAPIRegistry) => {
       204: { description: 'Member removed' },
       403: { description: ERR_MANAGE },
       404: { description: ERR_MEMBER_NOT_FOUND },
-      409: { description: `${MEMBER_PROTECTED}. ${LAST_FORM_ADMIN}.` },
+      409: { description: `${MEMBER_PROTECTED}. ${LAST_FORM_ADMIN}. ${FORM_ADMIN_REQUIRED}.` },
     },
   });
 };

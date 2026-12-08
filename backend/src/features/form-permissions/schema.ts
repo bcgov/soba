@@ -7,9 +7,9 @@ import {
   FormPermissionsSortSchema as LibSortSchema,
   ListFormPermissionsGroupsResponseSchema as LibGroupsResponseSchema,
   ListFormPermissionsResponseSchema as LibListResponseSchema,
-  SetFormPermissionsGroupsBodySchema as LibSetGroupsBodySchema,
+  PatchFormPermissionsGroupsBodySchema as LibPatchGroupsBodySchema,
 } from '@soba/lib';
-import { FORM_ADMIN_REQUIRED } from '../../core/messages';
+import { FORM_ADMIN_REQUIRED, MEMBER_INACTIVE } from '../../core/messages';
 import {
   offsetQueryFields,
   rejectedCursorField,
@@ -33,8 +33,8 @@ export const FormPermissionsMemberParamsSchema = z
 export const AddFormPermissionsMemberBodySchema =
   LibAddBodySchema.clone().openapi('FormPermissions_AddBody');
 
-export const SetFormPermissionsGroupsBodySchema = LibSetGroupsBodySchema.clone().openapi(
-  'FormPermissions_SetGroupsBody',
+export const PatchFormPermissionsGroupsBodySchema = LibPatchGroupsBodySchema.clone().openapi(
+  'FormPermissions_PatchGroupsBody',
 );
 
 export const FormPermissionsMemberSchema =
@@ -138,7 +138,7 @@ export const registerFormPermissionsOpenApi = (registry: OpenAPIRegistry): void 
     tags: [TAG],
     security,
     description:
-      'Put a user in the groups given on this form only, keeping the groups they already have there. A user who is not an active workspace member joins the workspace as a viewer in no group.',
+      'Put a user in the groups given on this form only, keeping the groups they already have there. A user who has no workspace membership joins the workspace as a viewer in no group; an inactive workspace membership is refused.',
     request: {
       query: SortLocaleQuerySchema,
       params: FormPermissionsParamsSchema,
@@ -149,21 +149,21 @@ export const registerFormPermissionsOpenApi = (registry: OpenAPIRegistry): void 
       400: { description: `${ERR_INVALID_GROUPS}, or a user that cannot be added` },
       403: { description: ERR_FORM_ADMIN },
       404: { description: ERR_FORM_NOT_FOUND },
-      409: { description: FORM_ADMIN_REQUIRED },
+      409: { description: MEMBER_INACTIVE },
     },
   });
 
   registry.registerPath({
-    method: 'put',
+    method: 'patch',
     path: MEMBER_GROUPS_PATH,
     tags: [TAG],
     security,
     description:
-      "Make the groups given the member's groups on this form only. The workspace groups are not changed.",
+      'Add or remove groups for the member on this form only. Groups not named in `add` or `remove` are left as they are. Workspace groups are not changed.',
     request: {
       query: SortLocaleQuerySchema,
       params: FormPermissionsMemberParamsSchema,
-      body: jsonBody(SetFormPermissionsGroupsBodySchema),
+      body: jsonBody(PatchFormPermissionsGroupsBodySchema),
     },
     responses: {
       200: jsonResponse('The member with their groups on the form', FormPermissionsMemberSchema),

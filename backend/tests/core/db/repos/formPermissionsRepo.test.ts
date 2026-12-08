@@ -1,5 +1,9 @@
 const txSelectMock = jest.fn();
-const tx = { select: (...args: unknown[]) => txSelectMock(...args) };
+const txSelectDistinctMock = jest.fn();
+const tx = {
+  select: (...args: unknown[]) => txSelectMock(...args),
+  selectDistinct: (...args: unknown[]) => txSelectDistinctMock(...args),
+};
 
 jest.mock('../../../../src/core/db/client', () => {
   const subquery = () => {
@@ -17,7 +21,9 @@ jest.mock('../../../../src/core/db/client', () => {
 
 jest.mock('../../../../src/core/db/repos/formAccessRepo', () => ({
   ...jest.requireActual('../../../../src/core/db/repos/formAccessRepo'),
-  effectiveGroups: () => ({ as: () => ({ userId: 'effective_user_id' }) }),
+  effectiveGroups: () => ({
+    as: () => ({ formId: 'effective_form_id', userId: 'effective_user_id' }),
+  }),
 }));
 jest.mock('../../../../src/core/db/repos/formGroupOverrideRepo', () => ({
   applyOverrideChanges: jest.fn(),
@@ -42,7 +48,7 @@ import {
 } from '../../../../src/core/db/repos/workspaceAccessRepo';
 import {
   addFormMember,
-  setFormMemberGroups,
+  patchFormMemberGroups,
 } from '../../../../src/core/db/repos/formPermissionsRepo';
 
 /** A select chain that resolves to `rows` at whichever builder method the query ends on. */
@@ -55,30 +61,40 @@ const chain = (rows: unknown[]) => {
 };
 
 const REF = { workspaceId: 'ws1', formId: 'f1' };
-const ADMIN_ROW = [{ userId: 'u-admin' }];
+const ADMIN_FORM_ROW = [{ formId: 'f1' }];
 
 /**
- * Queues the reads one write makes, in order: whether the form has a signed-in administrator, the
- * member's workspace groups, their override rows on the form, then the administrator check again.
+ * Queues the reads one write makes: the member's touched workspace groups and overrides, plus the
+ * before/after signed-in form admin checks when removals are present.
  */
 const queueReads = (args: {
   adminBefore?: boolean;
   workspaceGroupIds?: string[];
   overrides?: { groupId: string; effect: 'add' | 'remove' }[];
   adminAfter?: boolean;
+  withAdminCheck?: boolean;
 }) => {
+  if (args.withAdminCheck !== false) {
+    txSelectDistinctMock
+      .mockReturnValueOnce(chain(args.adminBefore === false ? [] : ADMIN_FORM_ROW))
+      .mockReturnValueOnce(chain(args.adminAfter === false ? [] : ADMIN_FORM_ROW));
+  }
   txSelectMock
-    .mockReturnValueOnce(chain(args.adminBefore === false ? [] : ADMIN_ROW))
     .mockReturnValueOnce(chain((args.workspaceGroupIds ?? []).map((groupId) => ({ groupId }))))
-    .mockReturnValueOnce(chain(args.overrides ?? []))
-    .mockReturnValueOnce(chain(args.adminAfter === false ? [] : ADMIN_ROW));
+    .mockReturnValueOnce(chain(args.overrides ?? []));
 };
 
 const changesWritten = () =>
   jest.mocked(applyOverrideChanges).mock.calls.flatMap(([, args]) => args.changes);
 
-const set = (groupIds: string[]) =>
-  setFormMemberGroups({ ...REF, membershipId: 'wm1', groupIds, displayLabel: 'Ana' });
+const patch = (changes: { add?: string[]; remove?: string[] }) =>
+  patchFormMemberGroups({
+    ...REF,
+    membershipId: 'wm1',
+    add: changes.add ?? [],
+    remove: changes.remove ?? [],
+    displayLabel: 'Ana',
+  });
 
 const add = (groupIds: string[]) =>
   addFormMember({ ...REF, userId: 'u1', groupIds, actorId: 'actor', displayLabel: 'Ana' });
@@ -87,16 +103,18 @@ describe('formPermissionsRepo', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     txSelectMock.mockReset();
+    txSelectDistinctMock.mockReset();
     jest.mocked(lockActiveGroups).mockImplementation(async (_tx, _ws, ids) => [...new Set(ids)]);
   });
 
-  it('set: takes out a workspace group left unchosen and adds one the workspace does not give', async () => {
-    queueReads({ workspaceGroupIds: ['g-keep', 'g-drop'] });
+  it('patch: removes a workspace group and adds a non-workspace group without touching unlisted groups', async () => {
+    queueReads({ workspaceGroupIds: ['g-drop'] });
 
-    await set(['g-keep', 'g-new']);
+    await patch({ add: ['g-new'], remove: ['g-drop'] });
 
     expect(lockActiveMembership).toHaveBeenCalledWith(tx, 'ws1', 'wm1');
     expect(lockFormAdmins).toHaveBeenCalledWith(tx, 'ws1');
+    expect(lockActiveGroups).toHaveBeenCalledWith(tx, 'ws1', ['g-new', 'g-drop']);
     expect(changesWritten()).toEqual(
       expect.arrayContaining([
         { groupId: 'g-drop', membershipId: 'wm1', effect: 'remove' },
@@ -111,7 +129,7 @@ describe('formPermissionsRepo', () => {
     });
   });
 
-  it('set: clears form rows the new set no longer needs, and leaves rows that already say so', async () => {
+  it('patch: clears form rows the delta undoes, and leaves rows that already match', async () => {
     queueReads({
       workspaceGroupIds: ['g-restored', 'g-still-out'],
       overrides: [
@@ -121,7 +139,7 @@ describe('formPermissionsRepo', () => {
       ],
     });
 
-    await set(['g-restored']);
+    await patch({ add: ['g-restored'], remove: ['g-still-out', 'g-dropped-add'] });
 
     expect(changesWritten()).toEqual(
       expect.arrayContaining([
@@ -132,38 +150,47 @@ describe('formPermissionsRepo', () => {
     expect(changesWritten()).toHaveLength(2);
   });
 
-  it('set: writes nothing when the groups on the form are already the ones chosen', async () => {
-    queueReads({ workspaceGroupIds: ['g1'], overrides: [{ groupId: 'g2', effect: 'add' }] });
+  it('patch: writes nothing for an empty delta', async () => {
+    await patch({});
 
-    await set(['g1', 'g2']);
-
+    expect(lockActiveMembership).toHaveBeenCalledWith(tx, 'ws1', 'wm1');
+    expect(lockFormAdmins).not.toHaveBeenCalled();
     expect(applyOverrideChanges).not.toHaveBeenCalled();
   });
 
-  it('set: refuses a change that leaves the form without a signed-in administrator', async () => {
+  it('patch: skips the form admin lock when only adding groups', async () => {
+    queueReads({ withAdminCheck: false, workspaceGroupIds: [] });
+
+    await patch({ add: ['g-new'] });
+
+    expect(lockFormAdmins).not.toHaveBeenCalled();
+    expect(changesWritten()).toEqual([{ groupId: 'g-new', membershipId: 'wm1', effect: 'add' }]);
+  });
+
+  it('patch: refuses a removal that leaves the form without a signed-in administrator', async () => {
     queueReads({ workspaceGroupIds: ['g-admins'], adminAfter: false });
 
-    const write = set([]);
+    const write = patch({ remove: ['g-admins'] });
 
     await expect(write).rejects.toBeInstanceOf(ConflictError);
     await expect(write).rejects.toMatchObject({ code: ApiErrorCodes.form_admin_required });
   });
 
-  it('set: lets a form that already had no signed-in administrator change', async () => {
+  it('patch: lets a form that already had no signed-in administrator change', async () => {
+    txSelectDistinctMock.mockReturnValueOnce(chain([]));
     txSelectMock
-      .mockReturnValueOnce(chain([]))
       .mockReturnValueOnce(chain([{ groupId: 'g-admins' }]))
       .mockReturnValueOnce(chain([]));
 
-    await expect(set([])).resolves.toBeUndefined();
+    await expect(patch({ remove: ['g-admins'] })).resolves.toBeUndefined();
 
     // The administrator check is not read again.
-    expect(txSelectMock).toHaveBeenCalledTimes(3);
+    expect(txSelectDistinctMock).toHaveBeenCalledTimes(1);
   });
 
-  it('add: makes a viewer membership for someone not in the workspace, keeping one that is active', async () => {
+  it('add: makes a viewer membership for someone not in the workspace and refuses an inactive one', async () => {
     jest.mocked(activateMembership).mockResolvedValue('wm-new');
-    queueReads({});
+    queueReads({ withAdminCheck: false });
 
     await expect(add(['g1'])).resolves.toBe('wm-new');
 
@@ -174,14 +201,16 @@ describe('formPermissionsRepo', () => {
         userId: 'u1',
         role: 'viewer',
         existingActive: 'keep',
+        existingInactive: 'refuse',
       }),
     );
     expect(changesWritten()).toEqual([{ groupId: 'g1', membershipId: 'wm-new', effect: 'add' }]);
   });
 
-  it('add: keeps the groups a member already has on the form', async () => {
+  it('add: clears a remove override when re-adding a workspace group and skips already-effective groups', async () => {
     jest.mocked(activateMembership).mockResolvedValue('wm1');
     queueReads({
+      withAdminCheck: false,
       workspaceGroupIds: ['g-workspace', 'g-taken-out'],
       overrides: [
         { groupId: 'g-taken-out', effect: 'remove' },
@@ -189,9 +218,14 @@ describe('formPermissionsRepo', () => {
       ],
     });
 
-    await add(['g-new']);
+    await add(['g-workspace', 'g-taken-out', 'g-added', 'g-new']);
 
-    // Only the new group is written; the rest stay as the form has them.
-    expect(changesWritten()).toEqual([{ groupId: 'g-new', membershipId: 'wm1', effect: 'add' }]);
+    expect(changesWritten()).toEqual(
+      expect.arrayContaining([
+        { groupId: 'g-taken-out', membershipId: 'wm1', effect: null },
+        { groupId: 'g-new', membershipId: 'wm1', effect: 'add' },
+      ]),
+    );
+    expect(changesWritten()).toHaveLength(2);
   });
 });

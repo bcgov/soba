@@ -7,4 +7,5 @@ export {
   type FormPermissionsMember,
   type ListFormPermissionsGroupsResponse,
   type ListFormPermissionsResponse,
+  type PatchFormPermissionsGroupsBody,
 } from '@soba/lib';

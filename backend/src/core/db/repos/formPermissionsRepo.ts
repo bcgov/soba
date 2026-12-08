@@ -1,20 +1,6 @@
-import {
-  and,
-  asc,
-  count,
-  eq,
-  exists,
-  ilike,
-  inArray,
-  isNotNull,
-  ne,
-  notExists,
-  or,
-  sql,
-} from 'drizzle-orm';
+import { and, asc, count, eq, exists, ilike, inArray, ne, notExists, or, sql } from 'drizzle-orm';
 import { unionAll } from 'drizzle-orm/pg-core';
 import {
-  ApiErrorCodes,
   FORM_PERMISSIONS_SORT_FIELDS,
   type FormGroupSource,
   type SortLocale,
@@ -29,13 +15,11 @@ import {
   formGroupOverrides,
   roles,
   rolePermissions,
-  userIdentities,
   workspaceGroupMemberships,
   workspaceGroups,
   workspaceMemberships,
 } from '../schema';
 import {
-  AppUserStatus,
   FormGroupOverrideEffect,
   GroupMemberKind,
   Permissions,
@@ -45,16 +29,14 @@ import {
   WorkspaceMembershipStatus,
   type FormGroupOverrideEffectCode,
 } from '../codes';
-import { ConflictError } from '../../errors';
-import { FORM_ADMIN_REQUIRED } from '../../messages';
 import {
   activeGroup,
   activeOverrideMember,
   activeOverrideOf,
   activeUserGroupMembership,
-  effectiveGroups,
   withRolePermissions,
 } from './formAccessRepo';
+import { keepingFormAdmins } from './formAdminGuard';
 import { applyOverrideChanges, type OverrideChange } from './formGroupOverrideRepo';
 import { lockFormAdmins } from './workspaceGroupRepo';
 import { activateMembership, lockActiveGroups, lockActiveMembership } from './workspaceAccessRepo';
@@ -348,66 +330,25 @@ export const listFormGroupChoices = async (
   return { items: rows.slice(0, limit), truncated: rows.length > limit };
 };
 
-/** True when an active user who has signed in holds `*` on the form, with its overrides applied. */
-const hasSignedInFormAdmin = async (tx: Tx, ref: FormRef): Promise<boolean> => {
-  const admins = effectiveGroups(null, {
-    workspaceId: ref.workspaceId,
-    formIds: [ref.formId],
-    permissionCode: Permissions.all,
-    liveFormsOnly: true,
-  }).as('form_admin_group');
-  const signedIn = exists(
-    db
-      .select({ id: userIdentities.id })
-      .from(userIdentities)
-      .where(and(eq(userIdentities.userId, appUsers.id), isNotNull(userIdentities.firstSignInAt))),
-  );
-  const rows = await tx
-    .select({ userId: admins.userId })
-    .from(admins)
-    .innerJoin(
-      appUsers,
-      and(eq(appUsers.id, admins.userId), eq(appUsers.status, AppUserStatus.active)),
-    )
-    .where(signedIn)
-    .limit(1);
-  return rows.length > 0;
-};
-
-/**
- * Runs `write`, refusing it when the form had a form administrator who has signed in and would be
- * left without one. A form that already had none is not held to it, so it can be put right. Takes
- * the workspace's Form administrators lock first, as every write that can take someone out of it
- * does, so two writes cannot each remove the other's last administrator.
- */
-const keepingSignedInFormAdmin = async (
-  tx: Tx,
-  ref: FormRef,
-  write: () => Promise<void>,
-): Promise<void> => {
-  await lockFormAdmins(tx, ref.workspaceId);
-  const before = await hasSignedInFormAdmin(tx, ref);
-  await write();
-  if (before && !(await hasSignedInFormAdmin(tx, ref))) {
-    throw new ConflictError(FORM_ADMIN_REQUIRED, ApiErrorCodes.form_admin_required);
-  }
-};
-
-interface FormGroupSetArgs extends FormRef {
+interface FormGroupChangesArgs extends FormRef {
   membershipId: string;
-  groupIds: string[];
+  add: string[];
+  remove: string[];
   displayLabel: string | null;
-  /** replace: `groupIds` becomes the member's groups on the form. merge: they are added to them. */
-  mode: 'replace' | 'merge';
 }
 
 /**
- * Writes the override rows that give the member `groupIds` on the form: `remove` for a workspace
- * group they are in but should not be, `add` for one they are not in but should be, and none
- * otherwise. Rows that already say so are left as they are.
+ * Applies form-level group additions and removals for `membershipId` without touching groups not
+ * named in `add` or `remove`. For a group in `add`: clears any `remove` override if the member is
+ * in the workspace group, otherwise writes an `add` override. For a group in `remove`: writes a
+ * `remove` override if the member is in the workspace group, otherwise clears any `add` override.
  */
-const applyFormGroupSet = async (tx: Tx, args: FormGroupSetArgs): Promise<void> => {
-  const chosen = await lockActiveGroups(tx, args.workspaceId, args.groupIds);
+const applyFormGroupChanges = async (tx: Tx, args: FormGroupChangesArgs): Promise<void> => {
+  const toAdd = new Set(args.add);
+  const toRemove = new Set(args.remove);
+  const touched = await lockActiveGroups(tx, args.workspaceId, [...toAdd, ...toRemove]);
+  if (!touched.length) return;
+
   const workspaceRows = await tx
     .select({ groupId: workspaceGroups.id })
     .from(workspaceGroupMemberships)
@@ -417,6 +358,7 @@ const applyFormGroupSet = async (tx: Tx, args: FormGroupSetArgs): Promise<void> 
         eq(workspaceGroupMemberships.workspaceMembershipId, args.membershipId),
         eq(workspaceGroupMemberships.memberKind, GroupMemberKind.user),
         eq(workspaceGroupMemberships.status, WorkspaceGroupMembershipStatus.active),
+        inArray(workspaceGroups.id, touched),
       ),
     );
   const overrideRows = await tx
@@ -427,6 +369,7 @@ const applyFormGroupSet = async (tx: Tx, args: FormGroupSetArgs): Promise<void> 
       and(
         activeOverrideOf(formGroupOverrideMembers.overrideId),
         eq(formGroupOverrides.formId, args.formId),
+        inArray(formGroupOverrides.groupId, touched),
       ),
     )
     .where(
@@ -439,22 +382,13 @@ const applyFormGroupSet = async (tx: Tx, args: FormGroupSetArgs): Promise<void> 
 
   const inWorkspace = new Set(workspaceRows.map((row) => row.groupId));
   const current = new Map(overrideRows.map((row) => [row.groupId, row.effect]));
-  const wanted = new Set(chosen);
-  if (args.mode === 'merge') {
-    for (const groupId of inWorkspace) {
-      if (current.get(groupId) !== FormGroupOverrideEffect.remove) wanted.add(groupId);
-    }
-    for (const [groupId, effect] of current) {
-      if (effect === FormGroupOverrideEffect.add) wanted.add(groupId);
-    }
-  }
 
   const effectFor = (groupId: string): FormGroupOverrideEffectCode | null => {
-    const isWanted = wanted.has(groupId);
+    const isWanted = toAdd.has(groupId);
     if (inWorkspace.has(groupId)) return isWanted ? null : FormGroupOverrideEffect.remove;
     return isWanted ? FormGroupOverrideEffect.add : null;
   };
-  const changes: OverrideChange[] = [...new Set([...inWorkspace, ...wanted, ...current.keys()])]
+  const changes: OverrideChange[] = touched
     .map((groupId) => ({ groupId, membershipId: args.membershipId, effect: effectFor(groupId) }))
     .filter((change) => (current.get(change.groupId) ?? null) !== change.effect);
   if (changes.length) {
@@ -468,23 +402,35 @@ const applyFormGroupSet = async (tx: Tx, args: FormGroupSetArgs): Promise<void> 
 };
 
 /**
- * Makes `groupIds` the active member's groups on the form, on that form only. Refuses to leave the
- * form without a form administrator who has signed in.
+ * Adds and removes groups for an active member on the form, on that form only, leaving unlisted
+ * groups as they are. Refuses to leave the form without a form administrator who has signed in.
  */
-export const setFormMemberGroups = (
-  args: FormRef & { membershipId: string; groupIds: string[]; displayLabel: string | null },
+export const patchFormMemberGroups = (
+  args: FormRef & {
+    membershipId: string;
+    add: string[];
+    remove: string[];
+    displayLabel: string | null;
+  },
 ): Promise<void> =>
   db.transaction(async (tx) => {
     await lockActiveMembership(tx, args.workspaceId, args.membershipId);
-    await keepingSignedInFormAdmin(tx, args, () =>
-      applyFormGroupSet(tx, { ...args, mode: 'replace' }),
-    );
+    if (!args.add.length && !args.remove.length) return;
+    if (args.remove.length) {
+      await lockFormAdmins(tx, args.workspaceId);
+      await keepingFormAdmins(tx, args.workspaceId, [args.formId], () =>
+        applyFormGroupChanges(tx, args),
+      );
+      return;
+    }
+    await applyFormGroupChanges(tx, args);
   });
 
 /**
  * Puts the user in `groupIds` on the form, on that form only, keeping the groups they already have
- * there. A user who is not an active member of the workspace joins it as a viewer in no workspace
- * group, which gives them nothing on any other form. Returns the membership id.
+ * there. A user who has no membership in the workspace joins as a viewer in no workspace group,
+ * which gives them nothing on any other form. Refuses an inactive workspace membership so form
+ * administrators cannot undo a workspace manager's removal. Returns the membership id.
  */
 export const addFormMember = (
   args: FormRef & {
@@ -499,9 +445,13 @@ export const addFormMember = (
       ...args,
       role: WorkspaceMembershipRole.viewer,
       existingActive: 'keep',
+      existingInactive: 'refuse',
     });
-    await keepingSignedInFormAdmin(tx, args, () =>
-      applyFormGroupSet(tx, { ...args, membershipId, mode: 'merge' }),
-    );
+    await applyFormGroupChanges(tx, {
+      ...args,
+      membershipId,
+      add: args.groupIds,
+      remove: [],
+    });
     return membershipId;
   });

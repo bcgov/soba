@@ -34,7 +34,7 @@ jest.mock('../../../src/core/db/repos/formPermissionsRepo', () => ({
   getFormPermissionsMember: jest.fn(),
   listFormGroupChoices: jest.fn(),
   listFormPermissions: jest.fn(),
-  setFormMemberGroups: jest.fn(),
+  patchFormMemberGroups: jest.fn(),
 }));
 
 import { coreErrorHandler } from '../../../src/core/middleware/errorHandler';
@@ -44,7 +44,7 @@ import {
   getFormPermissionsMember,
   listFormGroupChoices,
   listFormPermissions,
-  setFormMemberGroups,
+  patchFormMemberGroups,
 } from '../../../src/core/db/repos/formPermissionsRepo';
 import { formPermissionsRouter } from '../../../src/features/form-permissions';
 
@@ -73,7 +73,7 @@ describe('form permissions routes', () => {
     jest.mocked(listFormPermissions).mockResolvedValue({ items: [MEMBER], total: 1 } as never);
     jest.mocked(getFormPermissionsMember).mockResolvedValue(MEMBER as never);
     jest.mocked(addFormMember).mockResolvedValue(MEMBERSHIP);
-    jest.mocked(setFormMemberGroups).mockResolvedValue(undefined);
+    jest.mocked(patchFormMemberGroups).mockResolvedValue(undefined);
   });
 
   it('needs every permission on the form', () => {
@@ -90,13 +90,13 @@ describe('form permissions routes', () => {
         .post(BASE)
         .send({ userId: USER_ID, groupIds: [GROUP_ID] }),
       request(app)
-        .put(`${BASE}/${MEMBERSHIP}/groups`)
-        .send({ groupIds: [GROUP_ID] }),
+        .patch(`${BASE}/${MEMBERSHIP}/groups`)
+        .send({ add: [GROUP_ID], remove: [] }),
     ];
     for (const call of calls) expect((await call.set('x-deny', '1')).status).toBe(403);
     expect(listFormPermissions).not.toHaveBeenCalled();
     expect(addFormMember).not.toHaveBeenCalled();
-    expect(setFormMemberGroups).not.toHaveBeenCalled();
+    expect(patchFormMemberGroups).not.toHaveBeenCalled();
   });
 
   it('lists the resolved form, first page by name, with a trimmed search', async () => {
@@ -154,22 +154,35 @@ describe('form permissions routes', () => {
     expect(addFormMember).not.toHaveBeenCalled();
   });
 
-  it('sets the groups on the form, allowing none', async () => {
-    const res = await request(app).put(`${BASE}/${MEMBERSHIP}/groups`).send({ groupIds: [] });
+  it('patches group additions and removals on the form, normalizing ids to lower case', async () => {
+    const OTHER_GROUP = '01a0dc24-1f2e-7a3b-8c4d-5e6f7a8b9c99';
+    const res = await request(app)
+      .patch(`${BASE}/${MEMBERSHIP}/groups`)
+      .send({ add: [GROUP_ID.toUpperCase()], remove: [OTHER_GROUP.toUpperCase()] });
 
     expect(res.status).toBe(200);
-    expect(setFormMemberGroups).toHaveBeenCalledWith({
+    expect(patchFormMemberGroups).toHaveBeenCalledWith({
       ...RESOLVED,
       membershipId: MEMBERSHIP,
-      groupIds: [],
+      add: [GROUP_ID],
+      remove: [OTHER_GROUP],
       displayLabel: 'Actor One',
     });
   });
 
-  it('refuses a membership id that is not a uuid', async () => {
-    const res = await request(app).put(`${BASE}/not-an-id/groups`).send({ groupIds: [] });
+  it('refuses a patch that lists the same group in both add and remove', async () => {
+    const res = await request(app)
+      .patch(`${BASE}/${MEMBERSHIP}/groups`)
+      .send({ add: [GROUP_ID], remove: [GROUP_ID.toUpperCase()] });
 
     expect(res.status).toBe(400);
-    expect(setFormMemberGroups).not.toHaveBeenCalled();
+    expect(patchFormMemberGroups).not.toHaveBeenCalled();
+  });
+
+  it('refuses a membership id that is not a uuid', async () => {
+    const res = await request(app).patch(`${BASE}/not-an-id/groups`).send({ add: [], remove: [] });
+
+    expect(res.status).toBe(400);
+    expect(patchFormMemberGroups).not.toHaveBeenCalled();
   });
 });

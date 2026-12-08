@@ -1,10 +1,7 @@
 /*
- * Group chips on a form's Permissions tab. The hues follow the Okabe-Ito palette, which is built to
- * stay apart for red-green colour blindness: added is a dark bluish green and removed a light
- * vermilion, so the two differ in lightness as well as hue (CIELAB L about 41 against 90, delta E
- * over 45 with deuteranopia or protanopia simulated). Colour is never the only cue: added carries a
- * plus, removed a minus and a strike-through, and every chip says its source to a screen reader.
- * Text on each fill is at least 6:1.
+ * Group chips on a form's Permissions tab. Palette aliases live in app/globals.css (Okabe-Ito
+ * hues for red-green colour-blind safety; text contrast >= 6:1). Colour is never the only cue:
+ * added carries a plus, removed a minus and strike-through, and every chip names its source.
  */
 .chips {
   display: inline-flex;
@@ -15,8 +12,8 @@
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.125rem 0.5rem;
+  gap: var(--layout-margin-xsmall);
+  padding: var(--layout-padding-hair) var(--layout-padding-small);
   border: var(--layout-border-width-small) solid;
   border-radius: var(--layout-border-radius-medium);
   font-size: var(--typography-font-size-small-body);
@@ -29,22 +26,22 @@
 }
 
 .workspace {
-  background-color: #fceba6;
-  border-color: #8f6f00;
-  color: #3b2f00;
+  background-color: var(--app-chip-workspace-bg);
+  border-color: var(--app-chip-workspace-border);
+  color: var(--app-chip-workspace-text);
 }
 
 .added {
-  background-color: #0b6e56;
-  border-color: #0b6e56;
-  color: #ffffff;
+  background-color: var(--app-chip-added-bg);
+  border-color: var(--app-chip-added-border);
+  color: var(--app-chip-added-text);
 }
 
 .removed {
-  background-color: #fbdccb;
-  border-color: #b23e00;
+  background-color: var(--app-chip-removed-bg);
+  border-color: var(--app-chip-removed-border);
   border-style: dashed;
-  color: #6e2200;
+  color: var(--app-chip-removed-text);
 }
 
 .removed .name {

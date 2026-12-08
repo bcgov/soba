@@ -16,6 +16,7 @@ import type { FormGroupSource, FormPermissionsMember } from '@/src/types/formPer
 import { useFormPermissions } from '../data/useFormPermissions';
 import { FormGroupChip, FormGroupChips } from './FormGroupChip';
 import FormPermissionsForm from './FormPermissionsForm';
+import styles from './FormPermissions.module.css';
 
 /** What opens under the table: nothing, the add form, or the edit form for one membership's id. */
 type FormView = null | 'add' | { membershipId: string };
@@ -110,7 +111,7 @@ export function FormPermissionsTab({ dict, formId }: Readonly<FormPermissionsTab
   const editingId = formView && formView !== 'add' ? formView.membershipId : undefined;
 
   return (
-    <div className="d-block w-100" data-testid="form-permissions-tab">
+    <div className={styles.tab} data-testid="form-permissions-tab">
       <InlineAlert
         title={t.scopeTitle}
         description={t.scopeNotice}
@@ -137,15 +138,15 @@ export function FormPermissionsTab({ dict, formId }: Readonly<FormPermissionsTab
         )}
       </ListPageToolbar>
       {/* Below the toolbar rather than under the field, so the buttons stay level with the input. */}
-      <p id={searchHelpId} className="mb-0" data-testid="form-permissions-search-help">
+      <p id={searchHelpId} className={styles.searchHelp} data-testid="form-permissions-search-help">
         <SecondaryText>{t.searchHelp}</SecondaryText>
       </p>
 
-      <div className="my-3" data-testid="form-permissions-legend">
-        <p className="mb-1">{t.legendIntro}</p>
-        <ul className="list-unstyled d-flex flex-wrap gap-3 mb-0">
+      <div className={styles.legend} data-testid="form-permissions-legend">
+        <p className={styles.legendIntro}>{t.legendIntro}</p>
+        <ul className={styles.legendList}>
           {LEGEND_ORDER.map((source) => (
-            <li key={source} className="d-flex align-items-center gap-2">
+            <li key={source} className={styles.legendItem}>
               <FormGroupChip dict={dict} name={t.legendSample} source={source} />
               <span>{t.legend[source]}</span>
             </li>

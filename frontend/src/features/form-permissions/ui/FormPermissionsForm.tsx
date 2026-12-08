@@ -33,7 +33,9 @@ import {
   useFormPermissionsWriter,
 } from '../data/useFormPermissions';
 import { FormGroupChip, FormGroupChips } from './FormGroupChip';
+import { fillTemplate } from '@/src/shared/util/stringUtils';
 import styles from '@/src/features/workspaces/ui/WorkspaceForm.module.css';
+import layoutStyles from './FormPermissions.module.css';
 
 /** The groups the person is in on the form now: the workspace's, less removed, plus added. */
 export const groupIdsOnForm = (member: FormPermissionsMember | null): string[] =>
@@ -159,6 +161,16 @@ interface MemberFieldsProps {
   onDone: () => void;
 }
 
+/** Groups added or removed between `initial` and `next`, ignoring groups not in `offered`. */
+const groupDelta = (initial: string[], next: string[], offered?: Set<string>) => {
+  const initialSet = new Set(initial);
+  const nextSet = new Set(next);
+  return {
+    add: next.filter((id) => !initialSet.has(id)),
+    remove: initial.filter((id) => (!offered || offered.has(id)) && !nextSet.has(id)),
+  };
+};
+
 function MemberFields({
   dict,
   formId,
@@ -172,30 +184,36 @@ function MemberFields({
   const { addNotification } = useNotificationStore();
   const writer = useFormPermissionsWriter(formId);
   const scope: UserSearchScope = { kind: 'form', id: formId };
-  const { picked, setPicked, withGuid, withoutGuid, single, addPicked } = usePickedPeople(
-    dict,
-    scope,
-  );
-  const [groupIds, setGroupIds] = useState<string[]>(() => groupIdsOnForm(member));
+  const { picked, setPicked, withGuid, withoutGuid, tooManyPicked, severalPicked, addPicked } =
+    usePickedPeople(dict, scope);
+  const [initialGroupIds] = useState<string[]>(() => groupIdsOnForm(member));
+  const [groupIds, setGroupIds] = useState<string[]>(initialGroupIds);
   const [saving, setSaving] = useState(false);
 
   const choices = groupChoices(groups, member, groupsTruncated);
+  const choiceIds = new Set(choices.map((group) => group.id));
   // A group deleted while the form is open drops out of the choices and of what is saved.
-  const chosen = groupIds.filter((id) => choices.some((group) => group.id === id));
+  const chosen = groupIds.filter((id) => choiceIds.has(id));
 
   // An edit may leave the person in no group on the form; an add needs a group to put them in.
   const canSave =
     Boolean(token) &&
     !saving &&
-    (member !== null || (picked.length > 0 && withoutGuid.length === 0 && chosen.length > 0));
+    (member !== null ||
+      (picked.length > 0 && withoutGuid.length === 0 && !tooManyPicked && chosen.length > 0));
 
   const save = async () => {
     if (!token || !canSave) return;
     setSaving(true);
     try {
       if (member) {
+        const delta = groupDelta(initialGroupIds, chosen, choiceIds);
+        if (delta.add.length === 0 && delta.remove.length === 0) {
+          onDone();
+          return;
+        }
         try {
-          await writer.setGroups(token, member.membershipId, chosen);
+          await writer.patchGroups(token, member.membershipId, delta);
           addNotification({ text: t.updateSuccess, type: 'success' });
           onDone();
         } catch (err: unknown) {
@@ -207,7 +225,24 @@ function MemberFields({
           });
         }
       } else if (
-        await addPicked(token, (activeToken, userId) => writer.add(activeToken, userId, chosen), t)
+        await addPicked(
+          token,
+          chosen,
+          {
+            add: (activeToken, userId, nextGroups) =>
+              writer.add(activeToken, userId, nextGroups, { refresh: false }),
+            updateGroups: (activeToken, membershipId, previousGroups, nextGroups) =>
+              writer.patchGroups(
+                activeToken,
+                membershipId,
+                { add: nextGroups.filter((id) => !previousGroups.includes(id)), remove: [] },
+                { refresh: false },
+              ),
+            additive: true,
+            refresh: writer.refresh,
+          },
+          t,
+        )
       ) {
         onDone();
       }
@@ -223,7 +258,8 @@ function MemberFields({
   const groupsHelp = member ? t.editGroupsHelp : t.addGroupsHelp;
   let saveLabel = t.save;
   if (!member) {
-    saveLabel = picked.length > 1 ? t.addMany.replace('{count}', String(picked.length)) : t.add;
+    saveLabel =
+      picked.length > 1 ? fillTemplate(t.addMany, { count: String(picked.length) }) : t.add;
   }
   if (saving) saveLabel = t.saving;
   const preview = member ? previewSources(member, choices, chosen) : [];
@@ -237,9 +273,9 @@ function MemberFields({
         </p>
       ) : (
         // Outside the form: Enter in the search box picks a person rather than submitting.
-        <div className="mb-4">
+        <div className={layoutStyles.searchSection}>
           <p>{t.searchStep}</p>
-          <UserSearchPicker scope={scope} multi={true} onSelect={setPicked} />
+          <UserSearchPicker scope={scope} disabled={saving} multi={true} onSelect={setPicked} />
         </div>
       )}
       <Form
@@ -261,7 +297,8 @@ function MemberFields({
           dict={dict}
           withGuid={withGuid}
           withoutGuid={withoutGuid}
-          single={single}
+          severalPicked={severalPicked}
+          tooManyPicked={tooManyPicked}
           testIdPrefix="form-member"
         />
         <CheckboxGroup
@@ -285,7 +322,7 @@ function MemberFields({
         </CheckboxGroup>
         {member && (
           <div data-testid="form-member-preview">
-            <p className="mb-1">{t.preview}</p>
+            <p className={layoutStyles.previewLabel}>{t.preview}</p>
             {preview.length === 0 ? (
               <SecondaryText>{t.noGroups}</SecondaryText>
             ) : (

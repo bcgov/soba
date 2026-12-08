@@ -31,10 +31,12 @@ import {
 import { ConflictError, NotFoundError, ValidationError } from '../../errors';
 import {
   MEMBER_EXISTS,
+  MEMBER_INACTIVE,
   MEMBER_NOT_FOUND,
   MEMBER_PROTECTED,
   USER_NOT_ADDABLE,
 } from '../../messages';
+import { keepingWorkspaceFormAdmins } from './formAdminGuard';
 import { assertFormAdminsKeepMember, lockFormAdmins } from './workspaceGroupRepo';
 
 export type WorkspaceAccessSortField = (typeof WORKSPACE_ACCESS_SORT_FIELDS)[number];
@@ -283,10 +285,13 @@ interface GroupSetArgs {
 /**
  * Makes `groupIds` the membership's set of active groups in the workspace, leaving rows that stay
  * untouched. An inactive row in an active group is replaced: the unique index covers every status.
- * Refuses to take the last member out of Form administrators.
+ * Refuses to take the last member out of Form administrators. Callers must hold `lockFormAdmins`.
  */
-const applyGroupSet = async (tx: Tx, args: GroupSetArgs): Promise<void> => {
-  const formAdminsId = await lockFormAdmins(tx, args.workspaceId);
+const applyGroupSet = async (
+  tx: Tx,
+  args: GroupSetArgs & { formAdminsId: string | null },
+): Promise<void> => {
+  const { formAdminsId } = args;
   const groupIds = await lockActiveGroups(tx, args.workspaceId, args.groupIds);
   const rows = await tx
     .select({
@@ -342,9 +347,10 @@ const applyGroupSet = async (tx: Tx, args: GroupSetArgs): Promise<void> => {
 };
 
 /**
- * Gives an addable user an active membership in the workspace with `role`, reactivating an inactive
- * or pending one, which takes `role` too, whatever it held before. An active membership is refused
- * with `existingActive: 'refuse'` and returned as it is with 'keep'. Returns the membership id.
+ * Gives an addable user an active membership in the workspace with `role`. An active membership is
+ * refused with `existingActive: 'refuse'` and returned as it is with `'keep'`. An inactive one is
+ * reactivated with `role` by default, or refused with `existingInactive: 'refuse'`. Pending
+ * memberships are always activated with `role`. Returns the membership id.
  */
 export const activateMembership = async (
   tx: Tx,
@@ -355,6 +361,7 @@ export const activateMembership = async (
     actorId: string;
     displayLabel: string | null;
     existingActive: 'refuse' | 'keep';
+    existingInactive?: 'reactivate' | 'refuse';
   },
 ): Promise<string> => {
   await lockAddableUser(tx, args.userId);
@@ -379,22 +386,22 @@ export const activateMembership = async (
         ),
       )
       .for('update');
-  const keepActive = (membershipId: string): string => {
-    if (args.existingActive === 'refuse') {
-      throw new ConflictError(MEMBER_EXISTS, ApiErrorCodes.member_exists);
+  const resolveExisting = async (row: { id: string; status: string }): Promise<string> => {
+    if (row.status === WorkspaceMembershipStatus.active) {
+      if (args.existingActive === 'refuse') {
+        throw new ConflictError(MEMBER_EXISTS, ApiErrorCodes.member_exists);
+      }
+      return row.id;
     }
-    return membershipId;
+    if (row.status === WorkspaceMembershipStatus.inactive && args.existingInactive === 'refuse') {
+      throw new ConflictError(MEMBER_INACTIVE, ApiErrorCodes.member_inactive);
+    }
+    await tx.update(workspaceMemberships).set(grant).where(eq(workspaceMemberships.id, row.id));
+    return row.id;
   };
 
   const [existing] = await findExisting();
-  if (existing) {
-    if (existing.status === WorkspaceMembershipStatus.active) return keepActive(existing.id);
-    await tx
-      .update(workspaceMemberships)
-      .set(grant)
-      .where(eq(workspaceMemberships.id, existing.id));
-    return existing.id;
-  }
+  if (existing) return resolveExisting(existing);
   const [inserted] = await tx
     .insert(workspaceMemberships)
     .values({
@@ -411,7 +418,7 @@ export const activateMembership = async (
   // A concurrent add of the same user inserted it first; its insert has committed by now.
   const [raced] = await findExisting();
   if (!raced) throw new ConflictError(MEMBER_EXISTS, ApiErrorCodes.member_exists);
-  return keepActive(raced.id);
+  return resolveExisting(raced);
 };
 
 /**
@@ -429,20 +436,28 @@ export const addWorkspaceAccess = (args: {
 }): Promise<string> =>
   db.transaction(async (tx) => {
     const membershipId = await activateMembership(tx, { ...args, existingActive: 'refuse' });
-    await applyGroupSet(tx, { ...args, membershipId });
+    const formAdminsId = await lockFormAdmins(tx, args.workspaceId);
+    await applyGroupSet(tx, { ...args, membershipId, formAdminsId });
     return membershipId;
   });
 
-/** Replaces the active membership's set of groups in the workspace. */
+/**
+ * Replaces the active membership's set of groups in the workspace. Refuses to leave Form
+ * administrators empty or to leave a live form without a signed-in form administrator.
+ */
 export const setWorkspaceAccessGroups = (args: GroupSetArgs): Promise<void> =>
   db.transaction(async (tx) => {
     await lockActiveMembership(tx, args.workspaceId, args.membershipId);
-    await applyGroupSet(tx, args);
+    const formAdminsId = await lockFormAdmins(tx, args.workspaceId);
+    await keepingWorkspaceFormAdmins(tx, args.workspaceId, () =>
+      applyGroupSet(tx, { ...args, formAdminsId }),
+    );
   });
 
 /**
  * Takes the membership out of every group and form override in the workspace and makes it
- * inactive. Refuses the owner and the actor's own membership.
+ * inactive. Refuses the owner, the actor's own membership, leaving Form administrators empty, or
+ * leaving a live form without a signed-in form administrator.
  */
 export const removeWorkspaceAccess = (args: {
   workspaceId: string;
@@ -455,20 +470,23 @@ export const removeWorkspaceAccess = (args: {
     if (membership.role === WorkspaceMembershipRole.owner || membership.userId === args.actorId) {
       throw new ConflictError(MEMBER_PROTECTED, ApiErrorCodes.member_protected);
     }
-    await applyGroupSet(tx, { ...args, groupIds: [] });
-    const stamp = { updatedBy: args.displayLabel, updatedAt: new Date() };
-    // Override rows are read through the membership, so a later re-add would bring them back.
-    await tx
-      .update(formGroupOverrideMembers)
-      .set({ status: WorkspaceGroupMembershipStatus.inactive, ...stamp })
-      .where(
-        and(
-          eq(formGroupOverrideMembers.workspaceMembershipId, args.membershipId),
-          eq(formGroupOverrideMembers.status, WorkspaceGroupMembershipStatus.active),
-        ),
-      );
-    await tx
-      .update(workspaceMemberships)
-      .set({ status: WorkspaceMembershipStatus.inactive, ...stamp })
-      .where(eq(workspaceMemberships.id, args.membershipId));
+    const formAdminsId = await lockFormAdmins(tx, args.workspaceId);
+    await keepingWorkspaceFormAdmins(tx, args.workspaceId, async () => {
+      await applyGroupSet(tx, { ...args, groupIds: [], formAdminsId });
+      const stamp = { updatedBy: args.displayLabel, updatedAt: new Date() };
+      // Override rows are read through the membership, so a later re-add would bring them back.
+      await tx
+        .update(formGroupOverrideMembers)
+        .set({ status: WorkspaceGroupMembershipStatus.inactive, ...stamp })
+        .where(
+          and(
+            eq(formGroupOverrideMembers.workspaceMembershipId, args.membershipId),
+            eq(formGroupOverrideMembers.status, WorkspaceGroupMembershipStatus.active),
+          ),
+        );
+      await tx
+        .update(workspaceMemberships)
+        .set({ status: WorkspaceMembershipStatus.inactive, ...stamp })
+        .where(eq(workspaceMemberships.id, args.membershipId));
+    });
   });

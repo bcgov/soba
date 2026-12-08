@@ -6,12 +6,12 @@ import type {
   AddFormPermissionsMemberBodySchema,
   FormPermissionsMemberParamsSchema,
   ListFormPermissionsQuery,
-  SetFormPermissionsGroupsBodySchema,
+  PatchFormPermissionsGroupsBodySchema,
 } from './schema';
 
 type MemberParams = z.infer<typeof FormPermissionsMemberParamsSchema>;
 type AddBody = z.infer<typeof AddFormPermissionsMemberBodySchema>;
-type SetGroupsBody = z.infer<typeof SetFormPermissionsGroupsBodySchema>;
+type PatchGroupsBody = z.infer<typeof PatchFormPermissionsGroupsBodySchema>;
 
 /** The form comes from the resolved context, never from the request. */
 const contextOf = (req: Request): FormPermissionsContext => {
@@ -60,15 +60,11 @@ export const addFormPermissionsMemberHandler = async (
   res.status(201).json(member);
 };
 
-export const setFormPermissionsGroupsHandler = async (
-  req: Request<MemberParams, unknown, SetGroupsBody>,
+export const patchFormPermissionsGroupsHandler = async (
+  req: Request<MemberParams, unknown, PatchGroupsBody>,
   res: Response,
 ): Promise<void> => {
   res.json(
-    await formPermissionsService.setGroups(
-      contextOf(req),
-      req.params.membershipId,
-      req.body.groupIds,
-    ),
+    await formPermissionsService.patchGroups(contextOf(req), req.params.membershipId, req.body),
   );
 };

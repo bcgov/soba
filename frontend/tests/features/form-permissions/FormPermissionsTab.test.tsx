@@ -14,7 +14,7 @@ const { mockApi, mockAddNotification, search } = vi.hoisted(() => ({
     listFormPermissionsGroups: vi.fn(),
     getFormPermissionsMember: vi.fn(),
     addFormPermissionsMember: vi.fn(),
-    setFormPermissionsGroups: vi.fn(),
+    patchFormPermissionsGroups: vi.fn(),
   },
   mockAddNotification: vi.fn(),
   search: { allowed: true as boolean | null },
@@ -24,7 +24,7 @@ vi.mock('@/src/features/form-permissions/data/api', () => mockApi);
 
 vi.mock('@/src/features/user-search/data/useUserSearch', () => ({
   useUserSearchAllowed: () => search.allowed,
-  useUserFromSearchWriter: () => ({ create: vi.fn() }),
+  useUserFromSearchWriter: () => ({ create: vi.fn(), refresh: vi.fn() }),
 }));
 vi.mock('@/src/features/user-search/ui/UserSearchPicker', () => ({
   UserSearchPicker: () => <div data-testid="picker" />,

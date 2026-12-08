@@ -6,7 +6,7 @@ import {
   getFormPermissionsMember,
   listFormGroupChoices,
   listFormPermissions,
-  setFormMemberGroups,
+  patchFormMemberGroups,
   type FormPermissionsRow,
   type FormPermissionsSort,
 } from '../../core/db/repos/formPermissionsRepo';
@@ -76,11 +76,16 @@ export const formPermissionsService = {
     return loadMember(ctx, membershipId);
   },
 
-  async setGroups(ctx: FormPermissionsContext, membershipId: string, groupIds: string[]) {
-    await setFormMemberGroups({
+  async patchGroups(
+    ctx: FormPermissionsContext,
+    membershipId: string,
+    changes: { add: string[]; remove: string[] },
+  ) {
+    await patchFormMemberGroups({
       ...refOf(ctx),
       membershipId,
-      groupIds,
+      add: changes.add,
+      remove: changes.remove,
       displayLabel: ctx.actorDisplayLabel,
     });
     return loadMember(ctx, membershipId);

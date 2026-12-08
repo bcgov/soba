@@ -11,14 +11,14 @@ import {
   getFormPermissionsMemberHandler,
   listFormPermissionsGroupsHandler,
   listFormPermissionsHandler,
-  setFormPermissionsGroupsHandler,
+  patchFormPermissionsGroupsHandler,
 } from './controller';
 import {
   AddFormPermissionsMemberBodySchema,
   FormPermissionsMemberParamsSchema,
   FormPermissionsParamsSchema,
   ListFormPermissionsQuerySchema,
-  SetFormPermissionsGroupsBodySchema,
+  PatchFormPermissionsGroupsBodySchema,
 } from './schema';
 
 /**
@@ -62,15 +62,15 @@ router.get(
   ...gates,
   asyncHandler(getFormPermissionsMemberHandler),
 );
-router.put(
+router.patch(
   '/:membershipId/groups',
   validateRequest({
     params: FormPermissionsMemberParamsSchema,
     query: SortLocaleQuerySchema,
-    body: SetFormPermissionsGroupsBodySchema,
+    body: PatchFormPermissionsGroupsBodySchema,
   }),
   ...gates,
-  asyncHandler(setFormPermissionsGroupsHandler),
+  asyncHandler(patchFormPermissionsGroupsHandler),
 );
 
 export { router as formPermissionsRouter };

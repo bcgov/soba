@@ -222,26 +222,28 @@ member of: the workspace group's members less the form's `remove` rows, plus its
 The form's **Permissions** tab writes them through `/design/forms/:id/permissions`, gated by
 `requireFormPermissions(['*'])`, so only the form's administrators see or change it:
 
-| method | path                                                 | effect                                                                              |
-| ------ | ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `GET`  | `/design/forms/:id/permissions`                      | the people with a place in a group on the form, each group with its source          |
-| `GET`  | `/design/forms/:id/permissions/groups`               | the workspace's active groups, to choose from                                       |
-| `GET`  | `/design/forms/:id/permissions/:membershipId`        | one person and their groups on the form                                             |
-| `POST` | `/design/forms/:id/permissions`                      | put a user in `groupIds` on the form, keeping the groups they have there            |
-| `PUT`  | `/design/forms/:id/permissions/:membershipId/groups` | make `groupIds` the person's groups on the form; an empty set takes them out of all |
+| method  | path                                                 | effect                                                                                           |
+| ------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `GET`   | `/design/forms/:id/permissions`                      | the people with a place in a group on the form, each group with its source                       |
+| `GET`   | `/design/forms/:id/permissions/groups`               | the workspace's active groups, to choose from                                                    |
+| `GET`   | `/design/forms/:id/permissions/:membershipId`        | one person and their groups on the form                                                          |
+| `POST`  | `/design/forms/:id/permissions`                      | put a user in `groupIds` on the form, keeping the groups they have there                         |
+| `PATCH` | `/design/forms/:id/permissions/:membershipId/groups` | add or remove groups for the person on the form; unlisted groups are left as they are            |
 
 Each group in a row has a `source`: `workspace` (the workspace group has them), `added` (the form
 added them) or `removed` (the workspace group has them and the form took them out). The list's `q`
 matches the person's name or email, a group name, or a permission code or role name of a group they
-are in on the form; a group holding `*` matches any permission. A user added who is not an active
-workspace member joins the workspace as a `viewer` in no workspace group, so they hold nothing on its
-other forms. The writes only add or remove `form_group_override_member` rows; they never change a
-workspace group.
+are in on the form; a group holding `*` matches any permission. A user added who has no workspace
+membership joins the workspace as a `viewer` in no workspace group, so they hold nothing on its
+other forms. Adding a user whose workspace membership is `inactive` is refused with 409
+`member_inactive`, so form administrators cannot undo a workspace manager's removal. The writes only
+add or remove `form_group_override_member` rows; they never change a workspace group.
 
-A write that leaves the form without an active member who holds `*` on it and has signed in at least
-once is refused with 409 `form_admin_required`. A form that had no such member before the write is
-not held to it. The writes take the workspace's Form administrators lock first, as every write that
-can take someone out of that group does.
+A write that leaves a live form without an active member who holds `*` on it and has signed in at
+least once is refused with 409 `form_admin_required`. A form that had no such member before the
+write is not held to it. Both form permission removals and workspace-level membership, group, or
+group-role changes take the workspace's Form administrators lock first and enforce this guard
+across all live forms in the workspace.
 
 The submit surface reads overrides: `hasFormSubmitAccess({workspaceId, formId}, ...)` reads the
 form's facts with `findSubmitterFormFacts` in `submitterFormRepo.ts`, whose permissions follow the

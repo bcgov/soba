@@ -8,6 +8,7 @@ import type {
   FormPermissionsMember,
   ListFormPermissionsGroupsResponse,
   ListFormPermissionsResponse,
+  PatchFormPermissionsGroupsBody,
 } from '@/src/types/formPermissions';
 
 const permissionsPath = (formId: string) =>
@@ -68,16 +69,16 @@ export async function addFormPermissionsMember(
   return parseJson(response);
 }
 
-export async function setFormPermissionsGroups(
+export async function patchFormPermissionsGroups(
   token: string,
   formId: string,
   membershipId: string,
-  groupIds: string[],
+  body: PatchFormPermissionsGroupsBody,
 ): Promise<FormPermissionsMember> {
   const response = await sobaFetch(`${memberPath(formId, membershipId)}/groups`, {
     token,
-    method: 'PUT',
-    json: { groupIds },
+    method: 'PATCH',
+    json: body,
   });
   return parseJson(response);
 }

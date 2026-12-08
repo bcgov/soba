@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import en from '@/dictionaries/en.json';
@@ -17,7 +17,7 @@ const { mockApi, mockAddNotification, picked } = vi.hoisted(() => ({
     listFormPermissionsGroups: vi.fn(),
     getFormPermissionsMember: vi.fn(),
     addFormPermissionsMember: vi.fn(),
-    setFormPermissionsGroups: vi.fn(),
+    patchFormPermissionsGroups: vi.fn(),
   },
   mockAddNotification: vi.fn(),
   /** The people the stub picker reports when pressed. */
@@ -27,20 +27,22 @@ const { mockApi, mockAddNotification, picked } = vi.hoisted(() => ({
 vi.mock('@/src/features/form-permissions/data/api', () => mockApi);
 vi.mock('@/src/features/user-search/data/useUserSearch', () => ({
   useUserSearchAllowed: () => true,
-  useUserFromSearchWriter: () => ({ create: vi.fn() }),
+  useUserFromSearchWriter: () => ({ create: vi.fn(), refresh: vi.fn() }),
 }));
 
 // The picker has its own tests; here it only reports the people picked.
 vi.mock('@/src/features/user-search/ui/UserSearchPicker', () => ({
   UserSearchPicker: ({
     scope,
+    disabled,
     onSelect,
   }: {
     scope: { kind: string; id: string };
+    disabled?: boolean;
     onSelect: (users: unknown[]) => void;
   }) => (
     <div data-testid="picker" data-scope={`${scope.kind}:${scope.id}`}>
-      <button type="button" onClick={() => onSelect(picked.people)}>
+      <button type="button" disabled={disabled} onClick={() => onSelect(picked.people)}>
         pick
       </button>
     </div>
@@ -131,11 +133,11 @@ describe('FormPermissionsForm', () => {
       truncated: false,
     });
     mockApi.getFormPermissionsMember.mockResolvedValue(RITA);
-    mockApi.setFormPermissionsGroups.mockResolvedValue(RITA);
+    mockApi.patchFormPermissionsGroups.mockResolvedValue(RITA);
     mockApi.addFormPermissionsMember.mockResolvedValue(RITA);
   });
 
-  it('saves the groups ticked as the person groups on the form', async () => {
+  it('sends only added and removed groups when saving an edit', async () => {
     const user = userEvent.setup();
     renderForm('m-rita');
 
@@ -144,12 +146,24 @@ describe('FormPermissionsForm', () => {
     await user.click(saveButton());
 
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(mockApi.setFormPermissionsGroups).toHaveBeenCalledWith('token', FORM_ID, 'm-rita', [
-      ADMINS.id,
-    ]);
+    expect(mockApi.patchFormPermissionsGroups).toHaveBeenCalledWith('token', FORM_ID, 'm-rita', {
+      add: [ADMINS.id],
+      remove: [REVIEWERS.id],
+    });
     expect(mockAddNotification).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'success', text: t.updateSuccess }),
     );
+  });
+
+  it('skips the request when saving an edit with no group changes', async () => {
+    const user = userEvent.setup();
+    renderForm('m-rita');
+
+    await screen.findByRole('checkbox', { name: REVIEWERS.name });
+    await user.click(saveButton());
+
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(mockApi.patchFormPermissionsGroups).not.toHaveBeenCalled();
   });
 
   it('shows how the groups will look on the form as they are ticked', async () => {
@@ -178,13 +192,16 @@ describe('FormPermissionsForm', () => {
     await user.click(saveButton());
 
     await waitFor(() =>
-      expect(mockApi.setFormPermissionsGroups).toHaveBeenCalledWith('token', FORM_ID, 'm-rita', []),
+      expect(mockApi.patchFormPermissionsGroups).toHaveBeenCalledWith('token', FORM_ID, 'm-rita', {
+        add: [],
+        remove: [REVIEWERS.id],
+      }),
     );
   });
 
   it("reports the form's last signed-in administrator refusal in its own words", async () => {
     const user = userEvent.setup();
-    mockApi.setFormPermissionsGroups.mockRejectedValue(
+    mockApi.patchFormPermissionsGroups.mockRejectedValue(
       new ApiError('Conflict', 409, 'form_admin_required'),
     );
     renderForm('m-rita');
@@ -219,5 +236,89 @@ describe('FormPermissionsForm', () => {
       groupIds: [REVIEWERS.id],
     });
     expect(mockApi.getFormPermissionsMember).not.toHaveBeenCalled();
+  });
+
+  it('disables the picker while saving and re-enables it if a save fails', async () => {
+    const user = userEvent.setup();
+    let rejectAdd: (err: Error) => void = () => undefined;
+    mockApi.addFormPermissionsMember.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectAdd = reject;
+        }),
+    );
+    renderForm();
+
+    await pick(user, foundPerson());
+    await user.click(screen.getByRole('checkbox', { name: REVIEWERS.name }));
+    const pickButton = screen.getByRole('button', { name: 'pick' });
+    expect(pickButton).toBeEnabled();
+
+    await user.click(saveButton());
+    await waitFor(() => expect(pickButton).toBeDisabled());
+
+    await act(async () => rejectAdd(new ApiError('Request failed (500)', 500)));
+    await waitFor(() => expect(pickButton).toBeEnabled());
+  });
+
+  it('on retry after a partial add, patches changed groups for earlier successes and counts only this try', async () => {
+    const user = userEvent.setup();
+    mockApi.addFormPermissionsMember
+      .mockResolvedValueOnce(RITA)
+      .mockRejectedValueOnce(new ApiError('Request failed (500)', 500))
+      .mockResolvedValueOnce({ ...RITA, membershipId: 'm-other' });
+    renderForm();
+
+    await pick(
+      user,
+      foundPerson(),
+      foundPerson({ subject: 'other', displayName: 'Other Person', sobaUserId: 'user-other' }),
+    );
+    await user.click(screen.getByRole('checkbox', { name: REVIEWERS.name }));
+    await user.click(saveButton());
+    await waitFor(() =>
+      expect(mockAddNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'error', text: `Other Person: ${t.addError}` }),
+      ),
+    );
+
+    await user.click(screen.getByRole('checkbox', { name: ADMINS.name }));
+    // Unchecking a group from the earlier try must not revoke it on retry (it may pre-date the add).
+    await user.click(screen.getByRole('checkbox', { name: REVIEWERS.name }));
+    await user.click(saveButton());
+
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(mockApi.patchFormPermissionsGroups).toHaveBeenCalledWith(
+      'token',
+      FORM_ID,
+      RITA.membershipId,
+      { add: [ADMINS.id], remove: [] },
+    );
+    expect(mockAddNotification).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: 'success',
+        text: t.addSuccessMany.replace('{count}', '2'),
+      }),
+    );
+  });
+
+  it('caps a single add at ten people and keeps $ patterns literal in alerts', async () => {
+    const user = userEvent.setup();
+    renderForm();
+
+    const people = Array.from({ length: 11 }, (_, index) =>
+      foundPerson({ subject: `p${index}`, sobaUserId: `user-${index}` }),
+    );
+    await pick(user, ...people);
+    await user.click(screen.getByRole('checkbox', { name: REVIEWERS.name }));
+    expect(screen.getByTestId('form-member-too-many')).toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+
+    await pick(
+      user,
+      foundPerson(),
+      foundPerson({ subject: 'dollar', displayName: 'Q$&A', sobaUserId: null }),
+    );
+    expect(screen.getByTestId('form-member-not-signed-in')).toHaveTextContent('Q$&A');
   });
 });
