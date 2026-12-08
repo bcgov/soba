@@ -33,9 +33,7 @@
       "runtimeArgs": ["dev"],
       "env": {
         "API_BASE_PATH": "/chefs",
-        "CORS_DEV_ORIGIN": "http://localhost:3000,http://127.0.0.1:3000,http://localhost:3100,http://127.0.0.1:3100,http://localhost:3101,http://127.0.0.1:3101",
-        "SUBMISSION_ACCESS_TOKEN_SECRET": "j7Pt7tS2jKK3Ure307k3f/+CaeoqmfNGMvK0eOxpIYo=",
-        "SUBMISSION_ACCESS_TOKEN_LIFETIME_MS": "900000"
+        "CORS_DEV_ORIGIN": "http://localhost:3000,http://127.0.0.1:3000,http://localhost:3100,http://127.0.0.1:3100,http://localhost:3101,http://127.0.0.1:3101"
       },
       "skipFiles": ["<node_internals>/**"],
       "console": "integratedTerminal"

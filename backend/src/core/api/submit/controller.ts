@@ -105,7 +105,8 @@ export const getSubmitSubmission = asyncHandler(async (req: Request, res: Respon
     }
   } catch (err) {
     // Log error but don't fail the response - token is optional
-    console.error('[ERROR] Failed to generate access token:', err);
+    // Only log a safe message, never the full error which may contain secrets
+    console.error('[ERROR] Failed to generate access token: Configuration or service error');
   }
 
   const response = {
