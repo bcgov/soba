@@ -7,7 +7,6 @@ import {
   loadSubmitterSubmission,
   requireSignedInSubmitter,
   requireSubmissionDelete,
-  requireSubmissionRead,
   requireSubmissionRevise,
   requireSubmissionStart,
   requireSubmissionWrite,

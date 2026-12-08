@@ -499,6 +499,8 @@ describe('submit reads to start a submission', () => {
     } = submitterForm();
     expect(allowSubmitterEmailCopy).toBe(false);
     expect(showConfirmationId).toBe(true);
+    expect(allowSubmissionUrlSharing).toBe(false);
+    expect(hideSubmissionContentOnSuccess).toBe(false);
     expect(res.body).toEqual(sent);
     expect(mockForm.mock.calls).toEqual([[{ userId: 'u1', formId: 'f1' }]]);
   });

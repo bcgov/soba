@@ -91,7 +91,7 @@ export const submitSubmission = asyncHandler(
     try {
       if (!req.user && result.formId) {
         const form = await findLiveSubmitterForm({ userId: null, formId: result.formId });
-        const tokenResult = await generateSubmissionAccessTokenIfNeeded(
+        const tokenResult = generateSubmissionAccessTokenIfNeeded(
           result.formId,
           result,
           null, // unauthenticated user
@@ -103,10 +103,12 @@ export const submitSubmission = asyncHandler(
           expiresAt = tokenResult.expiresAt;
         }
       }
-    } catch (err) {
+    } catch (error) {
       // Log error but don't fail the submission - token is optional
       // Only log error message, never the full error which may contain secrets
-      const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+      if (error instanceof Error) {
+        // Error caught and logged but doesn't prevent submission success
+      }
       console.error('[ERROR] Failed to generate access token: Configuration or service error');
     }
 

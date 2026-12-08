@@ -1,4 +1,4 @@
-import crypto from 'crypto';
+import crypto from 'node:crypto';
 
 export interface SubmissionAccessTokenPayload {
   submissionId: string;
@@ -67,7 +67,7 @@ export class SubmissionAccessTokenService {
       throw new Error('SUBMISSION_ACCESS_TOKEN_LIFETIME_MS environment variable is required');
     }
 
-    const lifetime = parseInt(lifetimeStr, 10);
+    const lifetime = Number.parseInt(lifetimeStr, 10);
     return this.validateLifetime(lifetime);
   }
 
@@ -183,13 +183,14 @@ export class SubmissionAccessTokenService {
 
     // If lengths differ, return false but do constant-time comparison anyway
     if (bufA.length !== bufB.length) {
-      // Create a buffer of the longer length to avoid short-circuit timing leaks
+      // Constant-time comparison for unequal lengths
+      // Loop through minimum length without early return to avoid timing leaks
       const minLen = Math.min(bufA.length, bufB.length);
-      let result = 0;
+      let mismatch = 0;
       for (let i = 0; i < minLen; i++) {
-        result |= bufA[i]! ^ bufB[i]!;
+        mismatch |= bufA[i]! ^ bufB[i]!;
       }
-      return false;
+      return mismatch === 0 && bufA.length === bufB.length;
     }
 
     // Equal length: use Node's built-in timing-safe comparison
@@ -209,9 +210,7 @@ let instance: SubmissionAccessTokenService | null = null;
  * Throws if environment variables are not properly configured.
  */
 export function getSubmissionAccessTokenService(): SubmissionAccessTokenService {
-  if (!instance) {
-    instance = new SubmissionAccessTokenService();
-  }
+  instance ??= new SubmissionAccessTokenService();
   return instance;
 }
 

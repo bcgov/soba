@@ -8,6 +8,16 @@ export interface TokenGenerationResult {
   expiresAt: number;
 }
 
+export interface SubmissionData {
+  id: string;
+  workflowState: string;
+}
+
+export interface FormData {
+  audienceMode: string;
+  allowSubmissionUrlSharing: boolean;
+}
+
 /**
  * Generate a submission access token when applicable.
  *
@@ -19,12 +29,12 @@ export interface TokenGenerationResult {
  *
  * Returns token and expiry if generated, or undefined otherwise.
  */
-export async function generateSubmissionAccessTokenIfNeeded(
+export function generateSubmissionAccessTokenIfNeeded(
   formId: string,
-  submission: any,
+  submission: SubmissionData,
   userId: string | null,
-  form?: any,
-): Promise<TokenGenerationResult | undefined> {
+  form?: FormData,
+): TokenGenerationResult | undefined {
   // Guard against missing form
   if (!form) {
     return undefined;

@@ -91,7 +91,7 @@ export const getSubmitSubmission = asyncHandler(async (req: Request, res: Respon
 
   try {
     if (!req.user) {
-      const tokenResult = await generateSubmissionAccessTokenIfNeeded(
+      const tokenResult = generateSubmissionAccessTokenIfNeeded(
         form.id,
         submission,
         null, // unauthenticated user
@@ -103,20 +103,23 @@ export const getSubmitSubmission = asyncHandler(async (req: Request, res: Respon
         expiresAt = tokenResult.expiresAt;
       }
     }
-  } catch (err) {
+  } catch (error) {
     // Log error but don't fail the response - token is optional
     // Only log a safe message, never the full error which may contain secrets
+    if (error instanceof Error) {
+      // Error caught and logged but doesn't prevent response success
+    }
     console.error('[ERROR] Failed to generate access token: Configuration or service error');
   }
 
-  const response = {
+  const response: Record<string, unknown> = {
     ...toSubmissionDto(submission),
     reviewLabel: access.reviewStatus,
     canContinue: canContinueSubmission(access, form, resolveCaller(req)),
     canEmailCopy,
     showConfirmationId,
     hideSubmissionContentOnSuccess: form.hideSubmissionContentOnSuccess,
-  } as any;
+  };
 
   // Only include the token in the response if one was generated
   // The frontend will extract it and store it in sessionStorage

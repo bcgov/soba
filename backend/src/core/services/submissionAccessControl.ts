@@ -4,6 +4,8 @@ import { getSubmissionAccessTokenService } from './submissionAccessToken';
 import type { SubmitterSubmission } from '../db/repos/submitterSubmissionRepo';
 import { ApiErrorCodes } from '@soba/lib';
 
+const UNAUTHORIZED_READ_MESSAGE = 'Not authorized to access this submission';
+
 /**
  * Result of authorization decision: either an error or successful access.
  */
@@ -139,10 +141,7 @@ export function authorizeSubmissionAccess(ctx: SubmissionAccessContext): Authori
     }
 
     // No valid token - deny
-    const error = new UnauthorizedError(
-      'Not authorized to access this submission',
-      ApiErrorCodes.read_denied,
-    );
+    const error = new UnauthorizedError(UNAUTHORIZED_READ_MESSAGE, ApiErrorCodes.read_denied);
     return {
       authorized: false,
       error,
@@ -159,8 +158,8 @@ export function authorizeSubmissionAccess(ctx: SubmissionAccessContext): Authori
   // Choose 401 for unauthenticated, 403 for authenticated
   const statusCode = ctx.isAuthenticated ? 403 : 401;
   const error = ctx.isAuthenticated
-    ? new ForbiddenError('Not authorized to access this submission', ApiErrorCodes.read_denied)
-    : new UnauthorizedError('Not authorized to access this submission', ApiErrorCodes.read_denied);
+    ? new ForbiddenError(UNAUTHORIZED_READ_MESSAGE, ApiErrorCodes.read_denied)
+    : new UnauthorizedError(UNAUTHORIZED_READ_MESSAGE, ApiErrorCodes.read_denied);
 
   return {
     authorized: false,

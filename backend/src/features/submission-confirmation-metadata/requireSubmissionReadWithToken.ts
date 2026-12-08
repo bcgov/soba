@@ -23,7 +23,9 @@ export const requireSubmissionReadWithTokenSupport: RequestHandler = (req, res, 
     const isAuthenticated = !!req.user;
 
     // Extract token if it was validated by middleware
-    const accessToken = (req as any).submissionAccessToken;
+    const accessToken = (req as Record<string, unknown>).submissionAccessToken as
+      | string
+      | undefined;
 
     // Any role (owner, collaborator, reviewer, etc.) grants access
     const hasRole = access.role !== null;
