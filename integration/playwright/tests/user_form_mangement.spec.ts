@@ -3,6 +3,7 @@ import { test, expect } from '../fixtures/form_setup';
 import dictionaries from '../../../frontend/dictionaries/en.json';
 import { writeFile } from 'node:fs/promises';
 import { formSetupFile } from '../support/form_setup_data';
+import { openAuthenticatedPage } from '../support/open_authenticated_page';
 
 const settingsLabels = dictionaries.form.settings;
 
@@ -19,16 +20,14 @@ async function openSettingsDrawer(page: Page, id: string, label: string) {
   return drawer;
 }
 
-async function mockPublicAudience(page: Page) {
-  // Simulate a public audience without changing access to the shared published form.
-  const audience = { mode: 'public', idps: [] };
-  await page.route('**/design/forms/*/settings/audience', async (route) => {
+async function mockInheritedFormSetting<T>(page: Page, key: string, workspace: T) {
+  await page.route(`**/design/forms/*/settings/${key}`, async (route) => {
     if (route.request().method() !== 'GET') {
       await route.fallback();
       return;
     }
     await route.fulfill({
-      json: { inherit: true, workspace: audience, own: null, effective: audience, version: 1 },
+      json: { inherit: true, workspace, own: null, effective: workspace, version: 1 },
     });
   });
 }
@@ -368,7 +367,7 @@ test('User can save a form draft setting override and restore workspace inherita
 });
 
 test('User sees draft settings disabled for a public form', async ({ page }) => {
-  await mockPublicAudience(page);
+  await mockInheritedFormSetting(page, 'audience', { mode: 'public', idps: [] });
 
   const drawer = await openSettingsDrawer(
     page,
@@ -389,8 +388,10 @@ test('User sees draft settings disabled for a public form', async ({ page }) => 
 
 test('User can save review settings overrides and restore workspace inheritance', async ({
   page,
+  waitForApiQuota,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(150_000);
+  const formUrl = page.url();
   const openDrawer = () =>
     openSettingsDrawer(page, 'review-settings', settingsLabels.reviewSettingsDrawerLabel);
   const drawer = await openDrawer();
@@ -427,12 +428,15 @@ test('User can save review settings overrides and restore workspace inheritance'
   }
   await expect(save).toBeEnabled();
 
+  let reopened = false;
   try {
     await save.click();
     await expect(saved).toBeVisible();
 
-    await page.reload();
+    await waitForApiQuota();
+    await openAuthenticatedPage(page, formUrl);
     await openDrawer();
+    reopened = true;
     await expect(inherit).toBeEnabled();
     await expect(inherit).not.toBeChecked();
     for (const { checkbox, inherited } of options) {
@@ -441,8 +445,11 @@ test('User can save review settings overrides and restore workspace inheritance'
     }
     await expect(save).toBeDisabled();
   } finally {
-    await page.reload();
-    await openDrawer();
+    if (!reopened) {
+      await waitForApiQuota();
+      await openAuthenticatedPage(page, formUrl);
+      await openDrawer();
+    }
     await expect(inherit).toBeEnabled();
     if (!(await inherit.isChecked())) {
       await inheritLabel.click();
@@ -459,7 +466,11 @@ test('User can save review settings overrides and restore workspace inheritance'
 });
 
 test('User can edit and cancel review settings for a public form', async ({ page }) => {
-  await mockPublicAudience(page);
+  await mockInheritedFormSetting(page, 'audience', { mode: 'public', idps: [] });
+  await mockInheritedFormSetting(page, 'review', {
+    allowStatusUpdates: false,
+    allowSubmitterRevision: false,
+  });
   const drawer = await openSettingsDrawer(
     page,
     'review-settings',
