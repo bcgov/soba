@@ -35,4 +35,3 @@ export const validateSubmissionAccessToken: RequestHandler = (req, res, next) =>
     next();
   }
 };
-

@@ -42,7 +42,7 @@ export function useSubmitSubmission(submissionId: string): Resource<SubmitSubmis
   const [signedInHere, setSignedInHere] = useState(false);
   if (token && !signedInHere) setSignedInHere(true);
   const signedIn = signedInHere || !!token;
-  
+
   // Get access token from context (when available) for anonymous users on confirmation screen.
   // Fall back to direct sessionStorage access if provider context is not available (e.g., in tests).
   let accessToken: string | undefined;
@@ -56,13 +56,15 @@ export function useSubmitSubmission(submissionId: string): Resource<SubmitSubmis
       accessToken = tokenValue ?? undefined;
     }
   }
-  
+
   // Wait for Keycloak to answer before reading. Before init, "no token" is the default rather than
   // an answer. The identity is part of the key so signing in does not read the anonymous copy.
   const ready = initStarted && !initializing && !!submissionId;
 
   const { data, error, isLoading, mutate } = useMaybeAuthedSWR(
-    ready ? ['submit-submission', submissionId, signedIn ? 'user' : 'anonymous', accessToken] : null,
+    ready
+      ? ['submit-submission', submissionId, signedIn ? 'user' : 'anonymous', accessToken]
+      : null,
     () => loadSubmitSubmission(tokenFor(signedIn), submissionId, accessToken),
   );
 

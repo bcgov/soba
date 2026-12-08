@@ -34,7 +34,12 @@ describe('useConfirmationScreenAvailable', () => {
     const { result } = renderHook(() => useConfirmationScreenAvailable(scope), { wrapper });
     await waitFor(() =>
       expect(result.current).toEqual({
-        settings: { allowSubmitterEmailCopy: true, showConfirmationId: true, allowSubmissionUrlSharing: true, hideSubmissionContentOnSuccess: true },
+        settings: {
+          allowSubmitterEmailCopy: true,
+          showConfirmationId: true,
+          allowSubmissionUrlSharing: true,
+          hideSubmissionContentOnSuccess: true,
+        },
         notifications: true,
       }),
     );
@@ -68,7 +73,12 @@ describe('useConfirmationScreenAvailable', () => {
     const { result } = renderHook(() => useConfirmationScreenAvailable(scope), { wrapper });
     await waitFor(() => expect(result.current).toBeDefined());
     expect(result.current).toEqual({
-      settings: { allowSubmitterEmailCopy: false, showConfirmationId: true, allowSubmissionUrlSharing: true, hideSubmissionContentOnSuccess: true },
+      settings: {
+        allowSubmitterEmailCopy: false,
+        showConfirmationId: true,
+        allowSubmissionUrlSharing: true,
+        hideSubmissionContentOnSuccess: true,
+      },
       notifications: false,
     });
     expect(hasConfirmationSettings(result.current)).toBe(true);

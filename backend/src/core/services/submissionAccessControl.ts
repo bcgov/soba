@@ -120,11 +120,7 @@ export function authorizeSubmissionAccess(ctx: SubmissionAccessContext): Authori
   }
 
   // Step 5-6: Apply anonymous/public read rule
-  if (
-    ctx.isFormPublic &&
-    ctx.operation === 'read' &&
-    !ctx.isDeleted
-  ) {
+  if (ctx.isFormPublic && ctx.operation === 'read' && !ctx.isDeleted) {
     // Check if URL sharing is enabled
     if (ctx.allowSubmissionUrlSharing) {
       // URL sharing is enabled - allow anonymous read
@@ -163,14 +159,8 @@ export function authorizeSubmissionAccess(ctx: SubmissionAccessContext): Authori
   // Choose 401 for unauthenticated, 403 for authenticated
   const statusCode = ctx.isAuthenticated ? 403 : 401;
   const error = ctx.isAuthenticated
-    ? new ForbiddenError(
-      'Not authorized to access this submission',
-      ApiErrorCodes.read_denied,
-    )
-    : new UnauthorizedError(
-      'Not authorized to access this submission',
-      ApiErrorCodes.read_denied,
-    );
+    ? new ForbiddenError('Not authorized to access this submission', ApiErrorCodes.read_denied)
+    : new UnauthorizedError('Not authorized to access this submission', ApiErrorCodes.read_denied);
 
   return {
     authorized: false,

@@ -45,16 +45,14 @@ export interface ExtractedToken {
  * @param response The response from submitSobaFormSubmission
  * @returns Object with token, expiry time, and cleaned response data
  */
-export function extractAndStripToken(
-  response: SubmissionWriteResponseWithToken,
-): {
+export function extractAndStripToken(response: SubmissionWriteResponseWithToken): {
   token: ExtractedToken;
   cleanedResponse: SubmissionWriteResponseWithToken;
 } {
   // Both token and expiry must be present to consider it valid
   const hasValidToken = !!response.submissionAccessToken && !!response.expiresAt;
-  const token: string | null = hasValidToken ? response.submissionAccessToken ?? null : null;
-  const expiresAtMs: number | null = hasValidToken ? response.expiresAt ?? null : null;
+  const token: string | null = hasValidToken ? (response.submissionAccessToken ?? null) : null;
+  const expiresAtMs: number | null = hasValidToken ? (response.expiresAt ?? null) : null;
 
   // Create a copy without the sensitive fields
   const { submissionAccessToken, expiresAt, ...cleanedResponse } = response;

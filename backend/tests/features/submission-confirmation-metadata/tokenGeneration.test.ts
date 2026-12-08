@@ -1,6 +1,4 @@
-import {
-  generateSubmissionAccessTokenIfNeeded,
-} from '../../../src/features/submission-confirmation-metadata/tokenGeneration';
+import { generateSubmissionAccessTokenIfNeeded } from '../../../src/features/submission-confirmation-metadata/tokenGeneration';
 
 describe('generateSubmissionAccessTokenIfNeeded', () => {
   const workspaceId = 'ws-123';
@@ -14,7 +12,9 @@ describe('generateSubmissionAccessTokenIfNeeded', () => {
     const result = await generateSubmissionAccessTokenIfNeeded(
       workspaceId,
       formId,
-      { /* submission */ } as any,
+      {
+        /* submission */
+      } as any,
       null,
     );
 
@@ -25,7 +25,9 @@ describe('generateSubmissionAccessTokenIfNeeded', () => {
     const result = await generateSubmissionAccessTokenIfNeeded(
       workspaceId,
       formId,
-      { /* submission */ } as any,
+      {
+        /* submission */
+      } as any,
       'user-123',
     );
 
@@ -36,7 +38,9 @@ describe('generateSubmissionAccessTokenIfNeeded', () => {
     const result = await generateSubmissionAccessTokenIfNeeded(
       workspaceId,
       formId,
-      { /* submission */ } as any,
+      {
+        /* submission */
+      } as any,
       null,
     );
 
@@ -47,7 +51,9 @@ describe('generateSubmissionAccessTokenIfNeeded', () => {
     const result = await generateSubmissionAccessTokenIfNeeded(
       workspaceId,
       formId,
-      { /* submission */ } as any,
+      {
+        /* submission */
+      } as any,
       null,
     );
 
@@ -58,11 +64,12 @@ describe('generateSubmissionAccessTokenIfNeeded', () => {
     const result = await generateSubmissionAccessTokenIfNeeded(
       workspaceId,
       formId,
-      { /* submission */ } as any,
+      {
+        /* submission */
+      } as any,
       null,
     );
 
     expect(result).toBeUndefined();
   });
 });
-

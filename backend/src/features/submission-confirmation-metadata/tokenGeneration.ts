@@ -40,7 +40,7 @@ export async function generateSubmissionAccessTokenIfNeeded(
     const tokenService = getSubmissionAccessTokenService();
     const token = tokenService.generate(submission.id);
     const expiresAt = tokenService.getExpiryFromToken(token);
-    
+
     if (expiresAt === null) {
       throw new Error('Failed to extract expiry from generated token');
     }
@@ -50,5 +50,3 @@ export async function generateSubmissionAccessTokenIfNeeded(
 
   return undefined;
 }
-
-

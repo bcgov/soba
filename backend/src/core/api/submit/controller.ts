@@ -88,7 +88,7 @@ export const getSubmitSubmission = asyncHandler(async (req: Request, res: Respon
   // when URL sharing is disabled
   let submissionAccessToken: string | undefined;
   let expiresAt: number | undefined;
-  
+
   try {
     if (!req.user) {
       const tokenResult = await generateSubmissionAccessTokenIfNeeded(
@@ -97,7 +97,7 @@ export const getSubmitSubmission = asyncHandler(async (req: Request, res: Respon
         null, // unauthenticated user
         form,
       );
-      
+
       if (tokenResult) {
         submissionAccessToken = tokenResult.token;
         expiresAt = tokenResult.expiresAt;
@@ -108,7 +108,7 @@ export const getSubmitSubmission = asyncHandler(async (req: Request, res: Respon
     console.error('[ERROR] Failed to generate access token:', err);
   }
 
-const response = {
+  const response = {
     ...toSubmissionDto(submission),
     reviewLabel: access.reviewStatus,
     canContinue: canContinueSubmission(access, form, resolveCaller(req)),
@@ -117,14 +117,14 @@ const response = {
     hideSubmissionContentOnSuccess: form.hideSubmissionContentOnSuccess,
   } as any;
 
-// Only include the token in the response if one was generated
+  // Only include the token in the response if one was generated
   // The frontend will extract it and store it in sessionStorage
   if (submissionAccessToken && expiresAt) {
     response.submissionAccessToken = submissionAccessToken;
     response.expiresAt = expiresAt;
   }
 
-res.json(response);
+  res.json(response);
 });
 
 export const getSubmitSubmissionData = asyncHandler(async (req: Request, res: Response) => {

@@ -1,6 +1,4 @@
-import {
-  getSubmissionConfirmationMetadata,
-} from '../../../src/features/submission-confirmation-metadata/service';
+import { getSubmissionConfirmationMetadata } from '../../../src/features/submission-confirmation-metadata/service';
 import * as formRepo from '../../../src/core/db/repos/formRepo';
 import * as audienceRepo from '../../../src/core/db/repos/audienceSettingRepo';
 import * as confirmationRepo from '../../../src/features/form-settings/confirmation/repo';
@@ -124,11 +122,12 @@ describe('getSubmissionConfirmationMetadata service', () => {
 
     (formRepo.getFormById as jest.Mock).mockResolvedValueOnce(mockForm);
     (audienceRepo.findFormAudience as jest.Mock).mockResolvedValueOnce(mockPublicAudience);
-    (confirmationRepo.findConfirmationSettings as jest.Mock).mockResolvedValueOnce(customSettingsRow);
+    (confirmationRepo.findConfirmationSettings as jest.Mock).mockResolvedValueOnce(
+      customSettingsRow,
+    );
 
     const result = await getSubmissionConfirmationMetadata(workspaceId, formId);
 
     expect(result?.confirmationSettings).toEqual(customSettings);
   });
 });
-

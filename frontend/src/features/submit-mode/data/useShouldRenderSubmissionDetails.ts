@@ -9,9 +9,7 @@ import { useMemo } from 'react';
  * - Don't render if hideSubmissionContentOnSuccess is true
  * - Otherwise, render (user has access to data since they got here)
  */
-export function useShouldRenderSubmissionDetails(
-  hideSubmissionContentOnSuccess: boolean,
-): boolean {
+export function useShouldRenderSubmissionDetails(hideSubmissionContentOnSuccess: boolean): boolean {
   return useMemo(() => {
     // If the form is configured to hide content on success, don't render details
     if (hideSubmissionContentOnSuccess) {

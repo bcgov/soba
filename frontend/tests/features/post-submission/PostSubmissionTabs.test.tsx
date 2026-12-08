@@ -39,8 +39,8 @@ const OFF = { enabled: false, options: {} };
 const formView = { inherit: true, own: null, workspace: OFF, effective: OFF, version: 0 };
 
 const NO_CARD = {
-  settings: { 
-    allowSubmitterEmailCopy: false, 
+  settings: {
+    allowSubmitterEmailCopy: false,
     showConfirmationId: false,
     allowSubmissionUrlSharing: true,
     hideSubmissionContentOnSuccess: false,
@@ -48,8 +48,8 @@ const NO_CARD = {
   notifications: true,
 };
 const CARD = {
-  settings: { 
-    allowSubmitterEmailCopy: true, 
+  settings: {
+    allowSubmitterEmailCopy: true,
     showConfirmationId: true,
     allowSubmissionUrlSharing: true,
     hideSubmissionContentOnSuccess: true,

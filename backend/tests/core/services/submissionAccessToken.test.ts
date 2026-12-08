@@ -16,9 +16,9 @@ describe('SubmissionAccessTokenService', () => {
   describe('initialization', () => {
     it('requires SUBMISSION_ACCESS_TOKEN_SECRET to be set', () => {
       delete process.env.SUBMISSION_ACCESS_TOKEN_SECRET;
-      expect(
-        () => new SubmissionAccessTokenService(undefined, testLifetime),
-      ).toThrow('SUBMISSION_ACCESS_TOKEN_SECRET environment variable is required');
+      expect(() => new SubmissionAccessTokenService(undefined, testLifetime)).toThrow(
+        'SUBMISSION_ACCESS_TOKEN_SECRET environment variable is required',
+      );
     });
 
     it('requires SUBMISSION_ACCESS_TOKEN_LIFETIME_MS to be set', () => {
@@ -269,7 +269,9 @@ describe('SubmissionAccessTokenService', () => {
 
   describe('singleton instance', () => {
     it('creates and returns the same instance', () => {
-      const { getSubmissionAccessTokenService } = require('../../../src/core/services/submissionAccessToken');
+      const {
+        getSubmissionAccessTokenService,
+      } = require('../../../src/core/services/submissionAccessToken');
       resetSubmissionAccessTokenService();
 
       const instance1 = getSubmissionAccessTokenService();
@@ -278,7 +280,9 @@ describe('SubmissionAccessTokenService', () => {
     });
 
     it('can be reset for testing', () => {
-      const { getSubmissionAccessTokenService } = require('../../../src/core/services/submissionAccessToken');
+      const {
+        getSubmissionAccessTokenService,
+      } = require('../../../src/core/services/submissionAccessToken');
       const instance1 = getSubmissionAccessTokenService();
       resetSubmissionAccessTokenService();
       const instance2 = getSubmissionAccessTokenService();

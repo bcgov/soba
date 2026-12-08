@@ -40,7 +40,10 @@ export default function ConfirmationSettingControls({
     showConfirmationId: { label: t.showConfirmationId, help: t.showConfirmationIdHelp },
     allowSubmitterEmailCopy: { label: t.allowEmailCopy, help: t.allowEmailCopyHelp },
     allowSubmissionUrlSharing: { label: t.allowUrlSharing, help: t.allowUrlSharingHelp },
-    hideSubmissionContentOnSuccess: { label: t.hideContentOnSuccess, help: t.hideContentOnSuccessHelp },
+    hideSubmissionContentOnSuccess: {
+      label: t.hideContentOnSuccess,
+      help: t.hideContentOnSuccessHelp,
+    },
   };
   const notificationsOff = !availability.notifications;
 

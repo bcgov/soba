@@ -34,7 +34,7 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
 
   // Check if we should render submission details (only relevant on success page)
   const shouldRenderDetails = useShouldRenderSubmissionDetails(
-    success ? data?.submission.hideSubmissionContentOnSuccess ?? false : false,
+    success ? (data?.submission.hideSubmissionContentOnSuccess ?? false) : false,
   );
 
   const renderContent = () => {

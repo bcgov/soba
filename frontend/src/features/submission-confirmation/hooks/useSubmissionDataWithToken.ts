@@ -19,12 +19,8 @@ import { sobaFetch } from '@/src/shared/api/sobaFetch';
 import { parseJson } from '@/src/shared/api/sobaHelpers';
 import { useCallToken } from '@/src/shared/api/callToken';
 import type { SobaFetchOptions } from '@/src/shared/api/sobaFetch';
-import type {
-  SubmitSubmissionResponse,
-} from '@/src/types/submissions';
-import type {
-  SubmissionDataDocument,
-} from '@/src/types/forms';
+import type { SubmitSubmissionResponse } from '@/src/types/submissions';
+import type { SubmissionDataDocument } from '@/src/types/forms';
 import { useSubmissionAccessToken } from '../hooks/useSubmissionAccessToken';
 import { FormType } from '@formio/react';
 

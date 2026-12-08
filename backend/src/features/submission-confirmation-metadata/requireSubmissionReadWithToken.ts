@@ -1,5 +1,9 @@
 import type { RequestHandler } from 'express';
-import { authorizeSubmissionAccess, isAuthorizationFailure, type SubmissionAccessContext } from '../../core/services/submissionAccessControl';
+import {
+  authorizeSubmissionAccess,
+  isAuthorizationFailure,
+  type SubmissionAccessContext,
+} from '../../core/services/submissionAccessControl';
 import { loadedSubmission } from '../../core/middleware/formSubmitAccess';
 import { UnauthorizedError, ForbiddenError } from '../../core/errors';
 import { ApiErrorCodes } from '@soba/lib';
@@ -17,13 +21,13 @@ export const requireSubmissionReadWithTokenSupport: RequestHandler = (req, res, 
   try {
     const { submission, access, form } = loadedSubmission(req);
     const isAuthenticated = !!req.user;
-    
+
     // Extract token if it was validated by middleware
     const accessToken = (req as any).submissionAccessToken;
-    
+
     // Any role (owner, collaborator, reviewer, etc.) grants access
     const hasRole = access.role !== null;
-    
+
     // Build authorization context for the new decision logic
     const authContext: SubmissionAccessContext = {
       submission: { submission, access, form },
@@ -50,24 +54,14 @@ export const requireSubmissionReadWithTokenSupport: RequestHandler = (req, res, 
     } else {
       // Generic denial
       const error = isAuthenticated
-        ? new ForbiddenError(
-          'Not authorized to access this submission',
-          ApiErrorCodes.read_denied,
-        )
+        ? new ForbiddenError('Not authorized to access this submission', ApiErrorCodes.read_denied)
         : new UnauthorizedError(
-          'Not authorized to access this submission',
-          ApiErrorCodes.read_denied,
-        );
+            'Not authorized to access this submission',
+            ApiErrorCodes.read_denied,
+          );
       next(error);
     }
   } catch (error) {
     next(error);
   }
 };
-
-
-
-
-
-
-

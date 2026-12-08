@@ -22,8 +22,8 @@ import { CONFIRMATION_DRAWER_ID } from '../constants';
 import type { ConfirmationScreenAvailability } from '../data/useConfirmationScreenAvailable';
 import ConfirmationSettingControls from './ConfirmationSettingControls';
 
-const OFF: ConfirmationSettings = { 
-  allowSubmitterEmailCopy: false, 
+const OFF: ConfirmationSettings = {
+  allowSubmitterEmailCopy: false,
   showConfirmationId: false,
   allowSubmissionUrlSharing: true,
   hideSubmissionContentOnSuccess: false,

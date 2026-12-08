@@ -32,10 +32,10 @@ export class SubmissionAccessTokenService {
 
     // Try to decode as base64 first (most likely format)
     let buffer: Buffer;
-    
+
     // Check if it looks like base64 (has padding and proper format)
     const isLikelyBase64 = /^[A-Za-z0-9+/]+=*$/.test(secretStr);
-    
+
     if (isLikelyBase64 && secretStr.length % 4 === 0) {
       try {
         const decoded = Buffer.from(secretStr, 'base64');
@@ -92,10 +92,7 @@ export class SubmissionAccessTokenService {
     const expiryMs = now + this.lifetimeMs;
     const payload = `${submissionId}|${expiryMs}`;
 
-    const hmac = crypto
-      .createHmac('sha256', this.secret)
-      .update(payload)
-      .digest('hex');
+    const hmac = crypto.createHmac('sha256', this.secret).update(payload).digest('hex');
 
     return `${submissionId}.${expiryMs}.${hmac}`;
   }
@@ -164,10 +161,7 @@ export class SubmissionAccessTokenService {
 
     // Verify signature using timing-safe comparison
     const payload = `${submissionId}|${expiryMs}`;
-    const expectedHmac = crypto
-      .createHmac('sha256', this.secret)
-      .update(payload)
-      .digest('hex');
+    const expectedHmac = crypto.createHmac('sha256', this.secret).update(payload).digest('hex');
 
     // Use timingSafeEqual to prevent timing attacks
     if (!this.timingSafeEqual(providedHmac, expectedHmac)) {

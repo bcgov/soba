@@ -1286,13 +1286,23 @@ describe('FormForm', () => {
           'only the actions',
           ['post-submission'],
           'true',
-          { allowSubmitterEmailCopy: false, showConfirmationId: false, allowSubmissionUrlSharing: false, hideSubmissionContentOnSuccess: false },
+          {
+            allowSubmitterEmailCopy: false,
+            showConfirmationId: false,
+            allowSubmissionUrlSharing: false,
+            hideSubmissionContentOnSuccess: false,
+          },
         ],
         [
           'only the Confirmation Screen',
           CARD_CODES,
           'false',
-          { allowSubmitterEmailCopy: false, showConfirmationId: true, allowSubmissionUrlSharing: false, hideSubmissionContentOnSuccess: false },
+          {
+            allowSubmitterEmailCopy: false,
+            showConfirmationId: true,
+            allowSubmissionUrlSharing: false,
+            hideSubmissionContentOnSuccess: false,
+          },
         ],
       ])('shows the tab where %s are available', async (_label, availableCodes, actions, card) => {
         session.search = 'tab=post-submission';

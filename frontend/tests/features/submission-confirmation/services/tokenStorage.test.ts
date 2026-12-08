@@ -39,7 +39,9 @@ describe('tokenStorage', () => {
       const result = storeToken(submissionId, token, expiresAt);
 
       expect(result).toBe(true);
-      const stored = JSON.parse(sessionStorage.getItem(`soba_submission_access_token_${submissionId}`)!);
+      const stored = JSON.parse(
+        sessionStorage.getItem(`soba_submission_access_token_${submissionId}`)!,
+      );
       expect(stored).toEqual({ value: token, expiresAt });
     });
 

@@ -118,7 +118,8 @@ export const findConfirmationSettings = async (
       workspaceAllowSubmitterEmailCopy: workspaceConfirmationSettings.allowSubmitterEmailCopy,
       workspaceShowConfirmationId: workspaceConfirmationSettings.showConfirmationId,
       workspaceAllowSubmissionUrlSharing: workspaceConfirmationSettings.allowSubmissionUrlSharing,
-      workspaceHideSubmissionContentOnSuccess: workspaceConfirmationSettings.hideSubmissionContentOnSuccess,
+      workspaceHideSubmissionContentOnSuccess:
+        workspaceConfirmationSettings.hideSubmissionContentOnSuccess,
     })
     .from(formConfirmationSettings)
     .innerJoin(

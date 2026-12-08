@@ -64,7 +64,7 @@ export function SubmissionAccessTokenProvider({
       // Mark that we found it, but DON'T mark that we stored it - so we don't clear it on effect re-run
       setTokenPresent(true);
     }
-    
+
     return () => {
       // Only clear tokens that THIS provider instance stored (from initialToken)
       // Do NOT clear tokens that existed before we mounted (e.g., from form submission)
@@ -100,9 +100,7 @@ export function SubmissionAccessTokenProvider({
 export function useSubmissionAccessToken(): SubmissionAccessTokenContextValue {
   const context = useContext(SubmissionAccessTokenContext);
   if (!context) {
-    throw new Error(
-      'useSubmissionAccessToken must be used within SubmissionAccessTokenProvider',
-    );
+    throw new Error('useSubmissionAccessToken must be used within SubmissionAccessTokenProvider');
   }
   return context;
 }

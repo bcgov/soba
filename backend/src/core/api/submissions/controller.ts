@@ -82,12 +82,12 @@ export const submitSubmission = asyncHandler(
   async (req: Request<SubmissionIdParams, unknown, SubmitSubmissionBody>, res: Response) => {
     const ctx = req.coreContext!;
     const result = await submissionsApiService.submit(ctx, req.params.id, req.body);
-    
+
     // Generate submission access token for unauthenticated users on public forms
     // when URL sharing is disabled
     let submissionAccessToken: string | undefined;
     let expiresAt: number | undefined;
-    
+
     try {
       if (!req.user && result.formId) {
         const form = await findLiveSubmitterForm({ userId: null, formId: result.formId });
@@ -97,7 +97,7 @@ export const submitSubmission = asyncHandler(
           null, // unauthenticated user
           form,
         );
-        
+
         if (tokenResult) {
           submissionAccessToken = tokenResult.token;
           expiresAt = tokenResult.expiresAt;
@@ -107,14 +107,14 @@ export const submitSubmission = asyncHandler(
       // Log error but don't fail the submission - token is optional
       console.error('[ERROR] Failed to generate access token:', err);
     }
-    
+
     // Add token to response if generated
     const response = {
       ...result,
       submissionAccessToken,
       expiresAt,
     };
-    
+
     res.json(response);
   },
 );
@@ -140,4 +140,3 @@ export const deleteUnsubmittedSubmission = asyncHandler(
     res.status(204).send();
   },
 );
-

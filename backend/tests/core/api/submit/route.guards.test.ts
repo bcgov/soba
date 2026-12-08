@@ -73,16 +73,15 @@ it.each([
   expect(order.indexOf(mine)).toBeLessThan(order.indexOf(byId));
 });
 
-it.each(routes
-  .filter((r) => !r.path.startsWith('/meta'))
-  .map((r) => [`${r.method.toUpperCase()} ${r.path}`, r.handlers] as const))(
-  '%s runs exactly one submit-mode guard, before its handler',
-  (_route, handlers) => {
-    const guards = handlers.filter((name) => GUARDS.includes(name));
-    expect(guards).toHaveLength(1);
-    expect(handlers.indexOf(guards[0])).toBeLessThan(handlers.length - 1);
-  },
-);
+it.each(
+  routes
+    .filter((r) => !r.path.startsWith('/meta'))
+    .map((r) => [`${r.method.toUpperCase()} ${r.path}`, r.handlers] as const),
+)('%s runs exactly one submit-mode guard, before its handler', (_route, handlers) => {
+  const guards = handlers.filter((name) => GUARDS.includes(name));
+  expect(guards).toHaveLength(1);
+  expect(handlers.indexOf(guards[0])).toBeLessThan(handlers.length - 1);
+});
 
 it.each([
   ['/submissions/:id/save', 'replayRecordedSave'],
