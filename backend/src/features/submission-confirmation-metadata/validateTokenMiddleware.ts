@@ -23,7 +23,7 @@ export const validateSubmissionAccessToken: RequestHandler = (req, res, next) =>
 
     if (submissionIdFromToken) {
       // Valid token - attach to request for use in authorization
-      const reqWithToken = req as Record<string, unknown>;
+      const reqWithToken = req as unknown as Record<string, unknown>;
       reqWithToken.submissionAccessToken = tokenHeader;
       reqWithToken.submissionIdFromToken = submissionIdFromToken;
     }

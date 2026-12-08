@@ -23,7 +23,7 @@ export const requireSubmissionReadWithTokenSupport: RequestHandler = (req, res, 
     const isAuthenticated = !!req.user;
 
     // Extract token if it was validated by middleware
-    const accessToken = (req as Record<string, unknown>).submissionAccessToken as
+    const accessToken = (req as unknown as Record<string, unknown>).submissionAccessToken as
       | string
       | undefined;
 
