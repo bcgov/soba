@@ -9,13 +9,15 @@ vi.mock('@/src/features/submission-confirmation/services/tokenStorage', () => ({
   storeToken: vi.fn(),
 }));
 
-// Test helper to create a valid SubmissionWriteResponse with optional overrides
+// Test helper for creating a valid SubmissionWriteResponse with optional overrides
 function createMockSubmissionWriteResponse(
   overrides?: Partial<SubmissionWriteResponse>,
 ): SubmissionWriteResponse {
   const baseRevision: SubmissionRevisionInfo = {
     id: 'rev-1',
+    revisionNo: 1,
     status: 'current',
+    reason: '',
   };
 
   return {

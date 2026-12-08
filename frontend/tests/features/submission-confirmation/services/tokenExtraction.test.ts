@@ -11,7 +11,9 @@ const createMockRevision = (
   overrides?: Partial<SubmissionRevisionInfo>,
 ): SubmissionRevisionInfo => ({
   id: overrides?.id || 'rev-1',
+  revisionNo: overrides?.revisionNo || 1,
   status: overrides?.status || 'current',
+  reason: overrides?.reason || '',
 });
 
 describe('tokenExtraction', () => {
