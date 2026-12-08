@@ -17,15 +17,30 @@ import { getLocaleFromPath } from '@/src/shared/util/locale';
 import { isUnauthorized } from '@/src/shared/api/dataError';
 import { SubmissionWorkflowState, SubmitterReviewLabels } from '@/src/types/submissions';
 
-const renderNonSuccessContent = (
-  data: ReturnType<typeof useSubmitSubmission>['data'],
-  detail: React.ReactNode,
-  actions: (leading: React.ReactNode) => React.ReactNode,
-  submissionId: string,
-  locale: string,
-  router: ReturnType<typeof useRouter>,
-  dict: ReturnType<typeof useDictionary>,
-) => {
+interface RenderContentParams {
+  data: ReturnType<typeof useSubmitSubmission>['data'];
+  detail: React.ReactNode;
+  actions: (leading: React.ReactNode) => React.ReactNode;
+  submissionId: string;
+  locale: string;
+  router: ReturnType<typeof useRouter>;
+  dict: ReturnType<typeof useDictionary>;
+}
+
+interface RenderSuccessContentParams extends RenderContentParams {
+  shouldRenderDetails: boolean;
+  authenticated: boolean;
+}
+
+const renderNonSuccessContent = ({
+  data,
+  detail,
+  actions,
+  submissionId,
+  locale,
+  router,
+  dict,
+}: RenderContentParams) => {
   const continueLink =
     data?.submission.canContinue &&
     data?.submission.reviewLabel === SubmitterReviewLabels.revisionRequested ? (
@@ -45,17 +60,17 @@ const renderNonSuccessContent = (
   );
 };
 
-const renderSuccessContent = (
-  data: ReturnType<typeof useSubmitSubmission>['data'],
-  detail: React.ReactNode,
-  actions: (leading: React.ReactNode) => React.ReactNode,
-  shouldRenderDetails: boolean,
-  authenticated: boolean,
-  submissionId: string,
-  locale: string,
-  router: ReturnType<typeof useRouter>,
-  dict: ReturnType<typeof useDictionary>,
-) => {
+const renderSuccessContent = ({
+  data,
+  detail,
+  actions,
+  shouldRenderDetails,
+  authenticated,
+  submissionId,
+  locale,
+  router,
+  dict,
+}: RenderSuccessContentParams) => {
   if (data?.submission.workflowState !== SubmissionWorkflowState.submitted) {
     return (
       <InlineAlert
@@ -146,10 +161,18 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
       );
 
       if (!success) {
-        return renderNonSuccessContent(data, detail, actions, submissionId, locale, router, dict);
+        return renderNonSuccessContent({
+          data,
+          detail,
+          actions,
+          submissionId,
+          locale,
+          router,
+          dict,
+        });
       }
 
-      return renderSuccessContent(
+      return renderSuccessContent({
         data,
         detail,
         actions,
@@ -159,7 +182,7 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
         locale,
         router,
         dict,
-      );
+      });
     }
     if (error) {
       // On the confirmation screen, 401 or 403 is an expected state (token unavailable/expired or lacking permission)
