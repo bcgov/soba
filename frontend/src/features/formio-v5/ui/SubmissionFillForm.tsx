@@ -299,13 +299,13 @@ export function SubmissionFillForm({
     try {
       const outcome = await writer.submit((submission?.data ?? {}) as Record<string, unknown>);
       switch (outcome.status) {
-        case 'applied':
+        case 'applied': {
           submitted.current = true;
           addNotification({ text: labels.submitSuccess, type: 'success' });
           // Lets BCGovFile forget the browser's records of the files this submission now holds.
           formInstanceRef.current?.emit('submitDone', submission);
 
-          // Extract and store access token (Phase 4 integration)
+          // Extract and store access token
           const tokenResult = processSubmitResponse(outcome);
           if (tokenResult.tokenError) {
             // Token unavailable is handled by backend - this is non-fatal
@@ -316,6 +316,7 @@ export function SubmissionFillForm({
           // submitted record.
           router.replace(`${submissionPath}/success`);
           break;
+        }
         case 'held':
           // A blocked submit sent nothing, so a message on screen still stands.
           if (outcome.reason === 'closed') leaveClosed();
