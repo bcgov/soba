@@ -12,7 +12,7 @@
 
 'use client';
 
-import { createContext, useContext, useCallback, useEffect, useRef } from 'react';
+import { createContext, useContext, useCallback, useEffect, useMemo, useRef } from 'react';
 import { storeToken, getToken, clearToken, hasToken } from '../services/tokenStorage';
 
 interface SubmissionAccessTokenContextValue {
@@ -73,11 +73,14 @@ export function SubmissionAccessTokenProvider({
     storedByThisProviderRef.current = false;
   }, [submissionId]);
 
-  const value: SubmissionAccessTokenContextValue = {
-    token: getToken(submissionId),
-    hasToken: hasToken(submissionId),
-    clearToken: handleClearToken,
-  };
+  const value: SubmissionAccessTokenContextValue = useMemo(
+    () => ({
+      token: getToken(submissionId),
+      hasToken: hasToken(submissionId),
+      clearToken: handleClearToken,
+    }),
+    [submissionId, handleClearToken]
+  );
 
   return (
     <SubmissionAccessTokenContext.Provider value={value}>
