@@ -246,6 +246,12 @@ overrides. In addition, a form-level removal that leaves a form without an activ
 `*` on it and has signed in at least once is refused with 409 `form_admin_required` (a form that
 had no such member before the write is not held to it).
 
+Removing a member from the workspace (`removeWorkspaceAccess`) deactivates all of their
+`form_group_override_member` rows, so a later re-add starts with no form overrides. Editing a
+member's workspace groups leaves existing form-level `add` and `remove` rows intact: a form-level
+`remove` still applies if the member leaves the workspace group and is later re-added to it, and a
+form-level `add` remains effective if the member is later removed from the workspace group.
+
 The submit surface reads overrides: `hasFormSubmitAccess({workspaceId, formId}, ...)` reads the
 form's facts with `findSubmitterFormFacts` in `submitterFormRepo.ts`, whose permissions follow the
 caller's effective `user` memberships by the same rule, and decides with `formAccessAllows` from
