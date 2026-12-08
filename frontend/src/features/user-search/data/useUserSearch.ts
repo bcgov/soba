@@ -145,21 +145,30 @@ export function useUserSearch(scope: UserSearchScope | null, input: UserSearchIn
  */
 export function useUserFromSearchWriter({ kind, id }: UserSearchScope) {
   const { mutate } = useSWRConfig();
+  const refresh = useCallback(
+    () =>
+      mutate(
+        (key) => Array.isArray(key) && key[0] === USER_SEARCH_KEY && key[1] !== 'capabilities',
+        undefined,
+        { revalidate: true },
+      ),
+    [mutate],
+  );
+  /**
+   * Makes the user, then reads the searches again so they show them signed in. `refresh: false`
+   * leaves that to a caller making several users in a row, which calls `refresh` once after.
+   */
   const create = useCallback(
     async (
       token: string,
       person: { identityProvider: string; guid: string },
+      options: { refresh?: boolean } = {},
     ): Promise<WriteOutcome<CreateUserFromSearchResponse>> => {
       const result = await createUserFromSearch(token, { kind, id }, person);
-      // Cleared, not only revalidated: a search no picker is showing keeps its data otherwise.
-      await mutate(
-        (key) => Array.isArray(key) && key[0] === USER_SEARCH_KEY && key[1] !== 'capabilities',
-        undefined,
-        { revalidate: true },
-      );
+      if (options.refresh !== false) await refresh();
       return { status: 'applied', value: result };
     },
-    [kind, id, mutate],
+    [kind, id, refresh],
   );
-  return { create };
+  return { create, refresh };
 }
