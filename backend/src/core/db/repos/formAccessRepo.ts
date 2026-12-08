@@ -26,6 +26,7 @@ import {
   workspaceMemberships,
 } from '../schema';
 import {
+  FormGroupOverrideEffect,
   FormGroupOverrideStatus,
   GroupMemberKind,
   Permissions,
@@ -34,6 +35,7 @@ import {
   WorkspaceGroupRoleStatus,
   WorkspaceGroupStatus,
   WorkspaceMembershipStatus,
+  type FormGroupOverrideEffectCode,
   type PermissionCode,
 } from '../codes';
 
@@ -69,7 +71,7 @@ const activeMembershipOf = (userId: string) =>
   );
 
 /** Joins workspace_membership to its active user-kind group memberships. */
-const activeUserGroupMembership = and(
+export const activeUserGroupMembership = and(
   eq(workspaceGroupMemberships.workspaceMembershipId, workspaceMemberships.id),
   eq(workspaceGroupMemberships.workspaceId, workspaceMemberships.workspaceId),
   eq(workspaceGroupMemberships.memberKind, GroupMemberKind.user),
@@ -77,7 +79,7 @@ const activeUserGroupMembership = and(
 );
 
 /** Joins the active workspace group `groupId` names. */
-const activeGroup = (groupId: SQLWrapper) =>
+export const activeGroup = (groupId: SQLWrapper) =>
   and(eq(workspaceGroups.id, groupId), eq(workspaceGroups.status, WorkspaceGroupStatus.active));
 
 /** A deleted role, or one another workspace owns, grants nothing even if a group carries it. */
@@ -87,10 +89,29 @@ const roleThatGrants = and(
   or(isNull(roles.workspaceId), eq(roles.workspaceId, workspaceGroupRoles.workspaceId)),
 );
 
+/** Joins the active form_group_override `overrideId` names. */
+export const activeOverrideOf = (overrideId: SQLWrapper) =>
+  and(
+    eq(formGroupOverrides.id, overrideId),
+    eq(formGroupOverrides.status, FormGroupOverrideStatus.active),
+  );
+
+/** An active form_group_override_member row with `effect` for the workspace membership given. */
+export const activeOverrideMember = (
+  membershipId: SQLWrapper,
+  effect: FormGroupOverrideEffectCode,
+) =>
+  and(
+    eq(formGroupOverrideMembers.workspaceMembershipId, membershipId),
+    eq(formGroupOverrideMembers.memberKind, GroupMemberKind.user),
+    eq(formGroupOverrideMembers.status, WorkspaceGroupMembershipStatus.active),
+    eq(formGroupOverrideMembers.effect, effect),
+  );
+
 /**
- * The groups the user is an effective member of, per form: a form's active override of a group
- * replaces that group's workspace members with its own. User members only. With no user, every
- * active member's groups, each row naming its member.
+ * The groups the user is an effective member of, per form: the workspace group's members, less
+ * those the form takes out of it, plus those the form puts in it. User members only. With no user,
+ * every active member's groups, each row naming its member.
  */
 export const effectiveGroups = (userId: string | null, scope: GroupScope) => {
   const activeMembership = and(
@@ -141,36 +162,32 @@ export const effectiveGroups = (userId: string | null, scope: GroupScope) => {
         activeMembership,
         notExists(
           db
-            .select({ id: formGroupOverrides.id })
-            .from(formGroupOverrides)
+            .select({ id: formGroupOverrideMembers.id })
+            .from(formGroupOverrideMembers)
+            .innerJoin(formGroupOverrides, activeOverrideOf(formGroupOverrideMembers.overrideId))
             .where(
               and(
                 eq(formGroupOverrides.formId, forms.id),
                 eq(formGroupOverrides.groupId, workspaceGroups.id),
-                eq(formGroupOverrides.status, FormGroupOverrideStatus.active),
+                activeOverrideMember(workspaceMemberships.id, FormGroupOverrideEffect.remove),
               ),
             ),
         ),
       ),
     );
 
-  const overridden = db
+  const added = db
     .select({ formId, groupId, userId: memberId })
     .from(workspaceMemberships)
     .innerJoin(
       formGroupOverrideMembers,
-      and(
-        eq(formGroupOverrideMembers.workspaceMembershipId, workspaceMemberships.id),
-        eq(formGroupOverrideMembers.memberKind, GroupMemberKind.user),
-        eq(formGroupOverrideMembers.status, WorkspaceGroupMembershipStatus.active),
-      ),
+      activeOverrideMember(workspaceMemberships.id, FormGroupOverrideEffect.add),
     )
     .innerJoin(
       formGroupOverrides,
       and(
-        eq(formGroupOverrides.id, formGroupOverrideMembers.overrideId),
+        activeOverrideOf(formGroupOverrideMembers.overrideId),
         eq(formGroupOverrides.workspaceId, workspaceMemberships.workspaceId),
-        eq(formGroupOverrides.status, FormGroupOverrideStatus.active),
         inScope(formGroupOverrides.formId),
       ),
     )
@@ -185,11 +202,11 @@ export const effectiveGroups = (userId: string | null, scope: GroupScope) => {
     )
     .where(activeMembership);
 
-  return unionAll(inherited, overridden);
+  return unionAll(inherited, added);
 };
 
 /** Joins the active roles of the group in `groupId`, and their permission codes. */
-const withRolePermissions = <T extends PgSelect>(query: T, groupId: SQLWrapper) =>
+export const withRolePermissions = <T extends PgSelect>(query: T, groupId: SQLWrapper) =>
   query
     .innerJoin(
       workspaceGroupRoles,
