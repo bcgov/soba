@@ -175,7 +175,7 @@ export function SubmissionFillForm({
   // True once a submit is applied; the page is leaving for the confirmation.
   const submitted = useRef(false);
 
-  const { unsaved, edited, isUnsaved, beginSave, onFormChange, formProps } = useUnsavedEdits({
+  const { unsaved, edited, isUnsaved, beginSave, onFormChange, formProps, resetUnsavedState } = useUnsavedEdits({
     canWrite,
     // Answers carried to a newer version of the form come with no head: nothing of them is saved.
     nothingSaved: snapshot.content === null || snapshot.headRevisionId === null,
@@ -311,6 +311,9 @@ export function SubmissionFillForm({
             // Token unavailable is handled by backend - this is non-fatal
             // Error is logged via error tracking, not console
           }
+
+          // Clear unsaved state so the browser doesn't warn about unsaved changes
+          resetUnsavedState();
 
           // Straight to the confirmation. replace, so Back does not return to the fill page of a
           // submitted record.

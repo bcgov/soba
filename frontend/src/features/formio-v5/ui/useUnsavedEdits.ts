@@ -75,11 +75,20 @@ export function useUnsavedEdits({
     [canWrite],
   );
 
+  /** Reset unsaved/edited state (called after successful submission). */
+  const resetUnsavedState = useCallback(() => {
+    edits.current = 0;
+    savedEdits.current = 0;
+    saved.current = true;
+    setUnsaved(false);
+    setEdited(false);
+  }, []);
+
   /** For the element around the form. */
   const formProps = useMemo(
     () => ({ ...touchProps, onInputCapture }),
     [touchProps, onInputCapture],
   );
 
-  return { unsaved, edited, isUnsaved, beginSave, onFormChange, formProps };
+  return { unsaved, edited, isUnsaved, beginSave, onFormChange, formProps, resetUnsavedState };
 }
