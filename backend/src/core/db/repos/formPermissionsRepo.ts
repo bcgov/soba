@@ -1,6 +1,20 @@
-import { and, asc, count, eq, exists, ilike, inArray, ne, notExists, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  exists,
+  ilike,
+  inArray,
+  isNotNull,
+  ne,
+  notExists,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { unionAll } from 'drizzle-orm/pg-core';
 import {
+  ApiErrorCodes,
   FORM_PERMISSIONS_SORT_FIELDS,
   type FormGroupSource,
   type SortLocale,
@@ -15,11 +29,13 @@ import {
   formGroupOverrides,
   roles,
   rolePermissions,
+  userIdentities,
   workspaceGroupMemberships,
   workspaceGroups,
   workspaceMemberships,
 } from '../schema';
 import {
+  AppUserStatus,
   FormGroupOverrideEffect,
   GroupMemberKind,
   Permissions,
@@ -29,14 +45,16 @@ import {
   WorkspaceMembershipStatus,
   type FormGroupOverrideEffectCode,
 } from '../codes';
+import { ConflictError } from '../../errors';
+import { FORM_ADMIN_REQUIRED, OWNER_FORM_ADMIN_PROTECTED } from '../../messages';
 import {
   activeGroup,
   activeOverrideMember,
   activeOverrideOf,
   activeUserGroupMembership,
+  effectiveGroups,
   withRolePermissions,
 } from './formAccessRepo';
-import { keepingFormAdmins } from './formAdminGuard';
 import { applyOverrideChanges, type OverrideChange } from './formGroupOverrideRepo';
 import { lockFormAdmins } from './workspaceGroupRepo';
 import { activateMembership, lockActiveGroups, lockActiveMembership } from './workspaceAccessRepo';
@@ -401,9 +419,53 @@ const applyFormGroupChanges = async (tx: Tx, args: FormGroupChangesArgs): Promis
   }
 };
 
+/** True when an active user who has signed in holds `*` on the form, with its overrides applied. */
+const hasSignedInFormAdmin = async (tx: Tx, ref: FormRef): Promise<boolean> => {
+  const admins = effectiveGroups(null, {
+    workspaceId: ref.workspaceId,
+    formIds: [ref.formId],
+    permissionCode: Permissions.all,
+    liveFormsOnly: true,
+  }).as('form_admin_group');
+  const signedIn = exists(
+    db
+      .select({ id: userIdentities.id })
+      .from(userIdentities)
+      .where(and(eq(userIdentities.userId, appUsers.id), isNotNull(userIdentities.firstSignInAt))),
+  );
+  const rows = await tx
+    .select({ userId: admins.userId })
+    .from(admins)
+    .innerJoin(
+      appUsers,
+      and(eq(appUsers.id, admins.userId), eq(appUsers.status, AppUserStatus.active)),
+    )
+    .where(signedIn)
+    .limit(1);
+  return rows.length > 0;
+};
+
+/**
+ * Runs `write`, refusing it when the form had a form administrator who has signed in and would be
+ * left without one. A form that already had none is not held to it, so it can be put right.
+ * Callers must hold the workspace's Form administrators lock first.
+ */
+const keepingSignedInFormAdmin = async (
+  tx: Tx,
+  ref: FormRef,
+  write: () => Promise<void>,
+): Promise<void> => {
+  const before = await hasSignedInFormAdmin(tx, ref);
+  await write();
+  if (before && !(await hasSignedInFormAdmin(tx, ref))) {
+    throw new ConflictError(FORM_ADMIN_REQUIRED, ApiErrorCodes.form_admin_required);
+  }
+};
+
 /**
  * Adds and removes groups for an active member on the form, on that form only, leaving unlisted
- * groups as they are. Refuses to leave the form without a form administrator who has signed in.
+ * groups as they are. Refuses to remove the workspace owner from Form administrators, or to leave
+ * the form without a form administrator who has signed in.
  */
 export const patchFormMemberGroups = (
   args: FormRef & {
@@ -414,13 +476,21 @@ export const patchFormMemberGroups = (
   },
 ): Promise<void> =>
   db.transaction(async (tx) => {
-    await lockActiveMembership(tx, args.workspaceId, args.membershipId);
+    const membership = await lockActiveMembership(tx, args.workspaceId, args.membershipId);
     if (!args.add.length && !args.remove.length) return;
     if (args.remove.length) {
-      await lockFormAdmins(tx, args.workspaceId);
-      await keepingFormAdmins(tx, args.workspaceId, [args.formId], () =>
-        applyFormGroupChanges(tx, args),
-      );
+      const formAdminsId = await lockFormAdmins(tx, args.workspaceId);
+      if (
+        membership.role === WorkspaceMembershipRole.owner &&
+        formAdminsId &&
+        args.remove.includes(formAdminsId)
+      ) {
+        throw new ConflictError(
+          OWNER_FORM_ADMIN_PROTECTED,
+          ApiErrorCodes.owner_form_admin_protected,
+        );
+      }
+      await keepingSignedInFormAdmin(tx, args, () => applyFormGroupChanges(tx, args));
       return;
     }
     await applyFormGroupChanges(tx, args);

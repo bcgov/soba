@@ -23,6 +23,7 @@ import {
   getWorkspaceGroup,
   groupNameExistsInWorkspace,
   listWorkspaceGroups,
+  removeGroupMember,
   renameGroup,
 } from '../../../../src/core/db/repos/workspaceGroupRepo';
 import { GROUP_NAME_TAKEN } from '../../../../src/core/messages';
@@ -44,7 +45,16 @@ const failingWrite = (err: unknown) => {
 /** A select chain that resolves to `rows` at whichever builder method the query ends on. */
 const chain = (rows: unknown[]) => {
   const end = Promise.resolve(rows) as Promise<unknown[]> & Record<string, jest.Mock>;
-  for (const name of ['from', 'innerJoin', 'where', 'orderBy', 'limit', 'offset']) {
+  for (const name of [
+    'from',
+    'innerJoin',
+    'leftJoin',
+    'where',
+    'orderBy',
+    'limit',
+    'offset',
+    'for',
+  ]) {
     end[name] = jest.fn(() => end);
   }
   return end;
@@ -165,5 +175,17 @@ describe('workspaceGroupRepo', () => {
     selectMock.mockReturnValueOnce(chain([]));
     await expect(getWorkspaceGroup('ws1', 'missing', 'en')).resolves.toBeNull();
     expect(selectMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses removing the workspace owner from Form administrators', async () => {
+    txSelectMock
+      .mockReturnValueOnce(chain([{ id: 'g-admins' }]))
+      .mockReturnValueOnce(
+        chain([{ membershipId: 'wm-owner', memberKind: 'user', status: 'active', role: 'owner' }]),
+      );
+
+    await expect(
+      removeGroupMember({ workspaceId: 'ws1', groupId: 'g-admins', memberId: 'wgm1' }),
+    ).rejects.toMatchObject({ code: ApiErrorCodes.owner_form_admin_protected });
   });
 });

@@ -1098,6 +1098,7 @@
     "member_exists": "Cette personne a déjà accès à cet espace de travail. Affichez tous les membres de l’espace de travail pour la trouver et modifier ses groupes.",
     "member_inactive": "Cette personne a été retirée de cet espace de travail. Un propriétaire ou un administrateur de l’espace de travail doit d’abord rétablir son accès.",
     "member_protected": "Le propriétaire de l’espace de travail et votre propre accès ne peuvent pas être retirés.",
+    "owner_form_admin_protected": "Le propriétaire de l’espace de travail ne peut pas être retiré des administrateurs de formulaire.",
     "last_form_admin": "Le groupe Administrateurs de formulaire doit garder au moins un membre.",
     "form_admin_required": "Ce formulaire doit garder au moins un administrateur de formulaire qui s’est déjà connecté à CHEFS. Donnez d’abord à une personne qui s’est connectée un groupe ayant le rôle d’administrateur de formulaire sur ce formulaire.",
     "person_not_found": "Cette personne est introuvable dans l’annuaire. Recherchez-la de nouveau et choisissez-la dans les résultats.",

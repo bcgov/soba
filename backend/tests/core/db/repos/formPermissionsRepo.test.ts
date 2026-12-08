@@ -1,9 +1,5 @@
 const txSelectMock = jest.fn();
-const txSelectDistinctMock = jest.fn();
-const tx = {
-  select: (...args: unknown[]) => txSelectMock(...args),
-  selectDistinct: (...args: unknown[]) => txSelectDistinctMock(...args),
-};
+const tx = { select: (...args: unknown[]) => txSelectMock(...args) };
 
 jest.mock('../../../../src/core/db/client', () => {
   const subquery = () => {
@@ -61,11 +57,11 @@ const chain = (rows: unknown[]) => {
 };
 
 const REF = { workspaceId: 'ws1', formId: 'f1' };
-const ADMIN_FORM_ROW = [{ formId: 'f1' }];
+const ADMIN_ROW = [{ userId: 'u-admin' }];
 
 /**
- * Queues the reads one write makes: the member's touched workspace groups and overrides, plus the
- * before/after signed-in form admin checks when removals are present.
+ * Queues the reads one write makes: optional before/after signed-in form admin checks and the
+ * member's touched workspace groups and overrides.
  */
 const queueReads = (args: {
   adminBefore?: boolean;
@@ -75,13 +71,14 @@ const queueReads = (args: {
   withAdminCheck?: boolean;
 }) => {
   if (args.withAdminCheck !== false) {
-    txSelectDistinctMock
-      .mockReturnValueOnce(chain(args.adminBefore === false ? [] : ADMIN_FORM_ROW))
-      .mockReturnValueOnce(chain(args.adminAfter === false ? [] : ADMIN_FORM_ROW));
+    txSelectMock.mockReturnValueOnce(chain(args.adminBefore === false ? [] : ADMIN_ROW));
   }
   txSelectMock
     .mockReturnValueOnce(chain((args.workspaceGroupIds ?? []).map((groupId) => ({ groupId }))))
     .mockReturnValueOnce(chain(args.overrides ?? []));
+  if (args.withAdminCheck !== false && args.adminBefore !== false) {
+    txSelectMock.mockReturnValueOnce(chain(args.adminAfter === false ? [] : ADMIN_ROW));
+  }
 };
 
 const changesWritten = () =>
@@ -103,7 +100,8 @@ describe('formPermissionsRepo', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     txSelectMock.mockReset();
-    txSelectDistinctMock.mockReset();
+    jest.mocked(lockActiveMembership).mockResolvedValue({ userId: 'u1', role: 'member' });
+    jest.mocked(lockFormAdmins).mockResolvedValue('g-admins');
     jest.mocked(lockActiveGroups).mockImplementation(async (_tx, _ws, ids) => [...new Set(ids)]);
   });
 
@@ -176,16 +174,30 @@ describe('formPermissionsRepo', () => {
     await expect(write).rejects.toMatchObject({ code: ApiErrorCodes.form_admin_required });
   });
 
+  it('patch: refuses removing the workspace owner from Form administrators, while allowing other groups', async () => {
+    jest.mocked(lockActiveMembership).mockResolvedValue({ userId: 'u-owner', role: 'owner' });
+
+    const refused = patch({ remove: ['g-admins'] });
+    await expect(refused).rejects.toBeInstanceOf(ConflictError);
+    await expect(refused).rejects.toMatchObject({
+      code: ApiErrorCodes.owner_form_admin_protected,
+    });
+    expect(applyOverrideChanges).not.toHaveBeenCalled();
+
+    queueReads({ workspaceGroupIds: ['g-submitters'] });
+    await expect(patch({ remove: ['g-submitters'] })).resolves.toBeUndefined();
+    expect(changesWritten()).toEqual([
+      { groupId: 'g-submitters', membershipId: 'wm1', effect: 'remove' },
+    ]);
+  });
+
   it('patch: lets a form that already had no signed-in administrator change', async () => {
-    txSelectDistinctMock.mockReturnValueOnce(chain([]));
-    txSelectMock
-      .mockReturnValueOnce(chain([{ groupId: 'g-admins' }]))
-      .mockReturnValueOnce(chain([]));
+    queueReads({ adminBefore: false, workspaceGroupIds: ['g-admins'] });
 
     await expect(patch({ remove: ['g-admins'] })).resolves.toBeUndefined();
 
     // The administrator check is not read again.
-    expect(txSelectDistinctMock).toHaveBeenCalledTimes(1);
+    expect(txSelectMock).toHaveBeenCalledTimes(3);
   });
 
   it('add: makes a viewer membership for someone not in the workspace and refuses an inactive one', async () => {

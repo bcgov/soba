@@ -120,11 +120,7 @@ export class GroupsApiService {
     if (systemCode) {
       throw new ConflictError('System groups cannot be deleted');
     }
-    await softDeleteWorkspaceGroup({
-      workspaceId: ctx.workspaceId,
-      groupId,
-      displayLabel: ctx.actorDisplayLabel,
-    });
+    await softDeleteWorkspaceGroup({ groupId, displayLabel: ctx.actorDisplayLabel });
   }
 
   async setRoles(ctx: GroupsContextInput, groupId: string, roleCodes: string[]) {

@@ -1098,6 +1098,7 @@
     "member_exists": "This person already has access to this workspace. Show all workspace members to find them and edit their groups.",
     "member_inactive": "This person was removed from this workspace. A workspace owner or admin must restore their workspace access first.",
     "member_protected": "The workspace owner and your own access cannot be removed.",
+    "owner_form_admin_protected": "The workspace owner cannot be removed from Form administrators.",
     "last_form_admin": "Form Administrators must keep at least one member.",
     "form_admin_required": "This form must keep at least one form administrator who has signed in to CHEFS. Give someone who has signed in a group with the Form admin role on this form first.",
     "person_not_found": "This person could not be found in the directory. Search again and pick them from the results.",

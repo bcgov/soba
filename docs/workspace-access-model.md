@@ -239,11 +239,12 @@ other forms. Adding a user whose workspace membership is `inactive` is refused w
 `member_inactive`, so form administrators cannot undo a workspace manager's removal. The writes only
 add or remove `form_group_override_member` rows; they never change a workspace group.
 
-A write that leaves a live form without an active member who holds `*` on it and has signed in at
-least once is refused with 409 `form_admin_required`. A form that had no such member before the
-write is not held to it. Both form permission removals and workspace-level membership, group, or
-group-role changes take the workspace's Form administrators lock first and enforce this guard
-across all live forms in the workspace.
+A workspace `owner` cannot be removed from `Form administrators` at the workspace level or via a
+form override (refused with 409 `owner_form_admin_protected`), so no form administrator can lock
+the workspace owner out of a form and workspace-level member removals are never blocked by form
+overrides. In addition, a form-level removal that leaves a form without an active member who holds
+`*` on it and has signed in at least once is refused with 409 `form_admin_required` (a form that
+had no such member before the write is not held to it).
 
 The submit surface reads overrides: `hasFormSubmitAccess({workspaceId, formId}, ...)` reads the
 form's facts with `findSubmitterFormFacts` in `submitterFormRepo.ts`, whose permissions follow the

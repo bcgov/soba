@@ -24,6 +24,7 @@ import {
   WorkspaceGroupMembershipStatus,
   WorkspaceGroupRoleStatus,
   WorkspaceGroupStatus,
+  WorkspaceMembershipRole,
   WorkspaceMembershipStatus,
 } from '../codes';
 import { ConflictError, NotFoundError, ValidationError } from '../../errors';
@@ -33,8 +34,8 @@ import {
   LAST_FORM_ADMIN,
   MEMBER_IN_GROUP,
   MEMBERSHIP_NOT_ACTIVE,
+  OWNER_FORM_ADMIN_PROTECTED,
 } from '../../messages';
-import { keepingWorkspaceFormAdmins } from './formAdminGuard';
 import { lockRolesForWorkspace } from './roleRepo';
 
 /** Insert rows for a group's role set; duplicate codes collapse to one row. */
@@ -487,10 +488,7 @@ const lockActiveGroup = async (tx: Tx, workspaceId: string, groupId: string): Pr
   if (!rows.length) throw new NotFoundError(GROUP_NOT_FOUND);
 };
 
-/**
- * Replaces a group's role set with `roleCodes`. Refuses if removing a role would leave a live form
- * without a signed-in form administrator.
- */
+/** Replaces a group's role set with `roleCodes`. */
 export const replaceGroupRoles = async (args: {
   workspaceId: string;
   groupId: string;
@@ -498,15 +496,12 @@ export const replaceGroupRoles = async (args: {
   displayLabel: string | null;
 }): Promise<void> => {
   await db.transaction(async (tx) => {
-    await lockFormAdmins(tx, args.workspaceId);
     await lockActiveGroup(tx, args.workspaceId, args.groupId);
     await lockGroupRoles(tx, args.workspaceId, args.roleCodes);
-    await keepingWorkspaceFormAdmins(tx, args.workspaceId, async () => {
-      await tx.delete(workspaceGroupRoles).where(eq(workspaceGroupRoles.groupId, args.groupId));
-      if (args.roleCodes.length) {
-        await tx.insert(workspaceGroupRoles).values(groupRoleRows(args));
-      }
-    });
+    await tx.delete(workspaceGroupRoles).where(eq(workspaceGroupRoles.groupId, args.groupId));
+    if (args.roleCodes.length) {
+      await tx.insert(workspaceGroupRoles).values(groupRoleRows(args));
+    }
   });
 };
 
@@ -532,7 +527,7 @@ export const addGroupMember = (args: {
 
 /**
  * Removes a member from a group by its row id; false when it wasn't present. Refuses to take the
- * last active user member out of Form administrators.
+ * workspace owner or the last active user member out of Form administrators.
  */
 export const removeGroupMember = (args: {
   workspaceId: string;
@@ -547,8 +542,13 @@ export const removeGroupMember = (args: {
           membershipId: workspaceGroupMemberships.workspaceMembershipId,
           memberKind: workspaceGroupMemberships.memberKind,
           status: workspaceGroupMemberships.status,
+          role: workspaceMemberships.role,
         })
         .from(workspaceGroupMemberships)
+        .leftJoin(
+          workspaceMemberships,
+          eq(workspaceMemberships.id, workspaceGroupMemberships.workspaceMembershipId),
+        )
         .where(
           and(
             eq(workspaceGroupMemberships.id, args.memberId),
@@ -560,23 +560,25 @@ export const removeGroupMember = (args: {
         member.memberKind === GroupMemberKind.user &&
         member.status === WorkspaceGroupMembershipStatus.active
       ) {
+        if (member.role === WorkspaceMembershipRole.owner) {
+          throw new ConflictError(
+            OWNER_FORM_ADMIN_PROTECTED,
+            ApiErrorCodes.owner_form_admin_protected,
+          );
+        }
         await assertFormAdminsKeepMember(tx, formAdminsId, member.membershipId);
       }
     }
-    let deleted = false;
-    await keepingWorkspaceFormAdmins(tx, args.workspaceId, async () => {
-      const rows = await tx
-        .delete(workspaceGroupMemberships)
-        .where(
-          and(
-            eq(workspaceGroupMemberships.id, args.memberId),
-            eq(workspaceGroupMemberships.groupId, args.groupId),
-          ),
-        )
-        .returning({ id: workspaceGroupMemberships.id });
-      deleted = rows.length > 0;
-    });
-    return deleted;
+    const rows = await tx
+      .delete(workspaceGroupMemberships)
+      .where(
+        and(
+          eq(workspaceGroupMemberships.id, args.memberId),
+          eq(workspaceGroupMemberships.groupId, args.groupId),
+        ),
+      )
+      .returning({ id: workspaceGroupMemberships.id });
+    return rows.length > 0;
   });
 
 /** Updates a group's name and/or description. */
@@ -607,36 +609,31 @@ export const renameGroup = async (args: {
 /**
  * Soft-deletes a group: deactivates the group and its roles and memberships in one transaction, so
  * the permission resolver (which filters on active roles/memberships) stops granting through it.
- * Refuses if deleting the group would leave a live form without a signed-in form administrator.
  */
 export const softDeleteWorkspaceGroup = async (args: {
-  workspaceId: string;
   groupId: string;
   displayLabel: string | null;
 }): Promise<void> => {
   const stamp = { updatedBy: args.displayLabel, updatedAt: new Date() };
   await db.transaction(async (tx) => {
-    await lockFormAdmins(tx, args.workspaceId);
-    // Locked before mutating: a membership write holding the group waits here, so its rows are
-    // deactivated below, and one that comes after sees the group inactive.
+    // Locked first: a membership write holding the group waits here, so its rows are deactivated
+    // below, and one that comes after sees the group inactive.
     await tx
       .select({ id: workspaceGroups.id })
       .from(workspaceGroups)
       .where(eq(workspaceGroups.id, args.groupId))
       .for('update');
-    await keepingWorkspaceFormAdmins(tx, args.workspaceId, async () => {
-      await tx
-        .update(workspaceGroupMemberships)
-        .set({ status: WorkspaceGroupMembershipStatus.inactive, ...stamp })
-        .where(eq(workspaceGroupMemberships.groupId, args.groupId));
-      await tx
-        .update(workspaceGroupRoles)
-        .set({ status: WorkspaceGroupRoleStatus.inactive, ...stamp })
-        .where(eq(workspaceGroupRoles.groupId, args.groupId));
-      await tx
-        .update(workspaceGroups)
-        .set({ status: WorkspaceGroupStatus.inactive, ...stamp })
-        .where(eq(workspaceGroups.id, args.groupId));
-    });
+    await tx
+      .update(workspaceGroupMemberships)
+      .set({ status: WorkspaceGroupMembershipStatus.inactive, ...stamp })
+      .where(eq(workspaceGroupMemberships.groupId, args.groupId));
+    await tx
+      .update(workspaceGroupRoles)
+      .set({ status: WorkspaceGroupRoleStatus.inactive, ...stamp })
+      .where(eq(workspaceGroupRoles.groupId, args.groupId));
+    await tx
+      .update(workspaceGroups)
+      .set({ status: WorkspaceGroupStatus.inactive, ...stamp })
+      .where(eq(workspaceGroups.id, args.groupId));
   });
 };

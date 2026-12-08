@@ -1,36 +1,19 @@
 const txSelectMock = jest.fn();
-const txSelectDistinctMock = jest.fn();
 const txInsertMock = jest.fn();
 const txUpdateMock = jest.fn();
 const txDeleteMock = jest.fn();
 
 const tx = {
   select: (...args: unknown[]) => txSelectMock(...args),
-  selectDistinct: (...args: unknown[]) => txSelectDistinctMock(...args),
   insert: (...args: unknown[]) => txInsertMock(...args),
   update: (...args: unknown[]) => txUpdateMock(...args),
   delete: (...args: unknown[]) => txDeleteMock(...args),
 };
 
-jest.mock('../../../../src/core/db/client', () => {
-  const subquery = () => {
-    const end: Record<string, jest.Mock> = {};
-    for (const name of ['from', 'innerJoin', 'where', 'as']) end[name] = jest.fn(() => end);
-    return end;
-  };
-  return {
-    db: {
-      select: jest.fn(subquery),
-      transaction: (run: (t: unknown) => Promise<unknown>) => run(tx),
-    },
-  };
-});
-
-jest.mock('../../../../src/core/db/repos/formAccessRepo', () => ({
-  ...jest.requireActual('../../../../src/core/db/repos/formAccessRepo'),
-  effectiveGroups: () => ({
-    as: () => ({ formId: 'effective_form_id', userId: 'effective_user_id' }),
-  }),
+jest.mock('../../../../src/core/db/client', () => ({
+  db: {
+    transaction: (run: (t: unknown) => Promise<unknown>) => run(tx),
+  },
 }));
 
 jest.mock('../../../../src/core/db/repos/workspaceGroupRepo', () => ({
@@ -83,7 +66,6 @@ describe('workspaceAccessRepo', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     txSelectMock.mockReset();
-    txSelectDistinctMock.mockReset();
     txInsertMock.mockReset();
     txUpdateMock.mockReset();
     txDeleteMock.mockReset();
@@ -180,78 +162,44 @@ describe('workspaceAccessRepo', () => {
     ).rejects.toMatchObject({ code: ApiErrorCodes.member_exists });
   });
 
-  it('setWorkspaceAccessGroups refuses when an overridden form loses its last signed-in admin', async () => {
-    // lockActiveMembership
+  it('setWorkspaceAccessGroups refuses removing the workspace owner from Form administrators', async () => {
+    // lockActiveMembership -> owner
     txSelectMock.mockReturnValueOnce(
-      chain([{ userId: 'u2', role: WorkspaceMembershipRole.member }]),
+      chain([{ userId: 'u-owner', role: WorkspaceMembershipRole.owner }]),
     );
-    // keepingWorkspaceFormAdmins: overridden live forms -> before admins -> after admins
-    txSelectDistinctMock
-      .mockReturnValueOnce(chain([{ formId: 'f1' }]))
-      .mockReturnValueOnce(chain([{ formId: 'f1' }]))
-      .mockReturnValueOnce(chain([]));
-    // plainRows (no non-overridden live forms) -> applyGroupSet workspace group memberships
-    txSelectMock
-      .mockReturnValueOnce(chain([]))
-      .mockReturnValueOnce(chain([{ id: 'wgm1', groupId: 'g-admins', status: 'active' }]));
+    // applyGroupSet current workspace group memberships
+    txSelectMock.mockReturnValueOnce(
+      chain([{ id: 'wgm1', groupId: 'g-admins', status: 'active' }]),
+    );
 
     const write = setWorkspaceAccessGroups({
       workspaceId: 'ws1',
-      membershipId: 'wm2',
+      membershipId: 'wm-owner',
       groupIds: [],
       displayLabel: 'Ana',
     });
 
     await expect(write).rejects.toBeInstanceOf(ConflictError);
-    await expect(write).rejects.toMatchObject({ code: ApiErrorCodes.form_admin_required });
+    await expect(write).rejects.toMatchObject({ code: ApiErrorCodes.owner_form_admin_protected });
+    expect(txDeleteMock).not.toHaveBeenCalled();
   });
 
-  it('setWorkspaceAccessGroups refuses when a non-overridden live form loses its last signed-in admin', async () => {
-    // lockActiveMembership
-    txSelectMock.mockReturnValueOnce(
-      chain([{ userId: 'u2', role: WorkspaceMembershipRole.member }]),
-    );
-    // keepingWorkspaceFormAdmins: no overridden live forms
-    txSelectDistinctMock.mockReturnValueOnce(chain([]));
-    // plainRows -> beforeWorkspace admin -> applyGroupSet memberships -> afterWorkspace admin (none)
-    txSelectMock
-      .mockReturnValueOnce(chain([{ id: 'f-plain' }]))
-      .mockReturnValueOnce(chain([{ userId: 'u2' }]))
-      .mockReturnValueOnce(chain([{ id: 'wgm1', groupId: 'g-admins', status: 'active' }]))
-      .mockReturnValueOnce(chain([]));
-
-    const write = setWorkspaceAccessGroups({
-      workspaceId: 'ws1',
-      membershipId: 'wm2',
-      groupIds: [],
-      displayLabel: 'Ana',
-    });
-
-    await expect(write).rejects.toBeInstanceOf(ConflictError);
-    await expect(write).rejects.toMatchObject({ code: ApiErrorCodes.form_admin_required });
-  });
-
-  it('removeWorkspaceAccess refuses when removing a member leaves an overridden form without a signed-in admin', async () => {
-    // lockActiveMembership
+  it('removeWorkspaceAccess allows removing a non-owner member when Form administrators keeps another member', async () => {
+    // lockActiveMembership -> viewer
     txSelectMock.mockReturnValueOnce(
       chain([{ userId: 'u2', role: WorkspaceMembershipRole.viewer }]),
     );
-    // keepingWorkspaceFormAdmins: overridden live forms -> before admins -> after admins
-    txSelectDistinctMock
-      .mockReturnValueOnce(chain([{ formId: 'f1' }]))
-      .mockReturnValueOnce(chain([{ formId: 'f1' }]))
-      .mockReturnValueOnce(chain([]));
-    // plainRows (none) -> applyGroupSet current workspace group memberships (none, admin via add)
-    txSelectMock.mockReturnValueOnce(chain([])).mockReturnValueOnce(chain([]));
+    // applyGroupSet current workspace group memberships (none)
+    txSelectMock.mockReturnValueOnce(chain([]));
 
-    const write = removeWorkspaceAccess({
-      workspaceId: 'ws1',
-      membershipId: 'wm2',
-      actorId: 'actor1',
-      displayLabel: 'Ana',
-    });
-
-    await expect(write).rejects.toBeInstanceOf(ConflictError);
-    await expect(write).rejects.toMatchObject({ code: ApiErrorCodes.form_admin_required });
+    await expect(
+      removeWorkspaceAccess({
+        workspaceId: 'ws1',
+        membershipId: 'wm2',
+        actorId: 'actor1',
+        displayLabel: 'Ana',
+      }),
+    ).resolves.toBeUndefined();
+    expect(txUpdateMock).toHaveBeenCalledTimes(2);
   });
 });
