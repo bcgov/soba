@@ -219,7 +219,38 @@ Roles stay on the workspace group. An override left with no members is set `inac
 `effectiveGroups` in `formAccessRepo.ts` resolves, per form, the groups a user is an effective
 member of: the workspace group's members less the form's `remove` rows, plus its `add` rows.
 
-No API writes overrides yet.
+The form's **Permissions** tab writes them through `/design/forms/:id/permissions`, gated by
+`requireFormPermissions(['*'])`, so only the form's administrators see or change it:
+
+| method  | path                                                 | effect                                                                                           |
+| ------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `GET`   | `/design/forms/:id/permissions`                      | the people with a place in a group on the form, each group with its source                       |
+| `GET`   | `/design/forms/:id/permissions/groups`               | the workspace's active groups, to choose from                                                    |
+| `GET`   | `/design/forms/:id/permissions/:membershipId`        | one person and their groups on the form                                                          |
+| `POST`  | `/design/forms/:id/permissions`                      | put a user in `groupIds` on the form, keeping the groups they have there                         |
+| `PATCH` | `/design/forms/:id/permissions/:membershipId/groups` | add or remove groups for the person on the form; unlisted groups are left as they are            |
+
+Each group in a row has a `source`: `workspace` (the workspace group has them), `added` (the form
+added them) or `removed` (the workspace group has them and the form took them out). The list's `q`
+matches the person's name or email, a group name, or a permission code or role name of a group they
+are in on the form; a group holding `*` matches any permission. A user added who has no workspace
+membership joins the workspace as a `viewer` in no workspace group, so they hold nothing on its
+other forms. Adding a user whose workspace membership is `inactive` is refused with 409
+`member_inactive`, so form administrators cannot undo a workspace manager's removal. The writes only
+add or remove `form_group_override_member` rows; they never change a workspace group.
+
+A workspace `owner` cannot be removed from `Form administrators` at the workspace level or via a
+form override (refused with 409 `owner_form_admin_protected`), so no form administrator can lock
+the workspace owner out of a form and workspace-level member removals are never blocked by form
+overrides. In addition, a form-level removal that leaves a form without an active member who holds
+`*` on it and has signed in at least once is refused with 409 `form_admin_required` (a form that
+had no such member before the write is not held to it).
+
+Removing a member from the workspace (`removeWorkspaceAccess`) deactivates all of their
+`form_group_override_member` rows, so a later re-add starts with no form overrides. Editing a
+member's workspace groups leaves existing form-level `add` and `remove` rows intact: a form-level
+`remove` still applies if the member leaves the workspace group and is later re-added to it, and a
+form-level `add` remains effective if the member is later removed from the workspace group.
 
 The submit surface reads overrides: `hasFormSubmitAccess({workspaceId, formId}, ...)` reads the
 form's facts with `findSubmitterFormFacts` in `submitterFormRepo.ts`, whose permissions follow the

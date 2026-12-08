@@ -1,0 +1,50 @@
+/*
+ * Group chips on a form's Permissions tab. Palette aliases live in app/globals.css (Okabe-Ito
+ * hues for red-green colour-blind safety; text contrast >= 6:1). Colour is never the only cue:
+ * added carries a plus, removed a minus and strike-through, and every chip names its source.
+ */
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--layout-margin-xsmall);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--layout-margin-xsmall);
+  padding: var(--layout-padding-hair) var(--layout-padding-small);
+  border: var(--layout-border-width-small) solid;
+  border-radius: var(--layout-border-radius-medium);
+  font-size: var(--typography-font-size-small-body);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.mark {
+  font-weight: var(--typography-font-weights-bold);
+}
+
+.workspace {
+  background-color: var(--app-chip-workspace-bg);
+  border-color: var(--app-chip-workspace-border);
+  color: var(--app-chip-workspace-text);
+}
+
+.added {
+  background-color: var(--app-chip-added-bg);
+  border-color: var(--app-chip-added-border);
+  color: var(--app-chip-added-text);
+}
+
+.removed {
+  background-color: var(--app-chip-removed-bg);
+  border-color: var(--app-chip-removed-border);
+  border-style: dashed;
+  color: var(--app-chip-removed-text);
+}
+
+.removed .name {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}

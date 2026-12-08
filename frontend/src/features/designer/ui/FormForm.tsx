@@ -24,6 +24,7 @@ import FormShareTab from './FormShareTab';
 import FormPostSubmissionTab from '@/src/features/post-submission/ui/FormPostSubmissionTab';
 import { useAfterSubmissionAvailable } from '@/src/features/post-submission/data/useAfterSubmissionAvailable';
 import { FormJobsTab } from '@/src/features/jobs/ui/ScopedJobsTabs';
+import FormPermissionsTab from '@/src/features/form-permissions/ui/FormPermissionsTab';
 import { withBasePath } from '@/src/shared/config/basePath';
 import { useWorkspace } from '@/src/shared/api/useWorkspaces';
 import { lookupTruncatedNote, withSelectedOption } from '@/src/shared/list/lookupOptions';
@@ -103,6 +104,7 @@ const POST_SUBMISSION_TAB = 'post-submission';
 const JOBS_TAB = 'jobs';
 const HISTORY_TAB = 'version';
 const SUBMISSIONS_TAB = 'submissions';
+const PERMISSIONS_TAB = 'permissions';
 const SHARE_TAB = 'share';
 
 function useActiveTab(permissions: {
@@ -112,6 +114,7 @@ function useActiveTab(permissions: {
   canSeePostSubmissionTab?: boolean;
   canSeeHistoryTab?: boolean;
   canSeeSubmissionsTab?: boolean;
+  canSeePermissionsTab?: boolean;
 }) {
   const searchParams = useSearchParams();
   const pathname = usePathname();
@@ -147,6 +150,7 @@ function useActiveTab(permissions: {
       permissions.canSeePostSubmissionTab && POST_SUBMISSION_TAB,
       permissions.canSeeHistoryTab && HISTORY_TAB,
       permissions.canSeeSubmissionsTab && SUBMISSIONS_TAB,
+      permissions.canSeePermissionsTab && PERMISSIONS_TAB,
       // The Jobs tab takes the Settings tab's permission.
       permissions.canSeeSettingsTab && JOBS_TAB,
       SHARE_TAB,
@@ -292,6 +296,11 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
     return hasPermission(permissions, Permissions.submission_read);
   }, [permissions]);
 
+  // Only the form's administrators, who hold every permission on it, see or change its groups.
+  const canSeePermissionsTab = useMemo(() => {
+    return hasPermission(permissions, Permissions.all);
+  }, [permissions]);
+
   // The tab needs the Settings tab's permission and, for this form, either of its parts available:
   // the post-submission actions, or the confirmation screen.
   const afterSubmission = useAfterSubmissionAvailable(
@@ -305,6 +314,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
     canSeePostSubmissionTab,
     canSeeHistoryTab,
     canSeeSubmissionsTab,
+    canSeePermissionsTab,
   });
 
   const reportWriteFailure = async (e: unknown, failedText: string) => {
@@ -712,6 +722,17 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
               formId={formId}
               opened={openedTabs.includes(SUBMISSIONS_TAB)}
             />
+          </Tab>
+        )}
+        {canSeePermissionsTab && (
+          <Tab
+            eventKey={PERMISSIONS_TAB}
+            tabAttrs={{ 'data-testid': 'permissions-tab' }}
+            // Not held back by the draft: who is in which group does not depend on the schema.
+            disabled={isSaving}
+            title={dict.form.permissionsTab}
+          >
+            <FormPermissionsTab dict={dict} formId={formId} />
           </Tab>
         )}
         {canSeeSettingsTab && (

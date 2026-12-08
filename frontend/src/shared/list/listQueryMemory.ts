@@ -2,6 +2,7 @@ import {
   DOCGEN_AUDIT_SORT_FIELDS,
   CREDENTIAL_SORT_FIELDS,
   FEATURE_SCOPE_SORT_FIELDS,
+  FORM_PERMISSIONS_SORT_FIELDS,
   FORM_SORT_FIELDS,
   FORM_VERSION_SORT_FIELDS,
   JOB_SORT_FIELDS,
@@ -21,6 +22,8 @@ import {
   removeSessionValues,
   writeSessionValue,
 } from '@/src/shared/storage/sessionStore';
+
+const DISP_LABEL_ASC = 'displayLabel:asc';
 
 /**
  * A list's URL params: the filters it owns plus the paging set every list carries. They are
@@ -108,6 +111,14 @@ export const FORM_VERSIONS_LIST_QUERY: ListQuerySpec = {
   defaultSort: 'versionNo:desc',
 };
 
+/** The people on a form and their groups there. Scope it to the form with `scopedListQuery`. */
+export const FORM_PERMISSIONS_LIST_QUERY: ListQuerySpec = {
+  resource: 'formPermissions',
+  filters: [],
+  sortOptions: sortTokensFor(FORM_PERMISSIONS_SORT_FIELDS),
+  defaultSort: DISP_LABEL_ASC,
+};
+
 /** The access tab inside the designer. Its columns do not sort. */
 export const FORM_TEAM_LIST_QUERY: ListQuerySpec = {
   resource: 'formTeam',
@@ -120,7 +131,7 @@ export const SOBA_ADMINS_LIST_QUERY: ListQuerySpec = {
   resource: 'sobaAdmins',
   filters: [],
   sortOptions: sortTokensFor(SOBA_ADMIN_SORT_FIELDS),
-  defaultSort: 'displayLabel:asc',
+  defaultSort: DISP_LABEL_ASC,
 };
 
 export const FEATURE_SCOPES_LIST_QUERY: ListQuerySpec = {
@@ -199,7 +210,7 @@ export const WORKSPACE_ACCESS_LIST_QUERY: ListQuerySpec = {
   resource: 'workspaceAccess',
   filters: ['include'],
   sortOptions: sortTokensFor(WORKSPACE_ACCESS_SORT_FIELDS),
-  defaultSort: 'displayLabel:asc',
+  defaultSort: DISP_LABEL_ASC,
 };
 
 const KEY_PREFIX = 'soba.listQuery.';
