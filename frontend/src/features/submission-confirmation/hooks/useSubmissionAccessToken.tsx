@@ -12,14 +12,7 @@
 
 'use client';
 
-import {
-  createContext,
-  useContext,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-} from 'react';
+import { createContext, useContext, useCallback, useEffect, useMemo, useRef } from 'react';
 import { storeToken, getToken, clearToken, hasToken } from '../services/tokenStorage';
 
 interface SubmissionAccessTokenContextValue {
