@@ -11,13 +11,14 @@ import {
   workspaceGroups,
 } from '../../../core/db/schema';
 import {
-  GroupMemberKind,
+  FormGroupOverrideEffect,
   PUBLIC_PROVIDER_CODE,
   SubmissionParticipantRole,
   SubmissionParticipantStatus,
   WorkspaceGroupMembershipStatus,
   WorkspaceGroupStatus,
   WorkspaceMembershipStatus,
+  type FormGroupOverrideEffectCode,
   type SystemGroupCode,
 } from '../../../core/db/codes';
 import type { SettingsSaveStatus } from '../../../core/db/repos/settingsRow';
@@ -26,8 +27,9 @@ import {
   updateWorkspaceAudience,
 } from '../../../core/db/repos/audienceSettingRepo';
 import {
+  applyOverrideChanges,
   clearOverride,
-  replaceOverrideMembers,
+  type OverrideChange,
 } from '../../../core/db/repos/formGroupOverrideRepo';
 import { findOrCreateUserByIdentity } from '../../../core/db/repos/membershipRepo';
 import { createWorkspaceRole, softDeleteWorkspaceRole } from '../../../core/db/repos/roleRepo';
@@ -328,18 +330,24 @@ async function overrideGroup(
       ? await systemGroupId(workspaceId, override.group.system)
       : ctx.groups.get(workspaceKey)?.get(override.group.name);
   if (!groupId) throw new Error(`${workspaceKey} has no group to override on form ${formId}`);
-  await replaceOverrideMembers({
-    workspaceId,
-    formId,
-    groupId,
-    members: override.members.map((key) => {
-      const workspaceMembershipId = memberships?.get(key);
-      if (!workspaceMembershipId) throw new Error(`${key} is not a member of ${workspaceKey}`);
-      return { kind: GroupMemberKind.user, workspaceMembershipId };
+  const changesFor = (keys: PersonaKey[] | undefined, effect: FormGroupOverrideEffectCode) =>
+    (keys ?? []).map((key): OverrideChange => {
+      const membershipId = memberships?.get(key);
+      if (!membershipId) throw new Error(`${key} is not a member of ${workspaceKey}`);
+      return { groupId, membershipId, effect };
+    });
+  await db.transaction((tx) =>
+    applyOverrideChanges(tx, {
+      workspaceId,
+      formId,
+      changes: [
+        ...changesFor(override.add, FormGroupOverrideEffect.add),
+        ...changesFor(override.remove, FormGroupOverrideEffect.remove),
+      ],
+      displayLabel,
     }),
-    displayLabel,
-  });
-  if (override.cleared) await clearOverride({ formId, groupId, displayLabel });
+  );
+  if (override.cleared) await clearOverride({ workspaceId, formId, groupId, displayLabel });
 }
 
 async function createWorkspace(

@@ -205,18 +205,19 @@ the submit role.
 
 ### Form-level overrides
 
-A form can override a workspace group's membership for itself. A new form overrides nothing and
-inherits every group, so a change to a workspace group reaches every form that has not overridden it.
+A form can change a workspace group's members for itself: put someone in the group on that form, or
+take one of the group's workspace members out of it there. A new form changes nothing, so it has
+every workspace group as it is, and a change to a workspace group reaches every form; on a form that
+changed the group, it reaches everyone the form did not add or take out.
 
-- `form_group_override` - one active row per (form, group) marks an explicit override.
+- `form_group_override` - one active row per (form, group) the form changes.
 - `form_group_override_member` - the override's members, with the same `member_kind` references and
-  constraints as `workspace_group_membership`.
+  constraints as `workspace_group_membership`, and an `effect`: `add` puts the member in the group on
+  the form, `remove` takes a workspace member of the group out of it there.
 
-An override replaces the group's whole membership for that form; roles stay on the workspace group.
-Returning to inherit sets the override `inactive` and deletes its members.
+Roles stay on the workspace group. An override left with no members is set `inactive`.
 `effectiveGroups` in `formAccessRepo.ts` resolves, per form, the groups a user is an effective
-member of: each active group's override members where the form has an active override, otherwise the
-workspace group's members.
+member of: the workspace group's members less the form's `remove` rows, plus its `add` rows.
 
 No API writes overrides yet.
 
