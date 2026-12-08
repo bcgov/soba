@@ -2,12 +2,33 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useTokenAwareSubmit } from '@/src/features/submission-confirmation/hooks/useTokenAwareSubmit';
 import * as tokenStorage from '@/src/features/submission-confirmation/services/tokenStorage';
-import type { SubmissionWriteResponse } from '@/src/types/submissions';
+import type {
+  SubmissionWriteResponse,
+  SubmissionRevisionInfo,
+} from '@/src/types/submissions';
 import type { WriteOutcome } from '@/src/shared/api/dataContracts';
 
 vi.mock('@/src/features/submission-confirmation/services/tokenStorage', () => ({
   storeToken: vi.fn(),
 }));
+
+// Test helper to create a valid SubmissionWriteResponse with optional overrides
+function createMockSubmissionWriteResponse(
+  overrides?: Partial<SubmissionWriteResponse>,
+): SubmissionWriteResponse {
+  const baseRevision: SubmissionRevisionInfo = {
+    id: 'rev-1',
+    status: 'current',
+  };
+
+  return {
+    revision: overrides?.revision || baseRevision,
+    headRevisionId: overrides?.headRevisionId || 'rev-1',
+    workflowState: overrides?.workflowState || 'submitted',
+    submissionAccessToken: overrides?.submissionAccessToken || 'token-123.456.abc',
+    expiresAt: overrides?.expiresAt || Date.now() + 900000,
+  } as SubmissionWriteResponse;
+}
 
 describe('useTokenAwareSubmit', () => {
   const submissionId = 'sub-123';
@@ -22,22 +43,17 @@ describe('useTokenAwareSubmit', () => {
 
   describe('processSubmitResponse', () => {
     it('processes applied outcome and stores token', () => {
-      (tokenStorage.storeToken as any).mockReturnValue(true);
+      (tokenStorage.storeToken as unknown as ReturnType<typeof vi.fn>).mockReturnValue(true);
       const { result } = renderHook(() => useTokenAwareSubmit(submissionId));
 
-      const response: SubmissionWriteResponse = {
-        revision: { id: 'rev-1', status: 'current' },
-        workflowState: 'submitted' as any,
-        headRevisionId: 'rev-1',
-        submissionAccessToken: 'token-123.456.abc',
-        expiresAt: Date.now() + 900000, // 15 minutes
-      } as any;
+      const response = createMockSubmissionWriteResponse();
 
       const outcome: WriteOutcome<SubmissionWriteResponse> = {
         status: 'applied',
         value: response,
       };
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let processed: any;
       act(() => {
         processed = result.current.processSubmitResponse(outcome);
@@ -52,50 +68,43 @@ describe('useTokenAwareSubmit', () => {
     });
 
     it('returns cleaned response without token field', () => {
-      (tokenStorage.storeToken as any).mockReturnValue(true);
+      (tokenStorage.storeToken as unknown as ReturnType<typeof vi.fn>).mockReturnValue(true);
       const { result } = renderHook(() => useTokenAwareSubmit(submissionId));
 
-      const response: SubmissionWriteResponse = {
-        revision: { id: 'rev-1', status: 'current' },
-        workflowState: 'submitted' as any,
-        headRevisionId: 'rev-1',
-        submissionAccessToken: 'token-123',
-        expiresAt: Date.now() + 900000,
-      } as any;
+      const response = createMockSubmissionWriteResponse({ submissionAccessToken: 'token-123' });
 
       const outcome: WriteOutcome<SubmissionWriteResponse> = {
         status: 'applied',
         value: response,
       };
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let processed: any;
       act(() => {
         processed = result.current.processSubmitResponse(outcome);
       });
 
       expect(processed.outcome.status).toBe('applied');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       expect((processed.outcome as any).value.submissionAccessToken).toBeUndefined();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       expect((processed.outcome as any).value.expiresAt).toBeUndefined();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       expect((processed.outcome as any).value.revision).toBeDefined();
     });
 
     it('handles token storage failure gracefully', () => {
-      (tokenStorage.storeToken as any).mockReturnValue(false);
+      (tokenStorage.storeToken as unknown as ReturnType<typeof vi.fn>).mockReturnValue(false);
       const { result } = renderHook(() => useTokenAwareSubmit(submissionId));
 
-      const response: SubmissionWriteResponse = {
-        revision: { id: 'rev-1', status: 'current' },
-        workflowState: 'submitted' as any,
-        headRevisionId: 'rev-1',
-        submissionAccessToken: 'token-123',
-        expiresAt: Date.now() + 900000,
-      } as any;
+      const response = createMockSubmissionWriteResponse();
 
       const outcome: WriteOutcome<SubmissionWriteResponse> = {
         status: 'applied',
         value: response,
       };
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let processed: any;
       act(() => {
         processed = result.current.processSubmitResponse(outcome);
@@ -108,17 +117,19 @@ describe('useTokenAwareSubmit', () => {
     it('handles response without token', () => {
       const { result } = renderHook(() => useTokenAwareSubmit(submissionId));
 
-      const response: SubmissionWriteResponse = {
+      // Create response without token - using type assertion since we're testing a partial response
+      const response = {
         revision: { id: 'rev-1', status: 'current' },
-        workflowState: 'submitted' as any,
+        workflowState: 'submitted',
         headRevisionId: 'rev-1',
-      };
+      } as unknown as SubmissionWriteResponse;
 
       const outcome: WriteOutcome<SubmissionWriteResponse> = {
         status: 'applied',
         value: response,
       };
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let processed: any;
       act(() => {
         processed = result.current.processSubmitResponse(outcome);
@@ -132,17 +143,12 @@ describe('useTokenAwareSubmit', () => {
     it('handles held outcome without token storage attempt', () => {
       const { result } = renderHook(() => useTokenAwareSubmit(submissionId));
 
-      const response: SubmissionWriteResponse = {
-        revision: { id: 'rev-1', status: 'pending' },
-        workflowState: 'submitted' as any,
-        headRevisionId: 'rev-1',
-      };
-
       const outcome: WriteOutcome<SubmissionWriteResponse> = {
         status: 'held',
         reason: 'review_required',
       };
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let processed: any;
       act(() => {
         processed = result.current.processSubmitResponse(outcome);
@@ -160,6 +166,7 @@ describe('useTokenAwareSubmit', () => {
         status: 'queued',
       };
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let processed: any;
       act(() => {
         processed = result.current.processSubmitResponse(outcome);
@@ -173,18 +180,20 @@ describe('useTokenAwareSubmit', () => {
     it('handles response with token but missing expiry', () => {
       const { result } = renderHook(() => useTokenAwareSubmit(submissionId));
 
-      const response: SubmissionWriteResponse = {
+      // Create response with token but no expiry
+      const response = {
         revision: { id: 'rev-1', status: 'current' },
-        workflowState: 'submitted' as any,
+        workflowState: 'submitted',
         headRevisionId: 'rev-1',
         submissionAccessToken: 'token-123',
-      } as any;
+      } as unknown as SubmissionWriteResponse;
 
       const outcome: WriteOutcome<SubmissionWriteResponse> = {
         status: 'applied',
         value: response,
       };
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let processed: any;
       act(() => {
         processed = result.current.processSubmitResponse(outcome);

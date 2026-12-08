@@ -5,7 +5,6 @@ import {
   clearToken,
   hasToken,
   getTokenTimeRemaining,
-  type StoredToken,
 } from '@/src/features/submission-confirmation/services/tokenStorage';
 
 describe('tokenStorage', () => {

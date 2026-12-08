@@ -4,6 +4,13 @@ import {
   hasSubmissionToken,
   type SubmissionWriteResponseWithToken,
 } from '@/src/features/submission-confirmation/services/tokenExtraction';
+import type { SubmissionRevisionInfo } from '@/src/types/submissions';
+
+// Test helper for creating a mock revision
+const createMockRevision = (overrides?: Partial<SubmissionRevisionInfo>): SubmissionRevisionInfo => ({
+  id: overrides?.id || 'rev-1',
+  status: overrides?.status || 'current',
+});
 
 describe('tokenExtraction', () => {
   describe('extractAndStripToken', () => {
@@ -11,7 +18,7 @@ describe('tokenExtraction', () => {
       const response: SubmissionWriteResponseWithToken = {
         submissionAccessToken: 'token-123.456.abc',
         expiresAt: 1234567890,
-        revision: { id: 'rev-1', status: 'current' } as any,
+        revision: createMockRevision(),
         workflowState: 'submitted',
         headRevisionId: 'rev-1',
       };
@@ -26,7 +33,7 @@ describe('tokenExtraction', () => {
       const response: SubmissionWriteResponseWithToken = {
         submissionAccessToken: 'token-123',
         expiresAt: 1234567890,
-        revision: { id: 'rev-1', status: 'current' } as any,
+        revision: createMockRevision(),
         workflowState: 'submitted',
         headRevisionId: 'rev-1',
       };
@@ -41,7 +48,7 @@ describe('tokenExtraction', () => {
 
     it('handles response without token', () => {
       const response: SubmissionWriteResponseWithToken = {
-        revision: { id: 'rev-1', status: 'current' } as any,
+        revision: createMockRevision(),
         workflowState: 'submitted',
         headRevisionId: 'rev-1',
       };
@@ -56,7 +63,7 @@ describe('tokenExtraction', () => {
     it('handles response with token but no expiry', () => {
       const response: SubmissionWriteResponseWithToken = {
         submissionAccessToken: 'token-123',
-        revision: { id: 'rev-1', status: 'current' } as any,
+        revision: createMockRevision(),
         workflowState: 'submitted',
         headRevisionId: 'rev-1',
       };
@@ -71,7 +78,7 @@ describe('tokenExtraction', () => {
     it('handles response with expiry but no token', () => {
       const response: SubmissionWriteResponseWithToken = {
         expiresAt: 1234567890,
-        revision: { id: 'rev-1', status: 'current' } as any,
+        revision: createMockRevision(),
         workflowState: 'submitted',
         headRevisionId: 'rev-1',
       };
@@ -84,18 +91,19 @@ describe('tokenExtraction', () => {
     });
 
     it('preserves additional response fields', () => {
-      const response: SubmissionWriteResponseWithToken = {
+      const response: SubmissionWriteResponseWithToken & { customField?: string } = {
         submissionAccessToken: 'token-123',
         expiresAt: 1234567890,
         customField: 'custom-value',
-        revision: { id: 'rev-1', status: 'current' } as any,
+        revision: createMockRevision(),
         workflowState: 'submitted',
         headRevisionId: 'rev-1',
       };
 
       const result = extractAndStripToken(response);
 
-      expect(result.cleanedResponse.customField).toBe('custom-value');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      expect((result.cleanedResponse as any).customField).toBe('custom-value');
     });
   });
 
@@ -146,7 +154,7 @@ describe('tokenExtraction', () => {
       };
 
       const response2: SubmissionWriteResponseWithToken = {
-        submissionAccessToken: null as any,
+        submissionAccessToken: null as unknown as string,
         expiresAt: 1234567890,
       };
 

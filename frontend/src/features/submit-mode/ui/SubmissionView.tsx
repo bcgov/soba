@@ -17,6 +17,85 @@ import { getLocaleFromPath } from '@/src/shared/util/locale';
 import { isUnauthorized } from '@/src/shared/api/dataError';
 import { SubmissionWorkflowState, SubmitterReviewLabels } from '@/src/types/submissions';
 
+const renderNonSuccessContent = (
+  data: ReturnType<typeof useSubmitSubmission>['data'],
+  detail: React.ReactNode,
+  actions: (leading: React.ReactNode) => React.ReactNode,
+  submissionId: string,
+  locale: string,
+  router: ReturnType<typeof useRouter>,
+  dict: ReturnType<typeof useDictionary>,
+) => {
+  const continueLink = data?.submission.canContinue &&
+    data?.submission.reviewLabel === SubmitterReviewLabels.revisionRequested ? (
+    <Link
+      data-testid="submission-view-continue"
+      onPress={() => router.push(`/${locale}/submit/${submissionId}`)}
+    >
+      {dict.mySubmissions.continue}
+    </Link>
+  ) : null;
+
+  return (
+    <>
+      {actions(continueLink)}
+      {detail}
+    </>
+  );
+};
+
+const renderSuccessContent = (
+  data: ReturnType<typeof useSubmitSubmission>['data'],
+  detail: React.ReactNode,
+  actions: (leading: React.ReactNode) => React.ReactNode,
+  shouldRenderDetails: boolean,
+  authenticated: boolean,
+  submissionId: string,
+  locale: string,
+  router: ReturnType<typeof useRouter>,
+  dict: ReturnType<typeof useDictionary>,
+) => {
+  if (data?.submission.workflowState !== SubmissionWorkflowState.submitted) {
+    return (
+      <InlineAlert
+        variant="info"
+        role="status"
+        title={dict.submission.success.notSubmitted}
+        data-testid="submission-success-not-submitted"
+      />
+    );
+  }
+
+  const mySubmissionsLink = authenticated ? (
+    <Link
+      isButton
+      buttonVariant="secondary"
+      size="small"
+      data-testid="submission-success-my-submissions"
+      onPress={() => router.push(`/${locale}/my-submissions`)}
+    >
+      {dict.mySubmissions.viewAll}
+    </Link>
+  ) : null;
+
+  return (
+    <div data-testid="submission-success">
+      <div className="mb-3">
+        <InlineAlert
+          variant="success"
+          role="status"
+          title={dict.submission.success.message}
+          description={
+            data?.submission.showConfirmationId ? dict.submission.success.keepConfirmation : undefined
+          }
+        />
+      </div>
+      {actions(mySubmissionsLink)}
+      {shouldRenderDetails && detail}
+    </div>
+  );
+};
+
 /** A submitter's view of one submission; `success` is the confirmation shown right after submit. */
 export function SubmissionView({ success = false }: Readonly<{ success?: boolean }>) {
   const params = useParams();
@@ -38,9 +117,7 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
   );
 
   const renderContent = () => {
-    // A failed background revalidation keeps the submission already on screen.
     if (data) {
-      // The form may hide the Confirmation ID on its confirmation screen only.
       const showConfirmationId = !success || data.submission.showConfirmationId;
       const detail = (
         <SubmissionDetail
@@ -51,11 +128,8 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
           showConfirmationId={showConfirmationId}
         />
       );
-      // Show print button on non-success pages or on success when details are rendered
+
       const showPrint = !success || shouldRenderDetails;
-      
-      // One row of buttons from the left: what the page leads with, the email receipt where the
-      // confirmation screen offers it, then Print.
       const actions = (leading: React.ReactNode) => (
         <div className="mb-3 d-flex flex-wrap align-items-center gap-2 d-print-none">
           {leading}
@@ -67,62 +141,29 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
           )}
         </div>
       );
+
       if (!success) {
-        return (
-          <>
-            {actions(
-              data.submission.canContinue &&
-                data.submission.reviewLabel === SubmitterReviewLabels.revisionRequested ? (
-                <Link
-                  data-testid="submission-view-continue"
-                  onPress={() => router.push(`/${locale}/submit/${submissionId}`)}
-                >
-                  {dict.mySubmissions.continue}
-                </Link>
-              ) : null,
-            )}
-            {detail}
-          </>
+        return renderNonSuccessContent(
+          data,
+          detail,
+          actions,
+          submissionId,
+          locale,
+          router,
+          dict,
         );
       }
-      if (data.submission.workflowState !== SubmissionWorkflowState.submitted) {
-        return (
-          <InlineAlert
-            variant="info"
-            role="status"
-            title={dict.submission.success.notSubmitted}
-            data-testid="submission-success-not-submitted"
-          />
-        );
-      }
-      return (
-        <div data-testid="submission-success">
-          <div className="mb-3">
-            <InlineAlert
-              variant="success"
-              role="status"
-              title={dict.submission.success.message}
-              description={
-                showConfirmationId ? dict.submission.success.keepConfirmation : undefined
-              }
-            />
-          </div>
-          {/* Signed in only; the bare URL opens the list unfiltered. */}
-          {actions(
-            authenticated ? (
-              <Link
-                isButton
-                buttonVariant="secondary"
-                size="small"
-                data-testid="submission-success-my-submissions"
-                onPress={() => router.push(`/${locale}/my-submissions`)}
-              >
-                {dict.mySubmissions.viewAll}
-              </Link>
-            ) : null,
-          )}
-          {shouldRenderDetails && detail}
-        </div>
+
+      return renderSuccessContent(
+        data,
+        detail,
+        actions,
+        shouldRenderDetails,
+        authenticated,
+        submissionId,
+        locale,
+        router,
+        dict,
       );
     }
     if (error) {
