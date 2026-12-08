@@ -52,15 +52,18 @@ test('User can view, search, and override form-level group permissions', async (
 
   const editForm = tab.getByTestId('form-member-edit-form');
   await expect(editForm).toBeVisible();
-  const submittersCheckbox = editForm.getByRole('checkbox', {
+  const groupChoices = editForm.getByRole('group', { name: 'Groups on this form', exact: true });
+  const submittersCheckbox = groupChoices.getByRole('checkbox', {
     name: 'Form submitters',
     exact: true,
   });
+  const submittersLabel = groupChoices.getByText('Form submitters', { exact: true });
   const wasSubmitter = await submittersCheckbox.isChecked();
   if (!wasSubmitter) {
     let addedOverride = false;
     try {
-      await submittersCheckbox.click();
+      await submittersLabel.click();
+      await expect(submittersCheckbox).toBeChecked();
       await expect(
         editForm
           .getByTestId('form-member-preview')
@@ -78,7 +81,8 @@ test('User can view, search, and override form-level group permissions', async (
       if (addedOverride) {
         await tab.locator('[data-testid^="edit-form-member-button-"]').first().click();
         await expect(editForm).toBeVisible();
-        await editForm.getByRole('checkbox', { name: 'Form submitters', exact: true }).click();
+        await submittersLabel.click();
+        await expect(submittersCheckbox).not.toBeChecked();
         await editForm.getByTestId('form-member-submit-button').click();
         await expect(editForm).not.toBeVisible();
       }
@@ -98,8 +102,8 @@ test('User can view, search, and override form-level group permissions', async (
     await addButton.click();
     const addForm = tab.getByTestId('form-member-add-form');
     await expect(addForm).toBeVisible();
-    await expect(addForm.getByTestId('form-member-outside-workspace')).toHaveText(
-      new RegExp(dictionaries.formPermissions.outsideWorkspace.slice(0, 30)),
+    await expect(addForm.getByTestId('form-member-outside-workspace')).toContainText(
+      dictionaries.formPermissions.outsideWorkspace,
     );
     await addForm.getByTestId('form-member-cancel-button').click();
     await expect(addForm).not.toBeVisible();
