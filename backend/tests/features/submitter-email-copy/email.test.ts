@@ -42,7 +42,9 @@ describe('buildEmailCopy', () => {
     expect(body).not.toContain(`>${FORMS}`);
   });
 
-  // Anyone with the link can open a public user's submission, and its answers.
+  // For public forms, anonymous users share a public identity. Anyone with the submission link
+  // (sent via email or any other means) can open the answers, since all anonymous users map to
+  // the same account.
   it('links the submission for an unsigned submitter on a public form', () => {
     const { body } = buildEmailCopy({ ...facts, signedIn: false, publicForm: true }, FORMS);
     expect(body).toContain('Confirmation ID: <strong>K7M2Q9XA</strong>');
