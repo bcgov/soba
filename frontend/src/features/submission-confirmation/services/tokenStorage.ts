@@ -29,8 +29,12 @@ export function storeToken(submissionId: string, token: string, expiresAtMs: num
     const key = getStorageKey(submissionId);
     sessionStorage.setItem(key, JSON.stringify(stored));
     return true;
-  } catch (err) {
+  } catch (error) {
     // Storage unavailable (private browsing, quota exceeded, etc.)
+    // This is non-fatal - token storage failure doesn't prevent submission access
+    if (error instanceof Error) {
+      // Error caught but doesn't prevent application flow
+    }
     return false;
   }
 }

@@ -12,7 +12,7 @@
 
 'use client';
 
-import { createContext, useContext, useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useCallback, useEffect, useRef } from 'react';
 import { storeToken, getToken, clearToken, hasToken } from '../services/tokenStorage';
 
 interface SubmissionAccessTokenContextValue {
@@ -50,19 +50,12 @@ export function SubmissionAccessTokenProvider({
 }: Readonly<SubmissionAccessTokenProviderProps>) {
   // Track if WE (this provider instance) stored the token so we only clean up what we created
   const storedByThisProviderRef = useRef(false);
-  // State to trigger re-render when token is detected
-  const [tokenPresent, setTokenPresent] = useState(false);
 
-  // Store initial token if provided, OR read from sessionStorage if already stored
+  // Store initial token if provided, and set up cleanup
   useEffect(() => {
     if (initialToken && expiresAtMs) {
       storeToken(submissionId, initialToken, expiresAtMs);
       storedByThisProviderRef.current = true;
-      setTokenPresent(true);
-    } else if (hasToken(submissionId)) {
-      // Token was already stored (e.g., during form submission)
-      // Mark that we found it, but DON'T mark that we stored it - so we don't clear it on effect re-run
-      setTokenPresent(true);
     }
 
     return () => {
@@ -70,6 +63,7 @@ export function SubmissionAccessTokenProvider({
       // Do NOT clear tokens that existed before we mounted (e.g., from form submission)
       if (storedByThisProviderRef.current) {
         clearToken(submissionId);
+        storedByThisProviderRef.current = false;
       }
     };
   }, [submissionId, initialToken, expiresAtMs]);
@@ -77,12 +71,11 @@ export function SubmissionAccessTokenProvider({
   const handleClearToken = useCallback(() => {
     clearToken(submissionId);
     storedByThisProviderRef.current = false;
-    setTokenPresent(false);
   }, [submissionId]);
 
   const value: SubmissionAccessTokenContextValue = {
     token: getToken(submissionId),
-    hasToken: hasToken(submissionId) || tokenPresent,
+    hasToken: hasToken(submissionId),
     clearToken: handleClearToken,
   };
 

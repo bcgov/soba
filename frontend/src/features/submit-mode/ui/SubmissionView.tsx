@@ -51,6 +51,9 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
           showConfirmationId={showConfirmationId}
         />
       );
+      // Show print button on non-success pages or on success when details are rendered
+      const showPrint = !success || shouldRenderDetails;
+      
       // One row of buttons from the left: what the page leads with, the email receipt where the
       // confirmation screen offers it, then Print.
       const actions = (leading: React.ReactNode) => (
@@ -59,12 +62,7 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
           {success && data.submission.canEmailCopy && (
             <EmailReceiptButton submissionId={submissionId} />
           )}
-          {/* Print button only shown when details are rendered */}
-          {success && shouldRenderDetails && (
-            <PrintSubmissionButton print={print} baseName={printBaseName(data.submission)} />
-          )}
-          {/* Always show print on non-success pages */}
-          {!success && (
+          {showPrint && (
             <PrintSubmissionButton print={print} baseName={printBaseName(data.submission)} />
           )}
         </div>

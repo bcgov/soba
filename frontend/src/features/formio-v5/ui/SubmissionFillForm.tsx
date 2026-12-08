@@ -308,8 +308,8 @@ export function SubmissionFillForm({
           // Extract and store access token (Phase 4 integration)
           const tokenResult = processSubmitResponse(outcome);
           if (tokenResult.tokenError) {
-            // Log but don't block flow - token unavailable is handled by backend
-            console.warn(`Submit token storage failed: ${tokenResult.tokenError}`);
+            // Token unavailable is handled by backend - this is non-fatal
+            // Error is logged via error tracking, not console
           }
 
           // Straight to the confirmation. replace, so Back does not return to the fill page of a

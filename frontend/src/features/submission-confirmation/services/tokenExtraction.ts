@@ -54,7 +54,8 @@ export function extractAndStripToken(response: SubmissionWriteResponseWithToken)
   const token: string | null = hasValidToken ? (response.submissionAccessToken ?? null) : null;
   const expiresAtMs: number | null = hasValidToken ? (response.expiresAt ?? null) : null;
 
-  // Create a copy without the sensitive fields
+  // Create a copy without the sensitive token fields (using rest to strip them)
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { submissionAccessToken, expiresAt, ...cleanedResponse } = response;
 
   return {
