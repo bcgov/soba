@@ -175,12 +175,13 @@ export function SubmissionFillForm({
   // True once a submit is applied; the page is leaving for the confirmation.
   const submitted = useRef(false);
 
-  const { unsaved, edited, isUnsaved, beginSave, onFormChange, formProps, resetUnsavedState } = useUnsavedEdits({
-    canWrite,
-    // Answers carried to a newer version of the form come with no head: nothing of them is saved.
-    nothingSaved: snapshot.content === null || snapshot.headRevisionId === null,
-    carried: snapshot.content !== null && snapshot.headRevisionId === null,
-  });
+  const { unsaved, edited, isUnsaved, beginSave, onFormChange, formProps, resetUnsavedState } =
+    useUnsavedEdits({
+      canWrite,
+      // Answers carried to a newer version of the form come with no head: nothing of them is saved.
+      nothingSaved: snapshot.content === null || snapshot.headRevisionId === null,
+      carried: snapshot.content !== null && snapshot.headRevisionId === null,
+    });
   // Sent only while unsaved: without them the server prints the saved answers.
   const answers = useCallback(
     () => (isUnsaved() ? formInstanceRef.current?.submission.data : undefined),
