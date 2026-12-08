@@ -124,7 +124,10 @@ export type CoverageFormKey = (typeof COVERAGE_FORM_KEYS)[number];
 
 export interface PlannedGroupOverride {
   group: { system: SystemGroupCode } | { name: string };
-  members: PersonaKey[];
+  /** Put in the group on this form only. */
+  add?: PersonaKey[];
+  /** Workspace members of the group, taken out of it on this form only. */
+  remove?: PersonaKey[];
   cleared?: boolean;
 }
 
@@ -145,7 +148,7 @@ export interface PlannedCoverageForm {
   allowSubmitterDrafts?: boolean;
   /** The form's own review settings; absent inherits the workspace's. */
   review?: ReviewSettings;
-  /** Replaces the group's members on this form; cleared leaves the override inactive. */
+  /** Changes the group's members on this form; cleared leaves the override inactive. */
   groupOverride?: PlannedGroupOverride;
   afterSubmissions?: PlannedChange;
 }
@@ -371,11 +374,12 @@ const ROLES_WORKSPACE: PlannedCoverageWorkspace = {
     form(
       'rolesOverride',
       'Roles override',
-      'Overrides the form submitters group with submitter and overrideAdded.',
+      'Leaves only submitter of the form submitters group, and adds overrideAdded to it.',
       {
         groupOverride: {
           group: { system: SystemGroup.form_submitters },
-          members: ['submitter', 'overrideAdded'],
+          add: ['overrideAdded'],
+          remove: [OWNER, 'overrideRemoved'],
         },
       },
     ),
@@ -386,7 +390,8 @@ const ROLES_WORKSPACE: PlannedCoverageWorkspace = {
       {
         groupOverride: {
           group: { system: SystemGroup.form_submitters },
-          members: ['overrideAdded'],
+          add: ['overrideAdded'],
+          remove: [OWNER, 'submitter', 'overrideRemoved'],
           cleared: true,
         },
       },
@@ -394,8 +399,14 @@ const ROLES_WORKSPACE: PlannedCoverageWorkspace = {
     form(
       'rolesDesignersOverride',
       'Roles designers override',
-      'Overrides the designers group with overrideAdded, leaving designer out.',
-      { groupOverride: { group: { name: DESIGNERS_GROUP }, members: ['overrideAdded'] } },
+      'Adds overrideAdded to the designers group, and takes designer out of it.',
+      {
+        groupOverride: {
+          group: { name: DESIGNERS_GROUP },
+          add: ['overrideAdded'],
+          remove: ['designer'],
+        },
+      },
     ),
     form('rolesUnpublished', 'Roles unpublished', 'Never published.', { published: false }),
     form('rolesFormDeleted', 'Roles form deleted', 'Deleted after a draft was saved.', {
