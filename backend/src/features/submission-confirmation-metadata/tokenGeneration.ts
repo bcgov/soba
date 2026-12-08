@@ -1,6 +1,14 @@
 import { getSubmissionAccessTokenService } from '../../core/services/submissionAccessToken';
 
 /**
+ * Result of token generation attempt.
+ */
+export interface TokenGenerationResult {
+  token: string;
+  expiresAt: number;
+}
+
+/**
  * Generate a submission access token when applicable.
  *
  * Token is generated when ALL of these conditions are true:
@@ -9,15 +17,14 @@ import { getSubmissionAccessTokenService } from '../../core/services/submissionA
  * - The submission is final (not a draft)
  * - The form has URL sharing disabled
  *
- * Returns the token string if generated, or undefined otherwise.
+ * Returns token and expiry if generated, or undefined otherwise.
  */
 export async function generateSubmissionAccessTokenIfNeeded(
-  workspaceId: string,
   formId: string,
   submission: any,
   userId: string | null,
   form?: any,
-): Promise<string | undefined> {
+): Promise<TokenGenerationResult | undefined> {
   // Guard against missing form
   if (!form) {
     return undefined;
@@ -31,9 +38,17 @@ export async function generateSubmissionAccessTokenIfNeeded(
 
   if (isUnauthenticated && isPublicForm && isUrlSharingDisabled && isSubmissionFinal) {
     const tokenService = getSubmissionAccessTokenService();
-    return tokenService.generate(submission.id);
+    const token = tokenService.generate(submission.id);
+    const expiresAt = tokenService.getExpiryFromToken(token);
+    
+    if (expiresAt === null) {
+      throw new Error('Failed to extract expiry from generated token');
+    }
+
+    return { token, expiresAt };
   }
 
   return undefined;
 }
+
 

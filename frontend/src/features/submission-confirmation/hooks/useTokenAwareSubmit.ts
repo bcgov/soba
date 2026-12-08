@@ -30,40 +30,26 @@ export function useTokenAwareSubmit(submissionId: string) {
    */
   const processSubmitResponse = useCallback(
     (outcome: WriteOutcome<SubmissionWriteResponse>): TokenAwareSubmitOutcome => {
-      console.log('[DEBUG] processSubmitResponse called with outcome:', outcome);
-      
       if (outcome.status !== 'applied') {
         // No token for held or queued responses
-        console.log('[DEBUG] Outcome not applied, skipping token storage');
         return { outcome, tokenStored: false };
       }
 
       const response = outcome.value;
-      console.log('[DEBUG] Response from API:', {
-        submissionAccessToken: response.submissionAccessToken,
-        expiresAt: response.expiresAt,
-      });
-      
       const { token, cleanedResponse } = extractAndStripToken(
         response as Parameters<typeof extractAndStripToken>[0],
       );
-
-      console.log('[DEBUG] Extracted token:', { token, expiresAtMs: token.expiresAtMs });
 
       let tokenStored = false;
       let tokenError: string | undefined;
 
       if (token.token && token.expiresAtMs) {
         // Attempt to store the token
-        console.log('[DEBUG] Storing token in sessionStorage...');
         const stored = storeToken(submissionId, token.token, token.expiresAtMs);
         tokenStored = stored;
-        console.log('[DEBUG] Token stored:', { tokenStored, submissionId });
         if (!stored) {
           tokenError = 'Failed to store token (storage unavailable)';
         }
-      } else {
-        console.log('[DEBUG] Token or expiresAtMs missing, not storing');
       }
 
       // Return outcome with cleaned response (no token leaked)

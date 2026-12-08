@@ -86,14 +86,6 @@ export function SubmissionAccessTokenProvider({
     clearToken: handleClearToken,
   };
 
-  console.log('[DEBUG] SubmissionAccessTokenProvider: computed value:', {
-    submissionId,
-    hasStoredToken: hasToken(submissionId),
-    tokenPresent,
-    token: value.token ? '(exists)' : '(null)',
-    hasToken: value.hasToken,
-  });
-
   return (
     <SubmissionAccessTokenContext.Provider value={value}>
       {children}

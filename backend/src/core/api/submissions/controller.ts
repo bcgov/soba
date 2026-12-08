@@ -11,6 +11,8 @@ import type { ListSubmissionsQueryInput } from './serviceFactory';
 import { asyncHandler } from '../shared/asyncHandler';
 import { ApiErrorCodes } from '@soba/lib';
 import { NotFoundError } from '../../errors';
+import { findLiveSubmitterForm } from '../../db/repos/submitterFormRepo';
+import { generateSubmissionAccessTokenIfNeeded } from '../../../features/submission-confirmation-metadata/tokenGeneration';
 import type { Request } from 'express';
 
 type OpenSubmissionBody = z.infer<typeof OpenSubmissionBodySchema>;
@@ -84,36 +86,21 @@ export const submitSubmission = asyncHandler(
     // Generate submission access token for unauthenticated users on public forms
     // when URL sharing is disabled
     let submissionAccessToken: string | undefined;
-    let expiresAtMs: number | undefined;
+    let expiresAt: number | undefined;
     
     try {
-      const isUnauthenticated = !req.user;
-      if (isUnauthenticated && result.formId) {
-        // Load form to check audience and settings
-        const { findLiveSubmitterForm } = await import(
-          '../../db/repos/submitterFormRepo'
-        );
+      if (!req.user && result.formId) {
         const form = await findLiveSubmitterForm({ userId: null, formId: result.formId });
+        const tokenResult = await generateSubmissionAccessTokenIfNeeded(
+          result.formId,
+          result,
+          null, // unauthenticated user
+          form,
+        );
         
-        if (form) {
-          const { getSubmissionAccessTokenService } = await import(
-            '../../services/submissionAccessToken'
-          );
-          const tokenService = getSubmissionAccessTokenService();
-          
-          // Check all conditions for token generation
-          const isPublicForm = form.audienceMode === 'public';
-          const isUrlSharingDisabled = form.allowSubmissionUrlSharing === false;
-          const isSubmissionFinal = result.workflowState !== 'draft';
-          
-          if (isPublicForm && isUrlSharingDisabled && isSubmissionFinal) {
-            submissionAccessToken = tokenService.generate(req.params.id);
-            // Extract expiry from token (format: submissionId.expiryMs.signature)
-            const parts = submissionAccessToken.split('.');
-            if (parts.length === 3) {
-              expiresAtMs = parseInt(parts[1], 10);
-            }
-          }
+        if (tokenResult) {
+          submissionAccessToken = tokenResult.token;
+          expiresAt = tokenResult.expiresAt;
         }
       }
     } catch (err) {
@@ -125,7 +112,7 @@ export const submitSubmission = asyncHandler(
     const response = {
       ...result,
       submissionAccessToken,
-      expiresAt: expiresAtMs,
+      expiresAt,
     };
     
     res.json(response);

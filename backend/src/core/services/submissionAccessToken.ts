@@ -101,6 +101,35 @@ export class SubmissionAccessTokenService {
   }
 
   /**
+   * Extract the expiration timestamp from a token without validating it.
+   * Useful for getting the expiry time before validation or for including in responses.
+   * @param token The token string to parse
+   * @returns The expiry timestamp in milliseconds, or null if the token format is invalid
+   */
+  getExpiryFromToken(token: string): number | null {
+    if (!token || typeof token !== 'string') {
+      return null;
+    }
+
+    const parts = token.split('.');
+    if (parts.length !== 3) {
+      return null;
+    }
+
+    const expiryStr = parts[1];
+    if (!expiryStr) {
+      return null;
+    }
+
+    const expiryMs = Number(expiryStr);
+    if (!Number.isInteger(expiryMs) || expiryMs <= 0) {
+      return null;
+    }
+
+    return expiryMs;
+  }
+
+  /**
    * Validate and parse a token, returning the submission ID if valid.
    * Uses timing-safe comparison to prevent timing attacks.
    * @param token The token string to validate

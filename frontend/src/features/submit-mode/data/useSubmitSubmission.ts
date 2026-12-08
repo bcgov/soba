@@ -11,6 +11,7 @@ import {
 import { useMaybeAuthedSWR } from '@/src/shared/api/useAuthedSWR';
 import { classifyDataError } from '@/src/shared/api/dataError';
 import { useSubmissionAccessToken } from '@/src/features/submission-confirmation/hooks/useSubmissionAccessToken';
+import { getToken } from '@/src/features/submission-confirmation/services/tokenStorage';
 import type { Resource } from '@/src/shared/api/dataContracts';
 
 type SubmitSubmission = Awaited<ReturnType<typeof loadSubmitSubmission>>;
@@ -42,16 +43,19 @@ export function useSubmitSubmission(submissionId: string): Resource<SubmitSubmis
   if (token && !signedInHere) setSignedInHere(true);
   const signedIn = signedInHere || !!token;
   
-  // Get access token from context (when available) for anonymous users on confirmation screen
-  const { token: contextToken } = useSubmissionAccessToken();
-  const accessToken = !signedIn ? (contextToken ?? undefined) : undefined;
-  
-  console.log('[DEBUG] useSubmitSubmission: token from context:', {
-    submissionId,
-    signedIn,
-    contextToken: contextToken ? '(exists)' : '(null)',
-    accessToken: accessToken ? '(exists)' : '(undefined)',
-  });
+  // Get access token from context (when available) for anonymous users on confirmation screen.
+  // Fall back to direct sessionStorage access if provider context is not available (e.g., in tests).
+  let accessToken: string | undefined;
+  try {
+    const contextToken = useSubmissionAccessToken();
+    accessToken = !signedIn ? (contextToken.token ?? undefined) : undefined;
+  } catch {
+    // Provider not available; try direct sessionStorage access as fallback
+    if (!signedIn) {
+      const tokenValue = getToken(submissionId);
+      accessToken = tokenValue ?? undefined;
+    }
+  }
   
   // Wait for Keycloak to answer before reading. Before init, "no token" is the default rather than
   // an answer. The identity is part of the key so signing in does not read the anonymous copy.
