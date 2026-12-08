@@ -296,7 +296,12 @@ describe('FormConfirmationDrawer', () => {
     await waitFor(() =>
       expect(mockSetFormSettings).toHaveBeenCalledWith('token', 'f1', 'confirmation', {
         inherit: false,
-        values: { allowSubmitterEmailCopy: false, showConfirmationId: true },
+        values: {
+          allowSubmitterEmailCopy: false,
+          showConfirmationId: true,
+          allowSubmissionUrlSharing: true,
+          hideSubmissionContentOnSuccess: false,
+        },
         version: 1,
       }),
     );

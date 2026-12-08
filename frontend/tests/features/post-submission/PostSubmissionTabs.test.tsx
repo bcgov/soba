@@ -42,7 +42,7 @@ const NO_CARD = {
   settings: {
     allowSubmitterEmailCopy: false,
     showConfirmationId: false,
-    allowSubmissionUrlSharing: true,
+    allowSubmissionUrlSharing: false,
     hideSubmissionContentOnSuccess: false,
   },
   notifications: true,
