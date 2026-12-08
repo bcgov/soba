@@ -6,6 +6,7 @@ import {
   isNull,
   ne,
   or,
+  ilike,
   type InferSelectModel,
   type SQL,
 } from 'drizzle-orm';
@@ -21,6 +22,7 @@ import {
   WorkspaceGroupStatus,
   type RoleAuditActionCode,
 } from '../codes';
+import { exactPattern } from '../listSort';
 import { isUniqueViolationOn } from '../pgError';
 import {
   ROLE_WORKSPACE_NAME_UNIQUE,
@@ -164,19 +166,25 @@ export const lockRolesForWorkspace = async (
   return rows.map((row) => row.code);
 };
 
-/** True if one of the workspace's active roles has this name. */
+/**
+ * True if one of the workspace's active roles, or a fixed role, has this name in any case
+ * (optionally excluding one role).
+ */
 export const roleNameExistsInWorkspace = async (
   workspaceId: string,
   name: string,
+  exceptRoleCode?: string,
+  executor: DbOrTx = db,
 ): Promise<boolean> => {
-  const rows = await db
+  const rows = await executor
     .select({ code: roles.code })
     .from(roles)
     .where(
       and(
-        eq(roles.workspaceId, workspaceId),
-        eq(roles.name, name),
+        or(eq(roles.workspaceId, workspaceId), eq(roles.source, CODE_SOURCE_CORE)),
+        ilike(roles.name, exactPattern(name)),
         eq(roles.status, RoleStatus.active),
+        ...(exceptRoleCode ? [ne(roles.code, exceptRoleCode)] : []),
       ),
     )
     .limit(1);
@@ -258,9 +266,9 @@ const lockOwnRole = async (tx: Tx, workspaceId: string, roleCode: string): Promi
  * index. That is the same conflict the pre-check reports, so it gets the same code.
  */
 const nameConflictOr = (err: unknown): unknown =>
-  isUniqueViolationOn(err, ROLE_WORKSPACE_NAME_UNIQUE)
-    ? new ConflictError(ROLE_NAME_TAKEN, ApiErrorCodes.role_name_taken)
-    : err;
+  isUniqueViolationOn(err, ROLE_WORKSPACE_NAME_UNIQUE) ? roleNameTaken() : err;
+
+const roleNameTaken = () => new ConflictError(ROLE_NAME_TAKEN, ApiErrorCodes.role_name_taken);
 
 /** Creates one of the workspace's own roles; returns its code. */
 export const createWorkspaceRole = async (
@@ -302,6 +310,14 @@ export const updateWorkspaceRole = async (
   try {
     await db.transaction(async (tx) => {
       const role = await lockOwnRole(tx, ctx.workspaceId, roleCode);
+      // The same rule as a create: no other active role here, and no fixed role, has the name in
+      // any case. The unique index covers only the workspace's own roles.
+      if (
+        fields.name !== undefined &&
+        (await roleNameExistsInWorkspace(ctx.workspaceId, fields.name, roleCode, tx))
+      ) {
+        throw roleNameTaken();
+      }
       const before = await roleSnapshot(tx, roleCode, role.name);
       const name = fields.name ?? role.name;
       await tx
