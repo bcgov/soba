@@ -7,7 +7,12 @@ import {
   WorkspaceConfirmationSettingsSchema,
 } from '../../../src/schemas/formSettings';
 
-const ALL = { allowSubmitterEmailCopy: true, showConfirmationId: true };
+const ALL = {
+  allowSubmitterEmailCopy: true,
+  showConfirmationId: true,
+  allowSubmissionUrlSharing: true,
+  hideSubmissionContentOnSuccess: true,
+};
 
 describe('confirmation settings', () => {
   it('accepts the full settings object', () => {
@@ -50,14 +55,26 @@ describe('confirmation settings', () => {
 });
 
 describe('keepUnavailableSettings', () => {
-  const sent = { allowSubmitterEmailCopy: false, showConfirmationId: false };
-  const current = { allowSubmitterEmailCopy: true, showConfirmationId: true };
+  const sent = {
+    allowSubmitterEmailCopy: false,
+    showConfirmationId: false,
+    allowSubmissionUrlSharing: false,
+    hideSubmissionContentOnSuccess: false,
+  };
+  const current = {
+    allowSubmitterEmailCopy: true,
+    showConfirmationId: true,
+    allowSubmissionUrlSharing: true,
+    hideSubmissionContentOnSuccess: true,
+  };
 
   it('writes what was sent while every setting is available', () => {
     expect(
       keepUnavailableSettings(sent, current, {
         allowSubmitterEmailCopy: true,
         showConfirmationId: true,
+        allowSubmissionUrlSharing: true,
+        hideSubmissionContentOnSuccess: true,
       }),
     ).toEqual(sent);
   });
@@ -67,8 +84,15 @@ describe('keepUnavailableSettings', () => {
       keepUnavailableSettings(sent, current, {
         allowSubmitterEmailCopy: true,
         showConfirmationId: false,
+        allowSubmissionUrlSharing: true,
+        hideSubmissionContentOnSuccess: true,
       }),
-    ).toEqual({ allowSubmitterEmailCopy: false, showConfirmationId: true });
+    ).toEqual({
+      allowSubmitterEmailCopy: false,
+      showConfirmationId: true,
+      allowSubmissionUrlSharing: false,
+      hideSubmissionContentOnSuccess: false,
+    });
   });
 
   it('changes nothing while every setting is off', () => {
@@ -76,6 +100,8 @@ describe('keepUnavailableSettings', () => {
       keepUnavailableSettings(sent, current, {
         allowSubmitterEmailCopy: false,
         showConfirmationId: false,
+        allowSubmissionUrlSharing: false,
+        hideSubmissionContentOnSuccess: false,
       }),
     ).toEqual(current);
   });
