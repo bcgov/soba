@@ -3,13 +3,23 @@
 import { useCallback } from 'react';
 import { useSWRConfig } from 'swr';
 import type { WriteOutcome } from '@/src/shared/api/dataContracts';
+import type { WorkspaceAccessMember } from '@/src/types/workspaceAccess';
 import { addWorkspaceAccess, removeWorkspaceAccess, setWorkspaceAccessGroups } from './accessApi';
 import { WORKSPACE_ACCESS_KEY } from './useWorkspaceAccess';
 import { WORKSPACE_GROUPS_KEY } from './useWorkspaceGroups';
 
+/** How a write leaves the lists. */
+export interface AccessWriteOptions {
+  /**
+   * False leaves the lists as they are, for a caller making several writes in a row: it calls
+   * `refresh` once after the last. Default true.
+   */
+  refresh?: boolean;
+}
+
 /**
  * Add, regroup or remove the workspace's members. Each write re-reads the access list and the
- * groups list, whose rows carry their members.
+ * groups list, whose rows carry their members, unless told to leave that to the caller.
  */
 export function useWorkspaceAccessWriter(workspaceId: string) {
   const { mutate } = useSWRConfig();
@@ -25,10 +35,15 @@ export function useWorkspaceAccessWriter(workspaceId: string) {
   );
 
   const add = useCallback(
-    async (token: string, userId: string, groupIds: string[]): Promise<WriteOutcome<void>> => {
-      await addWorkspaceAccess(token, workspaceId, { userId, groupIds });
-      await refresh();
-      return { status: 'applied', value: undefined };
+    async (
+      token: string,
+      userId: string,
+      groupIds: string[],
+      options: AccessWriteOptions = {},
+    ): Promise<WriteOutcome<WorkspaceAccessMember>> => {
+      const member = await addWorkspaceAccess(token, workspaceId, { userId, groupIds });
+      if (options.refresh !== false) await refresh();
+      return { status: 'applied', value: member };
     },
     [workspaceId, refresh],
   );
@@ -38,9 +53,10 @@ export function useWorkspaceAccessWriter(workspaceId: string) {
       token: string,
       membershipId: string,
       groupIds: string[],
+      options: AccessWriteOptions = {},
     ): Promise<WriteOutcome<void>> => {
       await setWorkspaceAccessGroups(token, workspaceId, membershipId, groupIds);
-      await refresh();
+      if (options.refresh !== false) await refresh();
       return { status: 'applied', value: undefined };
     },
     [workspaceId, refresh],
@@ -55,5 +71,5 @@ export function useWorkspaceAccessWriter(workspaceId: string) {
     [workspaceId, refresh],
   );
 
-  return { add, setGroups, remove };
+  return { add, setGroups, remove, refresh };
 }

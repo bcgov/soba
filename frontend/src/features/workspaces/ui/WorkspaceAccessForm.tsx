@@ -26,9 +26,43 @@ import { useWorkspaceAccessWriter } from '../data/useWorkspaceAccessWriter';
 import { useWorkspaceGroups } from '../data/useWorkspaceGroups';
 import { TabFormSection, TabFormUnavailable } from './TabForm';
 import styles from './WorkspaceForm.module.css';
+import { fillTemplate } from '@/src/shared/util/stringUtils';
 
 /** The groups API's largest page; a workspace with more lists only these. */
 const GROUP_CHOICES_LIMIT = 100;
+
+/**
+ * The most people one add takes. The API limits each address to 60 requests a minute, and the
+ * searches that found the people count too. Each person costs up to two requests (a user made for
+ * someone not signed in, then the add), so ten leaves room for the searches and the reads after.
+ */
+const MAX_PEOPLE_PER_ADD = 10;
+
+/**
+ * How many picked people are saved at once. This only keeps a few requests open at a time; it does
+ * not spread them over the minute, so it does nothing for the rate limit.
+ */
+const ADD_BATCH_SIZE = 5;
+
+/** `items` in runs of `size`, in order. */
+const inBatches = <T,>(items: T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
+    items.slice(index * size, (index + 1) * size),
+  );
+
+const keyOf = (person: UserSearchUser) => `${person.identityProvider}:${person.subject}`;
+
+const nameOf = (person: UserSearchUser) =>
+  person.displayName ?? person.email ?? person.username ?? person.subject;
+
+/** A person an earlier try added, and the groups they were last saved with. */
+interface AddedPerson {
+  membershipId: string;
+  groupIds: string[];
+}
+
+const sameGroups = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((id) => b.includes(id));
 
 export interface WorkspaceAccessFormProps {
   dict: Dictionary;
@@ -39,7 +73,7 @@ export interface WorkspaceAccessFormProps {
 }
 
 /**
- * Add a person to the workspace in the groups chosen, or change a member's groups. An edit reads
+ * Add people to the workspace in the groups chosen, or change a member's groups. An edit reads
  * the member on their own rather than taking the list's row, so the fields start from their groups
  * as they are now.
  */
@@ -147,7 +181,14 @@ function MemberFields({
   const scope: UserSearchScope = { kind: 'workspace', id: workspaceId };
   const userWriter = useUserFromSearchWriter(scope);
 
-  const [picked, setPicked] = useState<UserSearchUser | null>(null);
+  const [picked, setPicked] = useState<UserSearchUser[]>([]);
+  /** Users made for picked people, so trying again after a failed add only adds. */
+  const [madeIds, setMadeIds] = useState<Record<string, string>>({});
+  /**
+   * People added by an earlier try that failed for others. Trying again skips them, or saves the
+   * groups now checked if those changed.
+   */
+  const [addedPeople, setAddedPeople] = useState<Record<string, AddedPerson>>({});
   const [groupIds, setGroupIds] = useState<string[]>(
     () => member?.groups.map((group) => group.id) ?? [],
   );
@@ -157,28 +198,110 @@ function MemberFields({
   // A group deleted while the form is open drops out of the choices and of what is saved.
   const chosen = groupIds.filter((id) => choices.some((group) => group.id === id));
 
-  // Someone who has never signed in has no SOBA user; adding them makes one from the directory,
+  // Someone who has never signed in has no user; adding them makes one from the directory,
   // which needs the directory's guid for them.
-  const userId = picked?.sobaUserId ?? null;
-  const notSignedIn = picked !== null && userId === null;
-  const directoryGuid = (notSignedIn && picked.guid) || null;
-  const hasPerson = member !== null || userId !== null || directoryGuid !== null;
-  const canSave = Boolean(token) && hasPerson && chosen.length > 0 && !saving;
+  const userIdOf = (person: UserSearchUser): string | undefined =>
+    person.sobaUserId ?? madeIds[keyOf(person)];
+  const notSignedIn = picked.filter((person) => !userIdOf(person));
+  const withGuid = notSignedIn.filter((person) => person.guid);
+  const withoutGuid = notSignedIn.filter((person) => !person.guid);
+  const tooManyPicked = picked.length > MAX_PEOPLE_PER_ADD;
+  const hasPeople =
+    member !== null || (picked.length > 0 && withoutGuid.length === 0 && !tooManyPicked);
+  const canSave = Boolean(token) && hasPeople && chosen.length > 0 && !saving;
+  // With one person picked, messages need not say who; with several, they name whom they mean.
+  const severalPicked = picked.length > 1;
 
-  /**
-   * The SOBA user to add: the picked person's own, or one made for them. A made user is kept on
-   * the pick, so trying again after the add fails goes straight to the add.
-   */
-  const userIdToAdd = async (activeToken: string): Promise<string> => {
-    if (userId) return userId;
-    if (!picked || !directoryGuid) throw new Error('No person to add');
-    const made = await userWriter.create(activeToken, {
-      identityProvider: picked.identityProvider,
-      guid: directoryGuid,
+  /** The user to add: the picked person's own, or one made for them. */
+  const userIdToAdd = async (
+    activeToken: string,
+    person: UserSearchUser,
+    made: Record<string, string>,
+  ): Promise<string> => {
+    const existing = person.sobaUserId ?? made[keyOf(person)];
+    if (existing) return existing;
+    if (!person.guid) throw new Error('No person to add');
+    // The searches are read again once, after the last person is saved.
+    const created = await userWriter.create(
+      activeToken,
+      { identityProvider: person.identityProvider, guid: person.guid },
+      { refresh: false },
+    );
+    if (created.status !== 'applied') throw new Error('The SOBA user was not made');
+    made[keyOf(person)] = created.value.userId;
+    return created.value.userId;
+  };
+
+  /** A refusal's own reason, such as a person who already has access; anything else is generic. */
+  const failureText = (err: unknown, fallback: string) =>
+    apiErrorMessage(err, dict.apiErrors) ?? fallback;
+
+  const addPicked = async (activeToken: string) => {
+    const made = { ...madeIds };
+    const added = { ...addedPeople };
+    const failures: { person: UserSearchUser; err: unknown }[] = [];
+    // Someone already added in the groups checked has nothing left to save.
+    const toSave = picked.filter((person) => {
+      const earlier = added[keyOf(person)];
+      return !earlier || !sameGroups(earlier.groupIds, chosen);
     });
-    if (made.status !== 'applied') throw new Error('The SOBA user was not made');
-    setPicked({ ...picked, sobaUserId: made.value.userId });
-    return made.value.userId;
+    const madeBefore = Object.keys(made).length;
+    // Each person is saved on their own, so one refusal leaves the others saved. The lists are
+    // read again once at the end rather than after each person, which with MAX_PEOPLE_PER_ADD is
+    // what keeps an add under the API's request limit.
+    const saveOne = async (person: UserSearchUser): Promise<string> => {
+      const earlier = added[keyOf(person)];
+      if (earlier) {
+        await writer.setGroups(activeToken, earlier.membershipId, chosen, { refresh: false });
+        return earlier.membershipId;
+      }
+      const userId = await userIdToAdd(activeToken, person, made);
+      const result = await writer.add(activeToken, userId, chosen, { refresh: false });
+      if (result.status !== 'applied') throw new Error('The person was not added');
+      return result.value.membershipId;
+    };
+    const results: PromiseSettledResult<string>[] = [];
+    for (const batch of inBatches(toSave, ADD_BATCH_SIZE)) {
+      // One batch after another, so no more than a batch's requests are open at once.
+      // eslint-disable-next-line no-await-in-loop
+      results.push(...(await Promise.allSettled(batch.map(saveOne))));
+    }
+    // Read even when every save failed: a user made before a failed add is now signed in.
+    await Promise.all([
+      writer.refresh(),
+      Object.keys(made).length > madeBefore ? userWriter.refresh() : undefined,
+    ]);
+    let savedNow = 0;
+    results.forEach((result, index) => {
+      const person = toSave[index];
+      if (result.status === 'fulfilled') {
+        added[keyOf(person)] = { membershipId: result.value, groupIds: chosen };
+        savedNow += 1;
+      } else {
+        failures.push({ person, err: result.reason });
+      }
+    });
+    setMadeIds(made);
+    setAddedPeople(added);
+
+    // Only the people saved by this try: those from an earlier one were already reported.
+    const successText =
+      savedNow === 1
+        ? t.addSuccess
+        : fillTemplate(t.addSuccessMany, { count: savedNow.toString() });
+    if (savedNow > 0) addNotification({ text: successText, type: 'success' });
+    if (failures.length === 0) {
+      onDone();
+      return;
+    }
+    for (const { person, err } of failures) {
+      const reason = failureText(err, t.addError);
+      addNotification({
+        text: severalPicked ? `${nameOf(person)}: ${reason}` : reason,
+        type: 'error',
+        consoleError: err,
+      });
+    }
   };
 
   const save = async () => {
@@ -186,20 +309,20 @@ function MemberFields({
     setSaving(true);
     try {
       if (member) {
-        await writer.setGroups(token, member.membershipId, chosen);
+        try {
+          await writer.setGroups(token, member.membershipId, chosen);
+          addNotification({ text: t.updateSuccess, type: 'success' });
+          onDone();
+        } catch (err: unknown) {
+          addNotification({
+            text: failureText(err, t.updateError),
+            type: 'error',
+            consoleError: err,
+          });
+        }
       } else {
-        await writer.add(token, await userIdToAdd(token), chosen);
+        await addPicked(token);
       }
-      addNotification({ text: member ? t.updateSuccess : t.addSuccess, type: 'success' });
-      onDone();
-    } catch (err: unknown) {
-      // A coded refusal, such as a person who already has access, says why; anything else is
-      // generic.
-      addNotification({
-        text: apiErrorMessage(err, dict.apiErrors) ?? (member ? t.updateError : t.addError),
-        type: 'error',
-        consoleError: err,
-      });
     } finally {
       setSaving(false);
     }
@@ -209,8 +332,24 @@ function MemberFields({
     truncated: groupsTruncated,
     limit: GROUP_CHOICES_LIMIT,
   });
-  let saveLabel = member ? t.save : t.add;
+  let saveLabel = t.save;
+  if (!member) {
+    saveLabel =
+      picked.length > 1 ? fillTemplate(t.addMany, { count: String(picked.length) }) : t.add;
+  }
   if (saving) saveLabel = t.saving;
+  /**
+   * An alert about some of the people picked. Its grammar follows how many it lists, and it names
+   * them unless they are the only person picked.
+   */
+  const alertText = (
+    people: UserSearchUser[],
+    wording: { unnamed: string; one: string; many: string },
+  ) => {
+    if (!severalPicked) return wording.unnamed;
+    if (people.length === 1) return fillTemplate(wording.one, { name: nameOf(people[0]) });
+    return fillTemplate(wording.many, { names: people.map(nameOf).join(', ') });
+  };
 
   return (
     <>
@@ -223,7 +362,7 @@ function MemberFields({
         // Outside the form: Enter in the search box picks a person rather than submitting.
         <div className="mb-4">
           <p>{t.searchStep}</p>
-          <UserSearchPicker scope={scope} onSelect={setPicked} />
+          <UserSearchPicker scope={scope} disabled={saving} multi={true} onSelect={setPicked} />
         </div>
       )}
       <Form
@@ -233,12 +372,36 @@ function MemberFields({
           void save();
         }}
       >
-        {notSignedIn && (
+        {tooManyPicked && (
+          <InlineAlert
+            title={t.tooManyPickedTitle}
+            description={fillTemplate(t.tooManyPicked, { max: String(MAX_PEOPLE_PER_ADD) })}
+            variant="warning"
+            data-testid="member-too-many"
+          />
+        )}
+        {withGuid.length > 0 && (
           <InlineAlert
             title={t.notSignedInTitle}
-            description={directoryGuid ? t.notSignedIn : t.notSignedInNoId}
+            description={alertText(withGuid, {
+              unnamed: t.notSignedIn,
+              one: t.notSignedInOne,
+              many: t.notSignedInMany,
+            })}
             variant="info"
             data-testid="member-not-signed-in"
+          />
+        )}
+        {withoutGuid.length > 0 && (
+          <InlineAlert
+            title={t.notSignedInTitle}
+            description={alertText(withoutGuid, {
+              unnamed: t.notSignedInNoId,
+              one: t.notSignedInNoIdOne,
+              many: t.notSignedInNoIdMany,
+            })}
+            variant="info"
+            data-testid="member-not-signed-in-no-id"
           />
         )}
         <CheckboxGroup
