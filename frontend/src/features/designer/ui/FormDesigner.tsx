@@ -16,9 +16,19 @@ import { useNotificationStore } from '@/lib/hooks/useNotificationStore';
 import { newFormSchema, normalizeSchema } from '@soba/lib';
 import { buildExportFilename } from '@/src/features/designer/exportFilename';
 
+import { useSchemaHistory } from '@/src/features/designer/useSchemaHistory';
+
 // Import Types
 import type { FormBuilder as FormioBuilderInstance } from '@formio/js';
 import { isSessionExpired } from '@/src/shared/api/dataError';
+
+/** The WebformBuilder inside the wrapper; its `form` is the live schema, unlike `builder.form`. */
+const webformBuilder = (builder: FormioBuilderInstance | null) =>
+  (
+    builder as unknown as {
+      instance?: { form?: FormType; setForm?: (form: unknown) => Promise<unknown> };
+    } | null
+  )?.instance;
 
 /**
  * We use a type assertion on the dynamic import to ensure
@@ -33,8 +43,18 @@ const FormBuilder = dynamic(
   { ssr: false },
 ) as React.ComponentType<FormBuilderProps>;
 
+/** Undo/redo controls the designer hands its parent for the toolbar. */
+export interface DesignerHistory {
+  canUndo: boolean;
+  canRedo: boolean;
+  undo: () => void;
+  redo: () => void;
+}
+
 interface DesignerProps {
   onUpdateModel: (data: FormType) => void;
+  /** Called with the undo/redo controls whenever they change, and with null on unmount. */
+  onHistoryChange?: (history: DesignerHistory | null) => void;
   initialModel?: FormType | null;
   /** Metadata for the export filename (lives in the parent FormForm). */
   formName?: string;
@@ -45,6 +65,7 @@ interface DesignerProps {
 
 const FormDesigner: React.FC<DesignerProps> = ({
   onUpdateModel,
+  onHistoryChange,
   initialModel = null,
   formName = '',
   versionNo = null,
@@ -118,17 +139,32 @@ const FormDesigner: React.FC<DesignerProps> = ({
 
   const [sidebarEl, setSidebarEl] = useState<HTMLElement | null>(null);
 
-  const handleBuilderReady = useCallback((builder: FormioBuilderInstance) => {
-    builderRef.current = builder;
-    if (builder.element) {
-      const sidebar = (builder.element as HTMLElement).querySelector(
-        '.builder-sidebar',
-      ) as HTMLElement;
-      if (sidebar) {
-        setSidebarEl(sidebar);
-      }
-    }
+  const {
+    reset: resetHistory,
+    record: recordHistory,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+  } = useSchemaHistory();
+
+  // Setting a new form rebuilds the builder DOM, orphaning our previous portal target.
+  const refreshSidebar = useCallback(() => {
+    const sidebar = (builderRef.current?.element as HTMLElement | undefined)?.querySelector(
+      '.builder-sidebar',
+    ) as HTMLElement | null;
+    if (sidebar) setSidebarEl(sidebar);
   }, []);
+
+  const handleBuilderReady = useCallback(
+    (builder: FormioBuilderInstance) => {
+      builderRef.current = builder;
+      refreshSidebar();
+      const form = webformBuilder(builder)?.form;
+      if (form) resetHistory(structuredClone(form) as FormType);
+    },
+    [refreshSidebar, resetHistory],
+  );
 
   // Form.io's `builder.form` getter returns the initial definition, not live edits, so we
   // track the latest schema from onChange — export reads this so unsaved changes are included.
@@ -136,10 +172,54 @@ const FormDesigner: React.FC<DesignerProps> = ({
   const handleChange = useCallback(
     (schema: FormType) => {
       liveSchemaRef.current = schema;
+      recordHistory(schema);
       onUpdateModel(schema);
     },
-    [onUpdateModel],
+    [onUpdateModel, recordHistory],
   );
+
+  // Update the EXISTING builder in place. Re-creating @formio/react's FormBuilder
+  // (by changing `initialForm`/`key`) orphans the underlying instance, and its
+  // unguarded `updateComponent` handler then reads `builder.instance.form` on the
+  // dead instance, crashing the component-edit dialog. `setForm` avoids all that.
+  // Returns the form as Form.io now holds it (it fills in component defaults), for the history to compare.
+  const loadSchema = useCallback(
+    async (schema: FormType): Promise<FormType> => {
+      const builder = webformBuilder(builderRef.current);
+      if (!builder?.setForm) throw new Error('Form builder is not ready');
+      // Form.io mutates the form it is given, so hand it a copy and keep history snapshots intact.
+      await builder.setForm(structuredClone(schema));
+      refreshSidebar();
+      liveSchemaRef.current = schema;
+      onUpdateModel(schema);
+      return structuredClone(builder.form ?? schema);
+    },
+    [refreshSidebar, onUpdateModel],
+  );
+
+  // Steps load one after another, so fast clicks cannot finish out of order.
+  const loadQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const loadStep = useCallback(
+    (schema: FormType | null) => {
+      if (!schema) return;
+      loadQueue.current = loadQueue.current
+        .then(() => loadSchema(schema))
+        .catch((err: unknown) =>
+          addNotification({ text: dict.form.undoError, type: 'error', consoleError: err }),
+        );
+    },
+    [loadSchema, addNotification, dict.form.undoError],
+  );
+
+  useEffect(() => {
+    onHistoryChange?.({
+      canUndo,
+      canRedo,
+      undo: () => loadStep(undo()),
+      redo: () => loadStep(redo()),
+    });
+  }, [onHistoryChange, canUndo, canRedo, loadStep, undo, redo]);
+  useEffect(() => () => onHistoryChange?.(null), [onHistoryChange]);
 
   // Export the live builder design (may be unsaved): normalize it to a clean,
   // portable form definition, then download.
@@ -186,30 +266,7 @@ const FormDesigner: React.FC<DesignerProps> = ({
       try {
         const raw = JSON.parse(await file.text()) as Record<string, unknown>;
         const transformed = normalizeSchema(raw) as FormType;
-        // Update the EXISTING builder in place. Re-creating @formio/react's FormBuilder
-        // (by changing `initialForm`/`key`) orphans the underlying instance, and its
-        // unguarded `updateComponent` handler then reads `builder.instance.form` on the
-        // dead instance — crashing the component-edit dialog. `setForm` avoids all that.
-        const instance = (
-          builderRef.current as unknown as {
-            instance?: { setForm?: (form: unknown) => Promise<unknown> };
-          } | null
-        )?.instance;
-        if (instance?.setForm) {
-          await instance.setForm(transformed);
-          // Re-query the sidebar because setting a new form rebuilds the builder DOM,
-          // orphan-ing our previous portal target.
-          if (builderRef.current?.element) {
-            const sidebar = (builderRef.current.element as HTMLElement).querySelector(
-              '.builder-sidebar',
-            ) as HTMLElement;
-            if (sidebar) {
-              setSidebarEl(sidebar);
-            }
-          }
-        }
-        liveSchemaRef.current = transformed;
-        if (onUpdateModel) onUpdateModel(transformed);
+        recordHistory(await loadSchema(transformed));
       } catch (err) {
         addNotification({
           text: isSessionExpired(err)
@@ -219,7 +276,14 @@ const FormDesigner: React.FC<DesignerProps> = ({
         });
       }
     },
-    [token, onUpdateModel, addNotification, dict.form.invalidJson, dict.general.sessionExpired],
+    [
+      token,
+      loadSchema,
+      recordHistory,
+      addNotification,
+      dict.form.invalidJson,
+      dict.general.sessionExpired,
+    ],
   );
 
   if (initializing) {

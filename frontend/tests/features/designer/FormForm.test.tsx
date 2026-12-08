@@ -40,6 +40,8 @@ vi.mock('@/app/[lang]/Providers', () => ({
       unsavedChangesDiscard: en.form.unsavedChangesDiscard,
       unsavedChangesStay: en.form.unsavedChangesStay,
       permissionsTab: en.form.permissionsTab,
+      undo: en.form.undo,
+      redo: en.form.redo,
       settings: {
         formSettingsDrawerLabel: 'Form Settings',
         formKindList: { team: 'Team', public: 'Public' },
@@ -128,7 +130,10 @@ const { mockWorkspaceState, api, builder } = vi.hoisted(() => ({
     schemas: {} as Record<string, unknown>,
   },
   // Captured so a test can simulate the user editing in the builder.
-  builder: { onUpdateModel: null as ((model: unknown) => void) | null },
+  builder: {
+    onUpdateModel: null as ((model: unknown) => void) | null,
+    onHistoryChange: null as ((history: unknown) => void) | null,
+  },
   api: {
     saveFormVersionSchema: vi.fn(),
     publishSobaFormVersion: vi.fn(),
@@ -272,12 +277,15 @@ vi.mock('@/src/features/designer/ui/FormDesigner', () => {
   function FormDesignerStub({
     initialModel,
     onUpdateModel,
+    onHistoryChange,
   }: {
     initialModel: unknown;
     onUpdateModel: (model: unknown) => void;
+    onHistoryChange: (history: unknown) => void;
   }) {
     const [snapshot] = React.useState(() => JSON.stringify(initialModel));
     builder.onUpdateModel = onUpdateModel;
+    builder.onHistoryChange = onHistoryChange;
     return <div data-testid="form-designer">{snapshot}</div>;
   }
   return { __esModule: true, default: FormDesignerStub };
@@ -395,7 +403,28 @@ describe('FormForm', () => {
     api.saveFormVersionSchema.mockResolvedValue({});
     api.publishSobaFormVersion.mockResolvedValue({});
     builder.onUpdateModel = null;
+    builder.onHistoryChange = null;
     preview.form = null;
+  });
+
+  it('runs the designer undo and redo from the toolbar', async () => {
+    await act(async () => {
+      await renderForm({ formId: 'f1' });
+    });
+    const undoButton = await screen.findByTestId('designer-undo-button');
+    const redoButton = screen.getByTestId('designer-redo-button');
+    expect(undoButton).toBeDisabled();
+    expect(redoButton).toBeDisabled();
+
+    const undo = vi.fn();
+    const redo = vi.fn();
+    act(() => builder.onHistoryChange?.({ canUndo: true, canRedo: false, undo, redo }));
+    expect(undoButton).toBeEnabled();
+    expect(redoButton).toBeDisabled();
+
+    await userEvent.click(undoButton);
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(redo).not.toHaveBeenCalled();
   });
 
   // A preview has no submission, so an upload there would be refused and left in the browser.

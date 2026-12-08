@@ -1,6 +1,6 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import type { useKeycloak as useKeycloakHook } from '@/lib/hooks/useKeycloak';
 
@@ -14,11 +14,17 @@ vi.mock('@/lib/hooks/useKeycloak', () => ({
 }));
 
 // The props the designer hands the Form.io builder.
+type BuilderProps = {
+  initialForm?: unknown;
+  options?: Record<string, unknown>;
+  onChange?: (schema: unknown) => void;
+  onBuilderReady?: (builder: unknown) => void;
+};
 const builder = vi.hoisted(() => ({
-  props: null as { initialForm?: unknown; options?: Record<string, unknown> } | null,
+  props: null as BuilderProps | null,
 }));
 vi.mock('@formio/react', () => ({
-  FormBuilder: (props: { initialForm?: unknown; options?: Record<string, unknown> }) => {
+  FormBuilder: (props: BuilderProps) => {
     builder.props = props;
     return <div data-testid="formio-builder" />;
   },
@@ -33,20 +39,27 @@ vi.mock('@/lib/hooks/useFormioV5FormChrome', () => ({
 vi.mock('@/app/[lang]/Providers', () => ({
   useDictionary: () => ({
     locale: 'en',
-    form: {},
+    form: { undoError: 'Could not undo.' },
     general: { loading: 'Loading…', loginRequired: 'Login Required' },
   }),
 }));
 
 import makeStore from '@/lib/store';
-import FormDesigner from '@/src/features/designer/ui/FormDesigner';
+import FormDesigner, { type DesignerHistory } from '@/src/features/designer/ui/FormDesigner';
 
 let store: ReturnType<typeof makeStore>;
 
-function renderDesigner() {
+function renderDesigner(
+  onUpdateModel = () => {},
+  onHistoryChange?: (history: DesignerHistory | null) => void,
+) {
   return render(
     <Provider store={store}>
-      <FormDesigner onUpdateModel={() => {}} initialModel={null} />
+      <FormDesigner
+        onUpdateModel={onUpdateModel}
+        onHistoryChange={onHistoryChange}
+        initialModel={null}
+      />
     </Provider>,
   );
 }
@@ -78,6 +91,137 @@ describe('FormDesigner', () => {
     expect(builder.props?.options).toMatchObject({ noDefaultSubmitButton: true });
     expect(builder.props?.initialForm).toEqual({
       components: [expect.objectContaining({ type: 'button', key: 'submit', action: 'submit' })],
+    });
+  });
+
+  describe('undo and redo', () => {
+    const base = { components: [{ type: 'button', key: 'submit' }] };
+    const changed = { components: [{ type: 'textfield', key: 'name' }, ...base.components] };
+    let element: HTMLDivElement;
+
+    // Renders the designer and hands it a fake builder whose live form starts at `base`.
+    async function readyDesigner() {
+      keycloakState = { authenticated: true, initializing: false, token: 'token' };
+      const onUpdateModel = vi.fn();
+      const onHistoryChange = vi.fn<(history: DesignerHistory | null) => void>();
+      renderDesigner(onUpdateModel, onHistoryChange);
+      await screen.findByTestId('formio-builder');
+
+      element = document.createElement('div');
+      element.innerHTML = '<div class="builder-sidebar"></div>';
+      document.body.appendChild(element);
+      const instance = {
+        form: base as unknown,
+        setForm: vi.fn((form: unknown) => {
+          instance.form = form;
+          return Promise.resolve(form);
+        }),
+      };
+      act(() => builder.props?.onBuilderReady?.({ element, instance }));
+
+      // The controls the designer last handed its parent.
+      const history = () => onHistoryChange.mock.lastCall?.[0] as DesignerHistory;
+      return { instance, onUpdateModel, history };
+    }
+
+    afterEach(() => element?.remove());
+
+    it('starts with nothing to undo or redo', async () => {
+      const { history } = await readyDesigner();
+      expect(history()).toMatchObject({ canUndo: false, canRedo: false });
+    });
+
+    // Switching versions remounts the designer; the toolbar must not keep the old controls.
+    it('clears the controls when it unmounts', async () => {
+      keycloakState = { authenticated: true, initializing: false, token: 'token' };
+      const onHistoryChange = vi.fn();
+      const { unmount } = renderDesigner(() => {}, onHistoryChange);
+      await screen.findByTestId('formio-builder');
+
+      unmount();
+      expect(onHistoryChange).toHaveBeenLastCalledWith(null);
+    });
+
+    it('undoes and redoes a designer change', async () => {
+      const { instance, onUpdateModel, history } = await readyDesigner();
+
+      act(() => builder.props?.onChange?.(changed));
+      expect(history().canUndo).toBe(true);
+
+      act(() => history().undo());
+      await waitFor(() => expect(instance.setForm).toHaveBeenCalledWith(base));
+      expect(onUpdateModel).toHaveBeenLastCalledWith(base);
+      expect(history()).toMatchObject({ canUndo: false, canRedo: true });
+
+      act(() => history().redo());
+      await waitFor(() => expect(onUpdateModel).toHaveBeenLastCalledWith(changed));
+      expect(instance.setForm).toHaveBeenLastCalledWith(changed);
+      expect(history().canRedo).toBe(false);
+    });
+
+    // Opening and cancelling a component dialog fires change events with an unchanged form.
+    it('keeps redo after an event that changed nothing', async () => {
+      const { instance, history } = await readyDesigner();
+      act(() => builder.props?.onChange?.(changed));
+      act(() => history().undo());
+      await waitFor(() => expect(instance.setForm).toHaveBeenCalledWith(base));
+
+      act(() => builder.props?.onChange?.(structuredClone(base)));
+      expect(history().canRedo).toBe(true);
+    });
+
+    it('drops redo once a new change is made', async () => {
+      const { instance, history } = await readyDesigner();
+      act(() => builder.props?.onChange?.(changed));
+      act(() => history().undo());
+      await waitFor(() => expect(instance.setForm).toHaveBeenCalledWith(base));
+
+      act(() => builder.props?.onChange?.({ components: [{ type: 'email', key: 'email' }] }));
+      expect(history()).toMatchObject({ canUndo: true, canRedo: false });
+    });
+
+    // A slow first load must not finish after the second one and leave the wrong form showing.
+    it('loads quick undo clicks in order', async () => {
+      const { instance, onUpdateModel, history } = await readyDesigner();
+      act(() => builder.props?.onChange?.(changed));
+      act(() => builder.props?.onChange?.({ components: [{ type: 'email', key: 'email' }] }));
+      instance.setForm.mockImplementationOnce(
+        (form: unknown) => new Promise((resolve) => setTimeout(() => resolve(form), 50)),
+      );
+      onUpdateModel.mockClear();
+
+      act(() => {
+        history().undo();
+        history().undo();
+      });
+      await waitFor(() => expect(instance.setForm).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(onUpdateModel).toHaveBeenCalledTimes(2));
+      expect(onUpdateModel).toHaveBeenLastCalledWith(base);
+    });
+
+    it('shows an error when a step fails to load', async () => {
+      const { instance, history } = await readyDesigner();
+      act(() => builder.props?.onChange?.(changed));
+      instance.setForm.mockRejectedValueOnce(new Error('boom'));
+
+      act(() => history().undo());
+      await waitFor(() =>
+        expect(store.getState().notification.notifications.map((n) => n.text)).toEqual([
+          'Could not undo.',
+        ]),
+      );
+    });
+
+    it('can undo an imported file', async () => {
+      const { instance, onUpdateModel, history } = await readyDesigner();
+      // jsdom's File has no text(), which the import reads.
+      const file = { text: () => Promise.resolve(JSON.stringify(changed)) } as unknown as File;
+      fireEvent.change(screen.getByTestId('designer-import-file'), { target: { files: [file] } });
+      await waitFor(() => expect(history().canUndo).toBe(true));
+
+      act(() => history().undo());
+      await waitFor(() => expect(instance.setForm).toHaveBeenLastCalledWith(base));
+      expect(onUpdateModel).toHaveBeenLastCalledWith(base);
     });
   });
 });
