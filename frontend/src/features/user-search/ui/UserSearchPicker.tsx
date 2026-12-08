@@ -167,7 +167,7 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
     const gone = chosen.filter((person) => removed.has(keyOf(person)));
     const next = chosen.filter((person) => !removed.has(keyOf(person)));
     changeChosen(next);
-    setChange(text.removed.replace('{names}', () => gone.map(nameOf).join(', ')));
+    setChange(fillTemplate(text.removed, { names: gone.map(nameOf).join(', ') }));
     // With the last tag gone there is nothing left to focus in the list, so go back to the search.
     if (next.length === 0) inputRef.current?.focus();
   }
@@ -176,7 +176,7 @@ export function UserSearchPicker(props: UserSearchPickerProps) {
     if (disabled) return;
     if (props.multi) {
       if (!chosen.some((person) => keyOf(person) === keyOf(user))) changeChosen([...chosen, user]);
-      setChange(text.added.replace('{name}', () => nameOf(user)));
+      setChange(fillTemplate(text.added, { name: nameOf(user) }));
       // Clear for the next search.
       setTerm('');
       return;
