@@ -79,7 +79,7 @@ export function SubmissionAccessTokenProvider({
       hasToken: hasToken(submissionId),
       clearToken: handleClearToken,
     }),
-    [submissionId, handleClearToken]
+    [submissionId, handleClearToken],
   );
 
   return (
