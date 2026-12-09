@@ -83,9 +83,10 @@ prefix.
 `fileStore` (`backend/src/core/services/fileStore.ts`) writes and deletes files for every feature.
 
 An upload is virus scanned when the `antivirus` feature is on, then stored, then its `soba.file` row
-and the feature's link row are written in one transaction. An infected file is refused with 422 and
-an unavailable scanner with 503; neither is stored. If the rows fail, the stored bytes are deleted.
-Uploads are multipart with one file, whose name is at most 255 UTF-8 bytes.
+and the feature's link row are written in one transaction. An infected file is refused with 422. A
+file is refused with 503 when the scanner is unavailable or the scan ends without a verdict. Neither
+is stored. If the rows fail, the stored bytes are deleted. Uploads are multipart with one file,
+whose name is at most 255 UTF-8 bytes.
 
 A delete removes the rows, then the bytes. A file shared by several links is deleted only when its
 last link goes. A failed byte delete is logged and leaves the bytes unreferenced.
@@ -191,5 +192,6 @@ templates render, and only saved answers print; printing unsaved ones needs a ne
 is rate limited by `RATE_LIMIT_RENDER_*`. Each pod renders at most
 `DOCUMENT_GENERATION_MAX_CONCURRENT` (2) at a time and returns 503 beyond that; an upload takes its
 slot before its body is read. A template that cannot be rendered, an infected upload, or a print
-with no saved data returns 422. An unavailable backend, scanner or template bytes return 503. The
-upload has its own path so its route can wait out the scan (300s, like the other uploads).
+with no saved data returns 422. An unavailable backend, scanner or template bytes, or a scan that
+ends without a verdict, return 503. The upload has its own path so its route can wait out the scan
+(300s, like the other uploads).

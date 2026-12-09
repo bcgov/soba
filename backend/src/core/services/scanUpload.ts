@@ -8,9 +8,9 @@ import { log } from '../logging';
 export type ScanOutcome = 'clean' | 'infected' | 'scan-unavailable';
 
 /**
- * Scan the incoming bytes when the antivirus feature is enabled. Fail-closed: a scanner that can't
- * complete (verdict 'error', or the adapter itself throwing) rejects the upload rather than letting
- * an unscanned file through. When the feature is off, uploads pass without scanning.
+ * Scan the incoming bytes when the antivirus feature is enabled. Fail-closed: only a 'clean'
+ * verdict passes; any other verdict or a throwing adapter rejects the upload. When the feature is
+ * off, uploads pass without scanning.
  */
 export async function scanUpload(buffer: Buffer, filename: string): Promise<ScanOutcome> {
   const enabled = await isFeatureEnabledCached(Features.antivirus, Date.now());
@@ -20,6 +20,7 @@ export async function scanUpload(buffer: Buffer, filename: string): Promise<Scan
   const extension = path.extname(filename).toLowerCase();
   try {
     const result = await getVirusScanAdapter().scanBuffer(buffer, { filename });
+    if (result.verdict === 'clean') return 'clean';
     if (result.verdict === 'infected') {
       log.warn(
         { extension, viruses: result.viruses, scannerCode: result.scannerCode },
@@ -27,14 +28,16 @@ export async function scanUpload(buffer: Buffer, filename: string): Promise<Scan
       );
       return 'infected';
     }
-    if (result.verdict === 'error') {
-      log.error(
-        { extension, scannerCode: result.scannerCode, message: result.message },
-        'Upload rejected: virus scan could not complete (fail-closed)',
-      );
-      return 'scan-unavailable';
-    }
-    return 'clean';
+    log.error(
+      {
+        extension,
+        scannerCode: result.scannerCode,
+        verdict: result.verdict,
+        message: result.message,
+      },
+      'Upload rejected: virus scan could not complete (fail-closed)',
+    );
+    return 'scan-unavailable';
   } catch (err) {
     log.error({ err, extension }, 'Upload rejected: virus scanner unavailable (fail-closed)');
     return 'scan-unavailable';
