@@ -159,7 +159,7 @@ describe('SubmissionView', () => {
     initAnswered();
     await renderView();
     await waitFor(() => expect(screen.getByTestId('submission-view-form')).toBeInTheDocument());
-    expect(getSubmitSubmission).toHaveBeenCalledWith(undefined, 'sub-1');
+    expect(getSubmitSubmission).toHaveBeenCalledWith(undefined, 'sub-1', {});
     expect(screen.getByTestId('submission-view-version')).toHaveTextContent(/^Version: 3$/);
     expect(screen.getByTestId('submission-view-confirmation')).toHaveTextContent(
       /^Confirmation ID: K7M2Q9XA$/,
@@ -248,8 +248,8 @@ describe('SubmissionView', () => {
     expect(vi.mocked(ReadOnlyFormView).mock.lastCall?.[0]).toEqual(
       expect.objectContaining({ schema, submission: { data: answers } }),
     );
-    expect(getSubmitSubmissionSchema).toHaveBeenCalledWith(undefined, 'sub-1');
-    expect(getSubmitSubmissionData).toHaveBeenCalledWith(undefined, 'sub-1');
+    expect(getSubmitSubmissionSchema).toHaveBeenCalledWith(undefined, 'sub-1', {});
+    expect(getSubmitSubmissionData).toHaveBeenCalledWith(undefined, 'sub-1', {});
   });
 
   // The submission page, which the email's link opens, looks the same as the confirmation screen.
@@ -351,7 +351,7 @@ describe('SubmissionView', () => {
     store.dispatch(setToken('token'));
     store.dispatch(setAuthenticated(true));
     await renderView();
-    await waitFor(() => expect(getSubmitSubmission).toHaveBeenCalledWith('token', 'sub-1'));
+    await waitFor(() => expect(getSubmitSubmission).toHaveBeenCalledWith('token', 'sub-1', {}));
   });
 
   it('says not found when the submission does not resolve', async () => {
@@ -416,7 +416,7 @@ describe('SubmissionView', () => {
     });
 
     await waitFor(() => expect(screen.getByText('Signed in view')).toBeInTheDocument());
-    expect(getSubmitSubmission).toHaveBeenCalledWith('token', 'sub-1');
+    expect(getSubmitSubmission).toHaveBeenCalledWith('token', 'sub-1', {});
   });
 
   describe('signing in and out', () => {
@@ -506,7 +506,7 @@ describe('SubmissionView', () => {
       await sweepReads();
 
       expect(kc.logout).toHaveBeenCalled();
-      expect(getSubmitSubmission).not.toHaveBeenCalledWith(undefined, 'sub-1');
+      expect(getSubmitSubmission).not.toHaveBeenCalledWith(undefined, 'sub-1', {});
       expect(kc.login).not.toHaveBeenCalled();
       expect(kc.init).toHaveBeenCalledTimes(1);
     });
@@ -522,7 +522,7 @@ describe('SubmissionView', () => {
       await waitFor(() =>
         expect(screen.getByTestId('submission-view-session-expired')).toBeInTheDocument(),
       );
-      expect(getSubmitSubmission).not.toHaveBeenCalledWith(undefined, 'sub-1');
+      expect(getSubmitSubmission).not.toHaveBeenCalledWith(undefined, 'sub-1', {});
       expect(kc.login).not.toHaveBeenCalled();
       expect(kc.init).toHaveBeenCalledTimes(1);
     });

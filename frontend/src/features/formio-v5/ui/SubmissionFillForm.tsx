@@ -31,6 +31,7 @@ import { useSubmitterPrint } from '@/src/features/templates/data/useSubmissionPr
 import { printBaseName } from '@/src/features/templates/printFileName';
 import { PrintMarks } from '@/src/features/templates/ui/PrintMarks';
 import { PrintSubmissionButton } from '@/src/features/templates/ui/PrintSubmissionButton';
+import { useTokenAwareSubmit } from '@/src/features/submission-confirmation/hooks/useTokenAwareSubmit';
 import { LeaveGuard } from '@/src/components/LeaveGuard';
 import { usePageHeading } from '@/src/components/PageHeader';
 import type {
@@ -159,6 +160,7 @@ export function SubmissionFillForm({
     open: openShown,
   });
   const { busy, held, opened, save: saveStatus } = writer.status;
+  const { processSubmitResponse } = useTokenAwareSubmit(submissionId);
   const formatTime = useFormatTime();
   usePageHeading({ heading: snapshot.form.name });
 
@@ -173,12 +175,13 @@ export function SubmissionFillForm({
   // True once a submit is applied; the page is leaving for the confirmation.
   const submitted = useRef(false);
 
-  const { unsaved, edited, isUnsaved, beginSave, onFormChange, formProps } = useUnsavedEdits({
-    canWrite,
-    // Answers carried to a newer version of the form come with no head: nothing of them is saved.
-    nothingSaved: snapshot.content === null || snapshot.headRevisionId === null,
-    carried: snapshot.content !== null && snapshot.headRevisionId === null,
-  });
+  const { unsaved, edited, isUnsaved, beginSave, onFormChange, formProps, resetUnsavedState } =
+    useUnsavedEdits({
+      canWrite,
+      // Answers carried to a newer version of the form come with no head: nothing of them is saved.
+      nothingSaved: snapshot.content === null || snapshot.headRevisionId === null,
+      carried: snapshot.content !== null && snapshot.headRevisionId === null,
+    });
   // Sent only while unsaved: without them the server prints the saved answers.
   const answers = useCallback(
     () => (isUnsaved() ? formInstanceRef.current?.submission.data : undefined),
@@ -297,15 +300,27 @@ export function SubmissionFillForm({
     try {
       const outcome = await writer.submit((submission?.data ?? {}) as Record<string, unknown>);
       switch (outcome.status) {
-        case 'applied':
+        case 'applied': {
           submitted.current = true;
           addNotification({ text: labels.submitSuccess, type: 'success' });
           // Lets BCGovFile forget the browser's records of the files this submission now holds.
           formInstanceRef.current?.emit('submitDone', submission);
+
+          // Extract and store access token
+          const tokenResult = processSubmitResponse(outcome);
+          if (tokenResult.tokenError) {
+            // Token unavailable is handled by backend - this is non-fatal
+            // Error is logged via error tracking, not console
+          }
+
+          // Clear unsaved state so the browser doesn't warn about unsaved changes
+          resetUnsavedState();
+
           // Straight to the confirmation. replace, so Back does not return to the fill page of a
           // submitted record.
           router.replace(`${submissionPath}/success`);
           break;
+        }
         case 'held':
           // A blocked submit sent nothing, so a message on screen still stands.
           if (outcome.reason === 'closed') leaveClosed();

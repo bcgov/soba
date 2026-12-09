@@ -1222,8 +1222,12 @@
       "showConfirmationIdHelp": "L’écran de confirmation affiche l’ID de confirmation de la soumission.",
       "allowEmailCopy": "Permettre aux soumissionnaires de s’envoyer une copie de leur soumission par courriel",
       "allowEmailCopyHelp": "Les soumissionnaires peuvent s’envoyer l’ID de confirmation par courriel à partir de l’écran de confirmation. Le courriel n’inclut pas leurs réponses.",
+      "allowUrlSharing": "Permettre le partage public des URL des soumissions",
+      "allowUrlSharingHelp": "Une fois activé, toute personne ayant l'URL de soumission peut afficher la soumission une fois qu'elle est complète.",
+      "hideContentOnSuccess": "Masquer les réponses aux soumissions sur l'écran de confirmation",
+      "hideContentOnSuccessHelp": "Une fois activé, l'écran de confirmation affiche uniquement le message de confirmation, non les réponses soumises.",
       "notificationsOff": "Le courriel est désactivé ici; les soumissionnaires ne se voient donc pas offrir de copie.",
-      "loadError": "Les paramètres de l’écran de confirmation n’ont pas pu être chargés."
+      "loadError": "Les paramètres de l'écran de confirmation n'ont pas pu être chargés."
     }
   },
   "fileDownload": {

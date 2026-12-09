@@ -11,6 +11,8 @@ import type { ListSubmissionsQueryInput } from './serviceFactory';
 import { asyncHandler } from '../shared/asyncHandler';
 import { ApiErrorCodes } from '@soba/lib';
 import { NotFoundError } from '../../errors';
+import { findLiveSubmitterForm } from '../../db/repos/submitterFormRepo';
+import { generateSubmissionAccessTokenIfNeeded } from '../../../features/submission-confirmation-metadata/tokenGeneration';
 import type { Request } from 'express';
 
 type OpenSubmissionBody = z.infer<typeof OpenSubmissionBodySchema>;
@@ -80,7 +82,44 @@ export const submitSubmission = asyncHandler(
   async (req: Request<SubmissionIdParams, unknown, SubmitSubmissionBody>, res: Response) => {
     const ctx = req.coreContext!;
     const result = await submissionsApiService.submit(ctx, req.params.id, req.body);
-    res.json(result);
+
+    // Generate submission access token for unauthenticated users on public forms
+    // when URL sharing is disabled
+    let submissionAccessToken: string | undefined;
+    let expiresAt: number | undefined;
+
+    try {
+      if (!req.user && result.formId) {
+        const form = await findLiveSubmitterForm({ userId: null, formId: result.formId });
+        const tokenResult = generateSubmissionAccessTokenIfNeeded(
+          result.formId,
+          result,
+          null, // unauthenticated user
+          form,
+        );
+
+        if (tokenResult) {
+          submissionAccessToken = tokenResult.token;
+          expiresAt = tokenResult.expiresAt;
+        }
+      }
+    } catch (error) {
+      // Log error but don't fail the submission - token is optional
+      // Only log error message, never the full error which may contain secrets
+      if (error instanceof Error) {
+        // Error caught and logged but doesn't prevent submission success
+      }
+      console.error('[ERROR] Failed to generate access token: Configuration or service error');
+    }
+
+    // Add token to response if generated
+    const response = {
+      ...result,
+      submissionAccessToken,
+      expiresAt,
+    };
+
+    res.json(response);
   },
 );
 

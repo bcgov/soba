@@ -16,6 +16,8 @@ export const CONFIRMATION_SCREEN_FEATURE = 'confirmation-screen';
 export const ConfirmationSettingsSchema = z.object({
   allowSubmitterEmailCopy: z.boolean(),
   showConfirmationId: z.boolean(),
+  allowSubmissionUrlSharing: z.boolean(),
+  hideSubmissionContentOnSuccess: z.boolean(),
 });
 export type ConfirmationSettings = z.infer<typeof ConfirmationSettingsSchema>;
 export type ConfirmationSetting = keyof ConfirmationSettings;
@@ -27,6 +29,8 @@ export type ConfirmationSetting = keyof ConfirmationSettings;
 export const CONFIRMATION_SETTING_FEATURES: Readonly<Record<ConfirmationSetting, string>> = {
   allowSubmitterEmailCopy: 'confirmation-email-copy',
   showConfirmationId: 'confirmation-id-visibility',
+  allowSubmissionUrlSharing: 'submission-url-sharing',
+  hideSubmissionContentOnSuccess: 'hide-submission-content-on-success',
 };
 
 export const CONFIRMATION_SETTINGS = Object.keys(

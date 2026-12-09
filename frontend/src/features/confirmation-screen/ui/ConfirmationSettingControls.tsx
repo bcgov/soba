@@ -11,6 +11,8 @@ import type { ConfirmationScreenAvailability } from '../data/useConfirmationScre
 const CONTROLS: readonly { setting: ConfirmationSetting; testId: string }[] = [
   { setting: 'showConfirmationId', testId: 'show-confirmation-id' },
   { setting: 'allowSubmitterEmailCopy', testId: 'allow-email-copy' },
+  { setting: 'allowSubmissionUrlSharing', testId: 'allow-url-sharing' },
+  { setting: 'hideSubmissionContentOnSuccess', testId: 'hide-content-on-success' },
 ];
 
 /**
@@ -37,6 +39,11 @@ export default function ConfirmationSettingControls({
   const text: Record<ConfirmationSetting, { label: string; help: string }> = {
     showConfirmationId: { label: t.showConfirmationId, help: t.showConfirmationIdHelp },
     allowSubmitterEmailCopy: { label: t.allowEmailCopy, help: t.allowEmailCopyHelp },
+    allowSubmissionUrlSharing: { label: t.allowUrlSharing, help: t.allowUrlSharingHelp },
+    hideSubmissionContentOnSuccess: {
+      label: t.hideContentOnSuccess,
+      help: t.hideContentOnSuccessHelp,
+    },
   };
   const notificationsOff = !availability.notifications;
 

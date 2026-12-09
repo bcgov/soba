@@ -1222,6 +1222,10 @@
       "showConfirmationIdHelp": "The confirmation screen shows the submission's Confirmation ID.",
       "allowEmailCopy": "Let submitters email themselves a copy of their submission",
       "allowEmailCopyHelp": "Submitters can email themselves the Confirmation ID from the confirmation screen. The email does not include their answers.",
+      "allowUrlSharing": "Allow public URL sharing of submissions",
+      "allowUrlSharingHelp": "When enabled, anyone with the submission URL can view the submission after it is complete.",
+      "hideContentOnSuccess": "Hide submission answers on the confirmation screen",
+      "hideContentOnSuccessHelp": "When enabled, the confirmation screen shows only the confirmation message, not the submitted answers.",
       "notificationsOff": "Email is turned off here, so submitters are not offered a copy.",
       "loadError": "The confirmation screen settings could not be loaded."
     }

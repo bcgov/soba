@@ -62,8 +62,12 @@ export async function getSubmitFormVersionSchema(
 export async function getSubmitSubmissionSchema(
   token: string | undefined,
   submissionId: string,
+  options?: { headers?: Record<string, string> },
 ): Promise<FormType | null> {
-  const response = await sobaFetch(`/submit/submissions/${submissionId}/schema`, { token });
+  const response = await sobaFetch(`/submit/submissions/${submissionId}/schema`, {
+    token,
+    headers: options?.headers,
+  });
   if (response.status === 404) return null;
   return parseJson(response);
 }
@@ -207,8 +211,12 @@ export async function emailSubmitSubmissionCopy(
 export async function getSubmitSubmission(
   token: string | undefined,
   id: string,
+  options?: { headers?: Record<string, string> },
 ): Promise<SubmitSubmissionResponse> {
-  const response = await sobaFetch(`/submit/submissions/${id}`, { token });
+  const response = await sobaFetch(`/submit/submissions/${id}`, {
+    token,
+    headers: options?.headers,
+  });
   return parseJson(response);
 }
 
@@ -216,8 +224,12 @@ export async function getSubmitSubmission(
 export async function getSubmitSubmissionData(
   token: string | undefined,
   submissionId: string,
+  options?: { headers?: Record<string, string> },
 ): Promise<SubmissionDataDocument | null> {
-  const response = await sobaFetch(`/submit/submissions/${submissionId}/data`, { token });
+  const response = await sobaFetch(`/submit/submissions/${submissionId}/data`, {
+    token,
+    headers: options?.headers,
+  });
   if (response.status === 404) return null;
   return parseJson<SubmissionDataDocument>(response);
 }

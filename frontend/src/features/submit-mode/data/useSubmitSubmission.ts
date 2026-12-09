@@ -10,17 +10,25 @@ import {
 } from '@/src/shared/api/sobaApi';
 import { useMaybeAuthedSWR } from '@/src/shared/api/useAuthedSWR';
 import { classifyDataError } from '@/src/shared/api/dataError';
+import { useSubmissionAccessToken } from '@/src/features/submission-confirmation/hooks/useSubmissionAccessToken';
+import { getToken } from '@/src/features/submission-confirmation/services/tokenStorage';
 import type { Resource } from '@/src/shared/api/dataContracts';
 
 type SubmitSubmission = Awaited<ReturnType<typeof loadSubmitSubmission>>;
 
-async function loadSubmitSubmission(token: string | undefined, submissionId: string) {
+async function loadSubmitSubmission(
+  token: string | undefined,
+  submissionId: string,
+  accessToken?: string,
+) {
   // Submit-mode: read through the submit APIs regardless of sign-in so participants who are not
   // workspace members can still view.
-  const submission = await getSubmitSubmission(token, submissionId);
+  // Note: Access token (from sessionStorage) is passed through options if available
+  const options = accessToken ? { headers: { 'X-Submission-Token': accessToken } } : {};
+  const submission = await getSubmitSubmission(token, submissionId, options);
   const [schema, content] = await Promise.all([
-    getSubmitSubmissionSchema(token, submissionId),
-    getSubmitSubmissionData(token, submissionId),
+    getSubmitSubmissionSchema(token, submissionId, options),
+    getSubmitSubmissionData(token, submissionId, options),
   ]);
   return { submission, schema, content };
 }
@@ -34,13 +42,30 @@ export function useSubmitSubmission(submissionId: string): Resource<SubmitSubmis
   const [signedInHere, setSignedInHere] = useState(false);
   if (token && !signedInHere) setSignedInHere(true);
   const signedIn = signedInHere || !!token;
+
+  // Get access token from context (when available) for anonymous users on confirmation screen.
+  // Fall back to direct sessionStorage access if provider context is not available (e.g., in tests).
+  let accessToken: string | undefined;
+  try {
+    const contextToken = useSubmissionAccessToken();
+    accessToken = !signedIn ? (contextToken.token ?? undefined) : undefined;
+  } catch {
+    // Provider not available; try direct sessionStorage access as fallback
+    if (!signedIn) {
+      const tokenValue = getToken(submissionId);
+      accessToken = tokenValue ?? undefined;
+    }
+  }
+
   // Wait for Keycloak to answer before reading. Before init, "no token" is the default rather than
   // an answer. The identity is part of the key so signing in does not read the anonymous copy.
   const ready = initStarted && !initializing && !!submissionId;
 
   const { data, error, isLoading, mutate } = useMaybeAuthedSWR(
-    ready ? ['submit-submission', submissionId, signedIn ? 'user' : 'anonymous'] : null,
-    () => loadSubmitSubmission(tokenFor(signedIn), submissionId),
+    ready
+      ? ['submit-submission', submissionId, signedIn ? 'user' : 'anonymous', accessToken]
+      : null,
+    () => loadSubmitSubmission(tokenFor(signedIn), submissionId, accessToken),
   );
 
   const refresh = useCallback(async () => {

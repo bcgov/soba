@@ -31,7 +31,7 @@ export const registerSubmitterEmailCopyOpenApi = (registry: OpenAPIRegistry) => 
     responses: {
       202: {
         description:
-          'Queued: one email, English then French, with the form name and its confirmation ID. A signed-in requester also gets a link to the submission and, on a form that is not public, to their past submissions. Never its answers.',
+          'Queued: one email, English then French, with the form name and its confirmation ID. A signed-in requester also gets a link to the submission and, on a form that is not public, to their past submissions. An anonymous requester on a public form also gets a submission link (which is accessible to anyone with the link, since all anonymous users share the public identity). Never the submission answers.',
       },
       400: { description: 'Invalid body (one address, and nothing else)' },
       401: {

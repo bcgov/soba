@@ -95,7 +95,9 @@ describe('GET /submit/submissions/:id canEmailCopy', () => {
   // A public form's submitter reads through the public user's grant, and may ask too.
   it('offers it to the public user on a public form', async () => {
     mockRead.mockResolvedValue(
-      submittedWithCopy({ form: { audienceMode: 'public', permissions: [] } }),
+      submittedWithCopy({
+        form: { audienceMode: 'public', permissions: [], allowSubmissionUrlSharing: true },
+      }),
     );
     const res = await anonymous().get(`${BASE}/s1`);
     expect(res.status).toBe(200);

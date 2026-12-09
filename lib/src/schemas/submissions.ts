@@ -80,6 +80,8 @@ export const SubmissionRevisionInfoSchema = z.object({
 /** Save/submit response: the submission plus the revision this write produced. */
 export const SubmissionWriteResponseSchema = SubmissionResponseSchema.extend({
   revision: SubmissionRevisionInfoSchema,
+  submissionAccessToken: z.string().optional(),
+  expiresAt: z.number().optional(),
 });
 
 /**
@@ -92,6 +94,9 @@ export const SubmitSubmissionResponseSchema = SubmissionResponseSchema.extend({
   canContinue: z.boolean(),
   canEmailCopy: z.boolean(),
   showConfirmationId: z.boolean(),
+  hideSubmissionContentOnSuccess: z.boolean(),
+  submissionAccessToken: z.string().optional(),
+  expiresAt: z.number().optional(),
 });
 
 export type SubmissionRevisionInfo = z.infer<typeof SubmissionRevisionInfoSchema>;

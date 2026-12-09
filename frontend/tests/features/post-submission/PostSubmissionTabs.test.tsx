@@ -39,11 +39,21 @@ const OFF = { enabled: false, options: {} };
 const formView = { inherit: true, own: null, workspace: OFF, effective: OFF, version: 0 };
 
 const NO_CARD = {
-  settings: { allowSubmitterEmailCopy: false, showConfirmationId: false },
+  settings: {
+    allowSubmitterEmailCopy: false,
+    showConfirmationId: false,
+    allowSubmissionUrlSharing: false,
+    hideSubmissionContentOnSuccess: false,
+  },
   notifications: true,
 };
 const CARD = {
-  settings: { allowSubmitterEmailCopy: true, showConfirmationId: true },
+  settings: {
+    allowSubmitterEmailCopy: true,
+    showConfirmationId: true,
+    allowSubmissionUrlSharing: true,
+    hideSubmissionContentOnSuccess: true,
+  },
   notifications: true,
 };
 type FormTabProps = Partial<React.ComponentProps<typeof FormPostSubmissionTab>>;

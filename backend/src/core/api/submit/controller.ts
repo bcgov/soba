@@ -21,6 +21,7 @@ import { submissionReviewService } from '../submissions/reviewService';
 import { workspacesApiService } from '../workspaces/service';
 import { isEmailCopyAvailable } from '../../../features/submitter-email-copy/availability';
 import { isConfirmationSettingAvailable } from '../../../features/form-settings/confirmation/availability';
+import { generateSubmissionAccessTokenIfNeeded } from '../../../features/submission-confirmation-metadata/tokenGeneration';
 import type { Request, RequestHandler } from 'express';
 import { ListMyFormsQuerySchema, ListMySubmissionsQuerySchema } from './schema';
 
@@ -82,13 +83,52 @@ export const getSubmitSubmission = asyncHandler(async (req: Request, res: Respon
   // Shown unless the form hides it where its setting is available.
   const showConfirmationId =
     form.showConfirmationId || !(await isConfirmationSettingAvailable('showConfirmationId', scope));
-  res.json({
+
+  // Generate submission access token if needed for unauthenticated users on public forms
+  // when URL sharing is disabled
+  let submissionAccessToken: string | undefined;
+  let expiresAt: number | undefined;
+
+  try {
+    if (!req.user) {
+      const tokenResult = generateSubmissionAccessTokenIfNeeded(
+        form.id,
+        submission,
+        null, // unauthenticated user
+        form,
+      );
+
+      if (tokenResult) {
+        submissionAccessToken = tokenResult.token;
+        expiresAt = tokenResult.expiresAt;
+      }
+    }
+  } catch (error) {
+    // Log error but don't fail the response - token is optional
+    // Only log a safe message, never the full error which may contain secrets
+    if (error instanceof Error) {
+      // Error caught and logged but doesn't prevent response success
+    }
+    console.error('[ERROR] Failed to generate access token: Configuration or service error');
+  }
+
+  const response: Record<string, unknown> = {
     ...toSubmissionDto(submission),
     reviewLabel: access.reviewStatus,
     canContinue: canContinueSubmission(access, form, resolveCaller(req)),
     canEmailCopy,
     showConfirmationId,
-  });
+    hideSubmissionContentOnSuccess: form.hideSubmissionContentOnSuccess,
+  };
+
+  // Only include the token in the response if one was generated
+  // The frontend will extract it and store it in sessionStorage
+  if (submissionAccessToken && expiresAt) {
+    response.submissionAccessToken = submissionAccessToken;
+    response.expiresAt = expiresAt;
+  }
+
+  res.json(response);
 });
 
 export const getSubmitSubmissionData = asyncHandler(async (req: Request, res: Response) => {
