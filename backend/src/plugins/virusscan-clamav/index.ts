@@ -13,10 +13,12 @@ const CODE = 'virusscan-clamav';
 const DEFAULT_URL = 'localhost:3310';
 const DEFAULT_PORT = 3310;
 const DEFAULT_TIMEOUT_MS = 60000;
+const MAX_REPLY_LENGTH = 200;
 
 interface ClamScanResponse {
   isInfected: boolean | null;
   viruses: string[];
+  resultString?: string;
 }
 
 /** clamd is raw TCP, not HTTP — the "URL" is a host:port endpoint. Tolerates a
@@ -39,10 +41,17 @@ function resultFromError(err: unknown): ScanResult | null {
 }
 
 function toScanResult(res: ClamScanResponse): ScanResult {
-  if (res.isInfected) {
+  if (res.isInfected === true) {
     return { verdict: 'infected', viruses: res.viruses ?? [], scannerCode: CODE };
   }
-  return { verdict: 'clean', viruses: [], scannerCode: CODE };
+  if (res.isInfected === false) {
+    return { verdict: 'clean', viruses: [], scannerCode: CODE };
+  }
+  const reply = (res.resultString ?? '').replaceAll('\0', '').trim().slice(0, MAX_REPLY_LENGTH);
+  const message = reply
+    ? `ClamAV scan ended without a verdict: ${reply}`
+    : 'ClamAV scan ended without a verdict (empty reply)';
+  return { verdict: 'error', viruses: [], scannerCode: CODE, message };
 }
 
 function createClamavVirusScanAdapter(config: PluginConfigReader): VirusScanAdapter {
