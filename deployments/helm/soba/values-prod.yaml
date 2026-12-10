@@ -4,6 +4,13 @@ global:
   hostBase: submit
 
 backend:
+  # Integration API v2 through the Gold APS gateway. The chart sets the audience to
+  # <release>-integrations-v2, the Kong service the gateway check publishes.
+  integrationGateway:
+    issuer: https://aps-jwks-upstream-jwt.api.gov.bc.ca
+    jwksUri: https://aps-jwks-upstream-jwt.api.gov.bc.ca/certs
+    clientIdClaim: consumername
+    publicUrl: https://soba-prod.api.gov.bc.ca/integrations/v2
   # Development data generator: stated explicitly rather than left to the default.
   features:
     api-keys: "enabled"
@@ -64,6 +71,7 @@ backend:
     apsCredentialIssuerV3:
       apiBaseUrl: https://api.gov.bc.ca/ds/api/v3
       gatewayId: "gw-6cd63"
+      environmentAppId: "50CC76F8"
       tokenUrl: https://authz.apps.gov.bc.ca/auth/realms/aps/protocol/openid-connect/token
   documentGeneration:
     cdogsV2:
