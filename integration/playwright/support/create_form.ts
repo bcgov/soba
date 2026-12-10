@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import dictionaries from '../../../frontend/dictionaries/en.json';
+import { gotoWithRetry, openAuthenticatedPage } from './open_authenticated_page';
 
 const WORKSPACE_NAME = 'Team workspace';
 
@@ -41,7 +42,7 @@ async function ensureTeamWorkspace(page: Page) {
       responseUrl.searchParams.get('q') === WORKSPACE_NAME
     );
   });
-  await page.goto(url.toString());
+  await gotoWithRetry(page, url.toString());
   const response = await searchResponse;
   expect(response.ok(), 'Workspace search must succeed before deciding to create one').toBe(true);
   const result: { items: { name: string }[] } = await response.json();
@@ -63,7 +64,7 @@ async function ensureTeamWorkspace(page: Page) {
 }
 
 export async function createForm({ page, title }: { page: Page; title: string }): Promise<string> {
-  await page.goto('');
+  await openAuthenticatedPage(page, '');
 
   const workspaceModal = page.getByRole('dialog', {
     name: /Default Workspace Setup/i,

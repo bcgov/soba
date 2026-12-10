@@ -1,8 +1,9 @@
 import { test, expect } from '../fixtures/test';
 import AxeBuilder from '@axe-core/playwright';
+import { gotoWithRetry } from '../support/open_authenticated_page';
 
 test('page exposes core accessibility landmarks and skip navigation', async ({ page }) => {
-  await page.goto('');
+  await gotoWithRetry(page, '');
   await expect(page.getByRole('banner')).toBeVisible();
   await expect(page.locator('main#main-content')).toBeVisible();
   const skipLink = page.locator('a[href="#main-content"]').first();
@@ -15,7 +16,7 @@ test('page exposes core accessibility landmarks and skip navigation', async ({ p
 });
 
 test('footer reports the application version', async ({ page }) => {
-  await page.goto('');
+  await gotoWithRetry(page, '');
   const version = page.getByTestId('app-version');
   await expect(version).toContainText('Version');
   // Label plus semver with optional prerelease and build metadata, e.g.
@@ -24,7 +25,7 @@ test('footer reports the application version', async ({ page }) => {
 });
 
 test('home page has no critical a11y violations', async ({ page }) => {
-  await page.goto('');
+  await gotoWithRetry(page, '');
   const accessibilityScanResults = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa'])
     .analyze();
