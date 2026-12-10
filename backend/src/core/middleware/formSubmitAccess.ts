@@ -37,10 +37,12 @@ export const accessDenial = (req: Request, message: string, code?: ApiErrorCode)
 const CHANGE_DENIED = 'Not authorized to change this submission';
 // An email copy is refused to a caller exactly when a read is.
 const READ_DENIED = 'Not authorized to access this submission';
+export const FILE_ACCESS_DENIED = 'Not authorized to access this file';
 
 const DENIAL_MESSAGES: Record<SubmitterOperationCode, string> = {
   open: 'Not authorized to submit this form',
   read: READ_DENIED,
+  download: FILE_ACCESS_DENIED,
   write: CHANGE_DENIED,
   upload: CHANGE_DENIED,
   deleteFile: CHANGE_DENIED,

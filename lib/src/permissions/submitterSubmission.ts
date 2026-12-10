@@ -184,6 +184,12 @@ export const canUploadSubmissionFile = (
   caller: AccessCaller,
 ): boolean => isAllowed(uploadStatusOf(submission, form, caller));
 
+/** A file download: a signed-in caller with a read grant. */
+export const canDownloadSubmissionFile = (
+  submission: SubmissionAccessFacts,
+  caller: AccessCaller,
+): boolean => isIdentifiedCaller(caller) && canReadSubmission(submission);
+
 /**
  * A file delete: a write while its submitters can edit it; once submitted, only the form's update
  * permission; in any other state, no one. While revising, a file the answers from before it may hold
