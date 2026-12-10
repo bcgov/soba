@@ -1058,6 +1058,7 @@
     "edit_closed": "Only a submitted submission can be changed by staff. A submission sent back for revision is its submitters’ to change.",
     "drafts_disabled": "Drafts are not turned on for this form.",
     "drafts_public": "Drafts cannot be saved on a public form.",
+    "submission_closed": "This submission has already been submitted and can no longer be changed.",
     "upload_closed": "Files can no longer be added to this submission.",
     "delete_closed": "This draft has been submitted and can no longer be deleted.",
     "not_published": "This form is not accepting submissions.",

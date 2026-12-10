@@ -2,6 +2,7 @@
 
 import { useCallback, useRef } from 'react';
 import { v7 as uuidv7 } from 'uuid';
+import { ApiErrorCodes } from '@soba/lib';
 import {
   getSubmitFillBundle,
   saveSobaFormSubmission,
@@ -19,8 +20,8 @@ type WriteKind = 'save' | 'submit';
  * The writes of one fill session, sent as the session started: a signed-in session never writes
  * anonymously. Mints a revision id per answers, one slot for saves and one for submits, and reuses it
  * only when the last attempt of that kind got no response or a server failure, so a retry replays
- * rather than forks. Maps a pending revision to a held outcome carrying its reason (`conflict`, or
- * `closed` for an already-submitted record).
+ * rather than forks. Maps a pending revision or a 409 `submission_closed` refusal to a held outcome
+ * carrying its reason (`conflict`, or `closed` for an already-submitted record).
  */
 export function useSubmissionWriter(submissionId: string, signedIn: boolean) {
   const { tokenFor } = useCallToken();
@@ -67,11 +68,33 @@ export function useSubmissionWriter(submissionId: string, signedIn: boolean) {
       ? { status: 'held', reason: value.revision.reason }
       : { status: 'applied', value };
 
+  const sendWrite = useCallback(
+    async (
+      kind: WriteKind,
+      data: Record<string, unknown>,
+      baseRevisionId: string,
+    ): Promise<WriteOutcome<SubmissionWriteResponse>> => {
+      try {
+        return toOutcome(await send(kind, data, baseRevisionId));
+      } catch (err) {
+        if (
+          err instanceof ApiError &&
+          err.status === 409 &&
+          err.code === ApiErrorCodes.submission_closed
+        ) {
+          return { status: 'held', reason: 'closed' };
+        }
+        throw err;
+      }
+    },
+    [send],
+  );
+
   const save = useCallback(
     async (data: Record<string, unknown>, baseRevisionId: string) => {
-      const value = await send('save', data, baseRevisionId);
-      const outcome = toOutcome(value);
+      const outcome = await sendWrite('save', data, baseRevisionId);
       if (outcome.status !== 'applied') return outcome;
+      const { value } = outcome;
       // A replayed save reports where it first landed; the record may have been submitted, or saved
       // again elsewhere, since.
       if (value.workflowState === SubmissionWorkflowState.submitted)
@@ -81,13 +104,13 @@ export function useSubmissionWriter(submissionId: string, signedIn: boolean) {
       }
       return outcome;
     },
-    [send],
+    [sendWrite],
   );
 
   const submit = useCallback(
-    async (data: Record<string, unknown>, baseRevisionId: string) =>
-      toOutcome(await send('submit', data, baseRevisionId)),
-    [send],
+    (data: Record<string, unknown>, baseRevisionId: string) =>
+      sendWrite('submit', data, baseRevisionId),
+    [sendWrite],
   );
 
   // Re-read the head after a held write, so the caller can write over it or, if the record is now

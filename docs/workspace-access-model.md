@@ -363,16 +363,16 @@ one guard decides; open reads its form once with `findLiveSubmitterForm`. File u
 reads and deletes, and document generation make the same read and decide by the same rules;
 `services/submitterAccess.ts` maps each operation to its rule:
 
-| operation                                | needs                                                                                     |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `open`                                   | `submission_create` on the form (`hasFormSubmitAccess`)                                   |
-| `read`: confirmation, data, schema, fill | an active grant                                                                           |
-| `download`: a file                       | a signed-in caller with an active grant                                                   |
-| `write`: save, submit                    | an active grant and `submission_create` on the form                                       |
-| `upload`: a file                         | `write`, on an opened or draft submission                                                 |
-| `deleteFile`                             | `write` on an opened or draft submission; once submitted, `submission_update` on the form |
-| `render`: print, template list           | an active grant and `document_template_read` on the form                                  |
-| `delete`: the caller's own submission    | a signed-in caller with an active owner grant                                             |
+| operation                                | needs                                                                                                                |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `open`                                   | `submission_create` on the form (`hasFormSubmitAccess`)                                                              |
+| `read`: confirmation, data, schema, fill | an active grant                                                                                                      |
+| `download`: a file                       | a signed-in caller with an active grant                                                                              |
+| `write`: save, submit                    | an active grant and `submission_create` on the form; an anonymous caller writes only while opened, draft or revising |
+| `upload`: a file                         | `write`, on an opened or draft submission                                                                            |
+| `deleteFile`                             | `write` on an opened or draft submission; once submitted, `submission_update` on the form                            |
+| `render`: print, template list           | an active grant and `document_template_read` on the form                                                             |
+| `delete`: the caller's own submission    | a signed-in caller with an active owner grant                                                                        |
 
 Owners and collaborators have the same access, except that only an owner deletes. A submitter
 deletes only an opened or draft submission; a submitted one is a 409. `@soba/lib` holds those states
@@ -389,9 +389,12 @@ template uploaded for that print through `/design/print-upload/:id` with `submis
 as well.
 
 A repeated write gets its recorded answer before these rules run, so a retry keeps its answer after
-the form's settings change. A save or submit whose revision id the caller already recorded on the
-submission answers where it landed, given an active grant; the same id from another actor or event
-is a 409. An open of an id the caller already owns, on the same form, answers that submission.
+the form's settings change or the submission closes. A save or submit whose revision id the caller
+already recorded on the submission answers where it landed, given an active grant; the same id from
+another actor or event is a 409. An anonymous write with a new revision id to a non-editable
+submission is refused with 409 (`submission_closed`); a signed-in caller's late write may still be
+kept as pending. An open of an id the caller already owns, on the same form, answers that
+submission.
 
 `GET /submit/submissions/mine` lists the draft and submitted submissions the caller holds an active
 grant on, across every workspace, with the caller's role on each. Submissions on a deleted form or

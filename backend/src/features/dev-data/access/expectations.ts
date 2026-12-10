@@ -53,7 +53,10 @@ export interface SubmissionExpectation {
   read: PersonaKey[];
   /** Downloads an attached file: a signed-in caller with a read grant. */
   download: PersonaKey[];
-  /** The write rule save and submit share. The request can still refuse or hold the write. */
+  /**
+   * The write rule save and submit share. The request can still hold a signed-in caller's write as
+   * pending.
+   */
   write: PersonaKey[];
   /** Uploads a file: the write rule, before it is submitted. */
   upload: PersonaKey[];
@@ -364,12 +367,12 @@ export const SUBMISSION_EXPECTATIONS: Record<CoverageSubmissionKey, SubmissionEx
     delete: ['submitter'],
   },
   // The public user owns every anonymous submission; any anonymous caller holding the id passes,
-  // except file download.
+  // except file download and a write once it is submitted.
   anonymousSubmitted: {
     mine: [],
     read: ['anonymous'],
     download: [],
-    write: ['anonymous'],
+    write: [],
     upload: [],
     fileDelete: ['admin'],
     render: ['anonymous'],

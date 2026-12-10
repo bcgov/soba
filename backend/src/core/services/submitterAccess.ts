@@ -5,11 +5,11 @@ import {
   canReadSubmission,
   canRenderSubmission,
   canUploadSubmissionFile,
-  canWriteSubmission,
   emailCopyStatusOf,
   ownDeleteStatusOf,
   reviseStatusOf,
   SubmissionChangeStatus,
+  writeStatusOf,
 } from '@soba/lib';
 import { Permissions } from '../db/codes';
 import {
@@ -63,7 +63,9 @@ const SUBMISSION_RULES: Record<
 > = {
   read: ({ access }) => canReadSubmission(access),
   download: ({ access }, caller) => canDownloadSubmissionFile(access, caller),
-  write: ({ access, form }, caller) => canWriteSubmission(access, form, caller),
+  // Closed for an anonymous caller once submitted; a signed-in late write is held as pending.
+  write: ({ access, form }, caller) =>
+    writeStatusOf(access, form, caller).status === SubmissionChangeStatus.allowed,
   upload: ({ access, form }, caller) => canUploadSubmissionFile(access, form, caller),
   deleteFile: ({ access, form }, caller) => canDeleteSubmissionFile(access, form, caller),
   render: ({ access, form }, caller) => canRenderSubmission(access, form, caller),

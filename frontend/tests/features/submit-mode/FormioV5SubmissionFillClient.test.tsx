@@ -802,6 +802,21 @@ describe('FormioV5SubmissionFillClient', () => {
       expect(h.replace).toHaveBeenCalledWith('/en/submission/sub-1');
       expect(h.replace).not.toHaveBeenCalledWith('/en/submission/sub-1/success');
     });
+
+    it('redirects to the submission view with the already-submitted notice on 409 submission_closed', async () => {
+      h.submitSobaFormSubmission.mockRejectedValue(
+        new ApiError(
+          'Submission is submitted and can no longer be changed',
+          409,
+          'submission_closed',
+        ),
+      );
+      await renderReady();
+      await submit({ a: 1 });
+      expect(notices()).toContain('Already submitted.');
+      expect(h.replace).toHaveBeenCalledWith('/en/submission/sub-1');
+      expect(h.replace).not.toHaveBeenCalledWith('/en/submission/sub-1/success');
+    });
   });
 
   describe('save draft', () => {
