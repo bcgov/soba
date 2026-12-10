@@ -128,8 +128,8 @@ export const canReadSubmission = (submission: SubmissionAccessFacts): boolean =>
   submission.role !== null;
 
 /**
- * Save or submit: a grant and the form's submit permission. The submission's state and the form's
- * published version do not count.
+ * Write grant: an active grant and the form's submit permission. State does not count here;
+ * `writeStatusOf` adds the closed-state check for anonymous callers.
  */
 export const canWriteSubmission = (
   submission: SubmissionAccessFacts,
@@ -165,6 +165,22 @@ export const canSaveDraftOnSubmission = (
   caller: AccessCaller,
 ): boolean => isAllowed(saveDraftStatusOf(submission, form, caller));
 
+/**
+ * A save or submit: a write grant, and for an anonymous caller an editable submission. A signed-in
+ * caller's late write on a closed submission is allowed here and kept as pending by the write gate.
+ */
+export const writeStatusOf = (
+  submission: SubmissionAccessFacts,
+  form: FormAccessFacts,
+  caller: AccessCaller,
+): SubmissionChange => {
+  if (!canWriteSubmission(submission, form, caller)) return denied(ApiErrorCodes.write_denied);
+  if (!isIdentifiedCaller(caller) && !isSubmissionEditable(submission.workflowState)) {
+    return closed(ApiErrorCodes.submission_closed);
+  }
+  return ALLOWED;
+};
+
 /** A file upload: a write, then the submission still editable by its submitters. */
 export const uploadStatusOf = (
   submission: SubmissionAccessFacts,
@@ -183,6 +199,12 @@ export const canUploadSubmissionFile = (
   form: FormAccessFacts,
   caller: AccessCaller,
 ): boolean => isAllowed(uploadStatusOf(submission, form, caller));
+
+/** A file download: a signed-in caller with a read grant. */
+export const canDownloadSubmissionFile = (
+  submission: SubmissionAccessFacts,
+  caller: AccessCaller,
+): boolean => isIdentifiedCaller(caller) && canReadSubmission(submission);
 
 /**
  * A file delete: a write while its submitters can edit it; once submitted, only the form's update

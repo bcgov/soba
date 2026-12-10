@@ -20,7 +20,7 @@ const mockRead = jest.mocked(findSubmitterSubmission);
 
 const caller = { actorId: 'u1', idpCode: 'idir' };
 const target = { workspaceId: 'ws1', formId: 'f1', submissionId: 's1' };
-const { read, write, upload, deleteFile, render } = SubmitterOperation;
+const { read, download, write, upload, deleteFile, render } = SubmitterOperation;
 const NO_PERMISSIONS = { form: { permissions: [] } };
 const UPDATE = { form: { permissions: [Permissions.submission_update] } };
 const CREATE_ONLY = { form: { permissions: [Permissions.submission_create] } };
@@ -49,6 +49,8 @@ describe('isSubmitterAllowed', () => {
   const matrix: [SubmitterOperationCode, Parameters<typeof storedSubmission>[0], boolean][] = [
     [read, {}, true],
     [read, { role: null }, false],
+    [download, {}, true],
+    [download, { role: null }, false],
     [write, {}, true],
     [write, NO_PERMISSIONS, false],
     [write, { role: null }, false],
@@ -85,12 +87,29 @@ describe('isSubmitterAllowed', () => {
     expect(mockRead).toHaveBeenCalledWith({ submissionId: 's1', actorId: 'u1', idpCode: 'idir' });
   });
 
-  it('refuses the public user a delete of the anonymous submission it owns', async () => {
-    mockRead.mockResolvedValue(storedSubmission());
+  it('refuses the public user a delete, file download, or closed write, while allowing a revising write', async () => {
     const publicCaller = { actorId: 'public-user', idpCode: 'public' };
+    mockRead.mockResolvedValue(storedSubmission());
     await expect(isSubmitterAllowed(SubmitterOperation.delete, target, publicCaller)).resolves.toBe(
       false,
     );
+    await expect(isSubmitterAllowed(download, target, publicCaller)).resolves.toBe(false);
+
+    mockRead.mockResolvedValue(
+      storedSubmission({
+        workflowState: 'submitted',
+        form: { audienceMode: 'public', permissions: [] },
+      }),
+    );
+    await expect(isSubmitterAllowed(write, target, publicCaller)).resolves.toBe(false);
+
+    mockRead.mockResolvedValue(
+      storedSubmission({
+        workflowState: 'revising',
+        form: { audienceMode: 'public', permissions: [] },
+      }),
+    );
+    await expect(isSubmitterAllowed(write, target, publicCaller)).resolves.toBe(true);
   });
 
   it('refuses an operation on a submission that is not live', async () => {

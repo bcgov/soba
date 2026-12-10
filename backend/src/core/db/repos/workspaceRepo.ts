@@ -1,4 +1,4 @@
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, ilike, ne } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { ApiErrorCodes } from '@soba/lib';
 import {
@@ -13,6 +13,7 @@ import {
   WorkspaceStatus,
 } from '../codes';
 import { db, type DbOrTx } from '../client';
+import { exactPattern } from '../listSort';
 import { isUniqueViolationOn } from '../pgError';
 import {
   appUsers,
@@ -54,7 +55,7 @@ export const workspaceNameExistsForKindAndOrg = async (
       and(
         eq(workspaces.kind, kind),
         eq(workspaces.org, org),
-        sql`lower(${workspaces.name}) = lower(${name})`,
+        ilike(workspaces.name, exactPattern(name)),
         ...(exceptId ? [ne(workspaces.id, exceptId)] : []),
       ),
     )

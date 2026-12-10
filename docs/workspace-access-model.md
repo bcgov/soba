@@ -205,20 +205,52 @@ the submit role.
 
 ### Form-level overrides
 
-A form can override a workspace group's membership for itself. A new form overrides nothing and
-inherits every group, so a change to a workspace group reaches every form that has not overridden it.
+A form can change a workspace group's members for itself: put someone in the group on that form, or
+take one of the group's workspace members out of it there. A new form changes nothing, so it has
+every workspace group as it is, and a change to a workspace group reaches every form; on a form that
+changed the group, it reaches everyone the form did not add or take out.
 
-- `form_group_override` - one active row per (form, group) marks an explicit override.
+- `form_group_override` - one active row per (form, group) the form changes.
 - `form_group_override_member` - the override's members, with the same `member_kind` references and
-  constraints as `workspace_group_membership`.
+  constraints as `workspace_group_membership`, and an `effect`: `add` puts the member in the group on
+  the form, `remove` takes a workspace member of the group out of it there.
 
-An override replaces the group's whole membership for that form; roles stay on the workspace group.
-Returning to inherit sets the override `inactive` and deletes its members.
+Roles stay on the workspace group. An override left with no members is set `inactive`.
 `effectiveGroups` in `formAccessRepo.ts` resolves, per form, the groups a user is an effective
-member of: each active group's override members where the form has an active override, otherwise the
-workspace group's members.
+member of: the workspace group's members less the form's `remove` rows, plus its `add` rows.
 
-No API writes overrides yet.
+The form's **Permissions** tab writes them through `/design/forms/:id/permissions`, gated by
+`requireFormPermissions(['*'])`, so only the form's administrators see or change it:
+
+| method  | path                                                 | effect                                                                                           |
+| ------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `GET`   | `/design/forms/:id/permissions`                      | the people with a place in a group on the form, each group with its source                       |
+| `GET`   | `/design/forms/:id/permissions/groups`               | the workspace's active groups, to choose from                                                    |
+| `GET`   | `/design/forms/:id/permissions/:membershipId`        | one person and their groups on the form                                                          |
+| `POST`  | `/design/forms/:id/permissions`                      | put a user in `groupIds` on the form, keeping the groups they have there                         |
+| `PATCH` | `/design/forms/:id/permissions/:membershipId/groups` | add or remove groups for the person on the form; unlisted groups are left as they are            |
+
+Each group in a row has a `source`: `workspace` (the workspace group has them), `added` (the form
+added them) or `removed` (the workspace group has them and the form took them out). The list's `q`
+matches the person's name or email, a group name, or a permission code or role name of a group they
+are in on the form; a group holding `*` matches any permission. A user added who has no workspace
+membership joins the workspace as a `viewer` in no workspace group, so they hold nothing on its
+other forms. Adding a user whose workspace membership is `inactive` is refused with 409
+`member_inactive`, so form administrators cannot undo a workspace manager's removal. The writes only
+add or remove `form_group_override_member` rows; they never change a workspace group.
+
+A workspace `owner` cannot be removed from `Form administrators` at the workspace level or via a
+form override (refused with 409 `owner_form_admin_protected`), so no form administrator can lock
+the workspace owner out of a form and workspace-level member removals are never blocked by form
+overrides. In addition, a form-level removal that leaves a form without an active member who holds
+`*` on it and has signed in at least once is refused with 409 `form_admin_required` (a form that
+had no such member before the write is not held to it).
+
+Removing a member from the workspace (`removeWorkspaceAccess`) deactivates all of their
+`form_group_override_member` rows, so a later re-add starts with no form overrides. Editing a
+member's workspace groups leaves existing form-level `add` and `remove` rows intact: a form-level
+`remove` still applies if the member leaves the workspace group and is later re-added to it, and a
+form-level `add` remains effective if the member is later removed from the workspace group.
 
 The submit surface reads overrides: `hasFormSubmitAccess({workspaceId, formId}, ...)` reads the
 form's facts with `findSubmitterFormFacts` in `submitterFormRepo.ts`, whose permissions follow the
@@ -322,7 +354,7 @@ needs a form permission. `submission_participant` holds one row per grant: `user
 or `collaborator`), `status` (`active` or `inactive`), `granted_by`, and `revoked_by`/`revoked_at`. A
 grant is revoked, never deleted, so the rows are the access history. Opening a submission makes the
 opener its owner. The shared public user owns anonymous submissions, so any anonymous caller holding
-the id has access to those.
+the id has access to those except file downloads, which require sign-in.
 
 The rules are pure functions in `@soba/lib` (`permissions/submitterSubmission.ts`), and the browser
 runs the same functions. A submit route on one submission reads it once with
@@ -331,33 +363,38 @@ one guard decides; open reads its form once with `findLiveSubmitterForm`. File u
 reads and deletes, and document generation make the same read and decide by the same rules;
 `services/submitterAccess.ts` maps each operation to its rule:
 
-| operation                                               | needs                                                                                     |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `open`                                                  | `submission_create` on the form (`hasFormSubmitAccess`)                                   |
-| `read`: confirmation, data, schema, fill, file download | an active grant                                                                           |
-| `write`: save, submit                                   | an active grant and `submission_create` on the form                                       |
-| `upload`: a file                                        | `write`, on an opened or draft submission                                                 |
-| `deleteFile`                                            | `write` on an opened or draft submission; once submitted, `submission_update` on the form |
-| `render`: print, template list                          | an active grant and `document_template_read` on the form                                  |
-| `delete`: the caller's own submission                   | a signed-in caller with an active owner grant                                             |
+| operation                                | needs                                                                                                                |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `open`                                   | `submission_create` on the form (`hasFormSubmitAccess`)                                                              |
+| `read`: confirmation, data, schema, fill | an active grant                                                                                                      |
+| `download`: a file                       | a signed-in caller with an active grant                                                                              |
+| `write`: save, submit                    | an active grant and `submission_create` on the form; an anonymous caller writes only while opened, draft or revising |
+| `upload`: a file                         | `write`, on an opened or draft submission                                                                            |
+| `deleteFile`                             | `write` on an opened or draft submission; once submitted, `submission_update` on the form                            |
+| `render`: print, template list           | an active grant and `document_template_read` on the form                                                             |
+| `delete`: the caller's own submission    | a signed-in caller with an active owner grant                                                                        |
 
 Owners and collaborators have the same access, except that only an owner deletes. A submitter
 deletes only an opened or draft submission; a submitted one is a 409. `@soba/lib` holds those states
 and the rules the routes decide with; My Submissions applies them to each row and the form facts
 read with it (`canContinueSubmission`, `canDeleteOwnSubmission`), so a row offers Continue only when
 the caller can still write it and Delete only when they can delete it. The public user's ownership
-grants no delete, because every anonymous caller shares it. Design routes do not use these rules;
-staff read, delete and print submissions through form permissions. Staff download a submission's
-files through `/design/submissions/:id/files/:fileId` with `submission_read`, and a package of a
-submission through `/design/submissions/:id/packages/:jobId/file` with `submission_read`, while the
-`post-submission-email-package` feature is available for the form. Staff print through
-`/design/submissions/:id/{templates,print}` with `submission_read`, and with a template uploaded for
-that print through `/design/print-upload/:id` with `submission_print_upload` as well.
+grants no delete or file download, because every anonymous caller shares it. Design routes do not
+use these rules; staff read, delete and print submissions through form permissions. Staff download a
+submission's files through `/design/submissions/:id/files/:fileId` with `submission_read`, and a
+package of a submission through `/design/submissions/:id/packages/:jobId/file` with
+`submission_read`, while the `post-submission-email-package` feature is available for the form.
+Staff print through `/design/submissions/:id/{templates,print}` with `submission_read`, and with a
+template uploaded for that print through `/design/print-upload/:id` with `submission_print_upload`
+as well.
 
 A repeated write gets its recorded answer before these rules run, so a retry keeps its answer after
-the form's settings change. A save or submit whose revision id the caller already recorded on the
-submission answers where it landed, given an active grant; the same id from another actor or event
-is a 409. An open of an id the caller already owns, on the same form, answers that submission.
+the form's settings change or the submission closes. A save or submit whose revision id the caller
+already recorded on the submission answers where it landed, given an active grant; the same id from
+another actor or event is a 409. An anonymous write with a new revision id to a non-editable
+submission is refused with 409 (`submission_closed`); a signed-in caller's late write may still be
+kept as pending. An open of an id the caller already owns, on the same form, answers that
+submission.
 
 `GET /submit/submissions/mine` lists the draft and submitted submissions the caller holds an active
 grant on, across every workspace, with the caller's role on each. Submissions on a deleted form or

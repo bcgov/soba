@@ -92,7 +92,7 @@ export const filesService = {
 
   /**
    * Fetch a file for a caller, scoped to its owning submission: the file must belong to a still-present
-   * submission, and the caller must be allowed to read it. 'notfound' when missing / no live owning
+   * submission, and the caller must be allowed to download it. 'notfound' when missing / no live owning
    * submission; 'denied' when unauthorized; 'unavailable' when storage does not have the bytes.
    */
   async getForCaller(
@@ -102,7 +102,7 @@ export const filesService = {
     const attachment = await findAttachment(id, caller);
     if (!attachment) return 'notfound';
     const { record, loaded } = attachment;
-    if (!allowsSubmitterOperation(SubmitterOperation.read, loaded, caller)) return 'denied';
+    if (!allowsSubmitterOperation(SubmitterOperation.download, loaded, caller)) return 'denied';
     return openRecord(record);
   },
 

@@ -83,18 +83,19 @@ prefix.
 `fileStore` (`backend/src/core/services/fileStore.ts`) writes and deletes files for every feature.
 
 An upload is virus scanned when the `antivirus` feature is on, then stored, then its `soba.file` row
-and the feature's link row are written in one transaction. An infected file is refused with 422 and
-an unavailable scanner with 503; neither is stored. If the rows fail, the stored bytes are deleted.
-Uploads are multipart with one file, whose name is at most 255 UTF-8 bytes.
+and the feature's link row are written in one transaction. An infected file is refused with 422. A
+file is refused with 503 when the scanner is unavailable or the scan ends without a verdict. Neither
+is stored. If the rows fail, the stored bytes are deleted. Uploads are multipart with one file,
+whose name is at most 255 UTF-8 bytes.
 
 A delete removes the rows, then the bytes. A file shared by several links is deleted only when its
 last link goes. A failed byte delete is logged and leaves the bytes unreferenced.
 
 Downloads go through `sendStoredFile`. PDF, PNG, JPEG, GIF and WebP can be shown inline; plain
 text, CSV, Microsoft Office and OpenDocument files download as attachments. Both keep their declared
-type. Anything else downloads as `application/octet-stream`. Every download sends
-`X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox; default-src 'none'`. A file
-whose bytes are missing returns 503.
+type. Anything else downloads as `application/octet-stream`. Every download (streamed or redirect)
+sends `Cache-Control: private, no-store`; streamed files also send `X-Content-Type-Options: nosniff`
+and `Content-Security-Policy: sandbox; default-src 'none'`. A file whose bytes are missing returns 503.
 
 `pnpm db:dev-data --purge` and `--reset` delete the stored bytes of the files they remove, so they
 need the backend's storage settings. Files on a profile they cannot resolve are skipped and counted.
@@ -109,11 +110,14 @@ Feature `files`. An attachment belongs to one submission through `submission_fil
 | `GET /api/v1/files/:id`    | download                                                                                |
 | `DELETE /api/v1/files/:id` | delete                                                                                  |
 
-The routes take anonymous and signed-in callers and need `submit-mode`. Access comes from the owning
-submission (see [Submission participants](workspace-access-model.md#submission-participants)):
-`read` to download, `write` to upload or delete while it is in progress, and `submission_update` on
-the form to delete from a submitted one. A file whose submission is deleted returns 404 and keeps
-its rows and bytes.
+Responses on the `/api/v1/files` surface carry `X-Robots-Tag: noindex, nofollow` (set ahead of
+`apiRateLimit`, after app-wide CORS and global rate limiting). The routes need `submit-mode`; upload
+and delete take anonymous and signed-in callers, while `GET /api/v1/files/:id` requires a signed-in
+caller and refuses anonymous callers with 401 before looking up the file. Access comes from the
+owning submission (see [Submission participants](workspace-access-model.md#submission-participants)):
+`download` (a signed-in caller with a read grant) to download, `write` to upload or delete while it
+is in progress, and `submission_update` on the form to delete from a submitted one. A file whose
+submission is deleted returns 404 and keeps its rows and bytes.
 
 Staff download an attachment through `GET /api/v1/design/submissions/:id/files/:fileId`, which
 needs sign-in, `design-mode`, the `files` feature and `submission_read` on the form. A file not
@@ -132,6 +136,9 @@ The provider uploads to `/api/v1/files` with the submission being filled, and do
 at `/api/v1/files/<id>` from the file's `id`. The submission data keeps each file's URL as
 `<api>/files/<id>`. Older submissions can hold `<api>/submit/files/<id>`, a path the API does not
 serve; the provider does not read the stored URL, but an export without `DESIGNER_APP_URL` keeps it.
+Anonymous fill and view pages rewrite `file` and `bcgov-file` components with `uploadOnly: true` and
+`image: false`, showing file names with no download links or image previews (which also removes
+Form.io's image-mode camera button and image-only picker filter).
 
 The component keeps each file in the browser (IndexedDB, or localStorage up to 3 MB a file where
 IndexedDB is missing) until it uploads, and retries while the browser is online. A kept file
@@ -191,5 +198,6 @@ templates render, and only saved answers print; printing unsaved ones needs a ne
 is rate limited by `RATE_LIMIT_RENDER_*`. Each pod renders at most
 `DOCUMENT_GENERATION_MAX_CONCURRENT` (2) at a time and returns 503 beyond that; an upload takes its
 slot before its body is read. A template that cannot be rendered, an infected upload, or a print
-with no saved data returns 422. An unavailable backend, scanner or template bytes return 503. The
-upload has its own path so its route can wait out the scan (300s, like the other uploads).
+with no saved data returns 422. An unavailable backend, scanner or template bytes, or a scan that
+ends without a verdict, return 503. The upload has its own path so its route can wait out the scan
+(300s, like the other uploads).

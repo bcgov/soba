@@ -187,6 +187,7 @@ describe('sendStoredFile', () => {
     );
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['content-security-policy']).toBe("sandbox; default-src 'none'");
+    expect(res.headers['cache-control']).toBe('private, no-store');
   });
 
   it('keeps an Office type on a download', async () => {
@@ -237,6 +238,7 @@ describe('sendStoredFile', () => {
     const res = await supertest(downloadApp(file)).get('/file');
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe('https://store.example/x');
+    expect(res.headers['cache-control']).toBe('private, no-store');
   });
 
   it('returns 500 when the backend offers neither a stream nor a URL', async () => {

@@ -15,6 +15,16 @@
   --app-primary-text: var(--typography-color-primary-invert);
   --app-focus-ring: var(--surface-color-border-active);
   --app-danger: var(--typography-color-danger);
+  /* Okabe-Ito group-source chip palette (red-green colour-blind safe; text contrast >= 6:1). */
+  --app-chip-workspace-bg: #fceba6;
+  --app-chip-workspace-border: #8f6f00;
+  --app-chip-workspace-text: #3b2f00;
+  --app-chip-added-bg: #0b6e56;
+  --app-chip-added-border: #0b6e56;
+  --app-chip-added-text: var(--typography-color-primary-invert);
+  --app-chip-removed-bg: #fbdccb;
+  --app-chip-removed-border: #b23e00;
+  --app-chip-removed-text: #6e2200;
   /* Darker grey surface for table headers/footers + the selected nav item. */
   --app-surface-muted: var(--theme-gray-30);
   /* Subtle grey for hover. */

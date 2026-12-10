@@ -20,6 +20,7 @@ import { requireSobaAdmin } from './core/middleware/requireSobaAdmin';
 import { coreErrorHandler, notFoundHandler } from './core/middleware/errorHandler';
 import { adminRouter } from './core/api/admin';
 import { globalRateLimit, apiRateLimit, publicRateLimit } from './core/middleware/rateLimit';
+import { noIndex } from './core/middleware/noIndex';
 import { initializePassport } from './core/auth/passport';
 import { Features } from './core/db/codes';
 
@@ -127,6 +128,7 @@ export const createApp = () => {
   // body-less only, so no JSON parser. 404s when submit-mode is disabled.
   app.use(
     apiPath('/api/v1/files'),
+    noIndex,
     apiRateLimit,
     checkJwt({ allowPublic: true }),
     resolveActorOrPublic,

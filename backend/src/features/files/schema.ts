@@ -79,7 +79,7 @@ function registerFilesPaths(registry: OpenAPIRegistry, basePath: string) {
     method: 'get',
     path: `${basePath}/{id}`,
     tags: [tag],
-    security: PUBLIC_SECURITY,
+    security: [{ bearerAuth: [] }],
     request: { params: FileGetParamsSchema },
     responses: {
       200: {
@@ -88,7 +88,7 @@ function registerFilesPaths(registry: OpenAPIRegistry, basePath: string) {
         content: {},
       },
       400: INVALID_ID,
-      401: { description: SUBMISSION_AUTH_REQUIRED },
+      401: { description: 'Authentication required (anonymous callers cannot download files)' },
       403: { description: 'Not authorized to access this file' },
       404: { description: NOT_FOUND_DESC },
       503: { description: 'File content unavailable' },

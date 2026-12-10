@@ -152,9 +152,13 @@ function Header({ designMode }: Readonly<HeaderProps>) {
 
     const authenticatedUserMenu = displayName ? (
       <Dropdown>
-        <Dropdown.Toggle className={styles.userDrop} data-testid="user-dropdown" id="dropdown-user">
-          <FaUser className="align-text-top" aria-hidden="true" />
-          <span className={styles.limitText + ' ms-2 me-2'}>{displayName}</span>
+        <Dropdown.Toggle
+          className={`${styles.dropdownToggle} ${styles.userDrop}`}
+          data-testid="user-dropdown"
+          id="dropdown-user"
+        >
+          <FaUser aria-hidden="true" />
+          <span className={styles.limitText}>{displayName}</span>
         </Dropdown.Toggle>
         <Dropdown.Menu>
           <Dropdown.Item onClick={handleLogout} data-testid="logout-button">
@@ -167,7 +171,7 @@ function Header({ designMode }: Readonly<HeaderProps>) {
     );
 
     return (
-      <div className="d-flex align-items-center justify-content-end gap-3">
+      <>
         <LanguageSelector
           locale={locale}
           label={dict.header.selectLanguage}
@@ -180,7 +184,7 @@ function Header({ designMode }: Readonly<HeaderProps>) {
         ) : (
           <LoginButton variant="secondary" data-testid="login-button" label={dict.general.login} />
         )}
-      </div>
+      </>
     );
   };
 
@@ -207,9 +211,7 @@ function Header({ designMode }: Readonly<HeaderProps>) {
           </a>,
         ]}
       >
-        <div className="d-flex flex-shrink-0 align-items-center justify-content-end gap-3">
-          {authActions()}
-        </div>
+        <div className={styles.controls}>{authActions()}</div>
       </BCHeader>
       {designMode && currentUser.loaded && !hasWorkspaces && (
         <WorkspaceModal canCreateWorkspace={canCreateWorkspace} />
