@@ -149,6 +149,7 @@ export const ApiErrorCodes = {
   revise_disabled: 'revise_disabled',
   drafts_disabled: 'drafts_disabled',
   drafts_public: 'drafts_public',
+  submission_closed: 'submission_closed',
   upload_closed: 'upload_closed',
   delete_closed: 'delete_closed',
   revise_closed: 'revise_closed',

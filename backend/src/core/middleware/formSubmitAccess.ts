@@ -1,6 +1,5 @@
 import {
   canReadSubmission,
-  canWriteSubmission,
   emailCopyStatusOf,
   isIdentifiedCaller,
   ownDeleteStatusOf,
@@ -9,6 +8,7 @@ import {
   SubmissionChangeStatus,
   ApiErrorCodes,
   versionSchemaStatusOf,
+  writeStatusOf,
   type ApiErrorCode,
   type SubmissionChange,
 } from '@soba/lib';
@@ -170,15 +170,43 @@ export const requireSubmissionRead: RequestHandler = (req, _res, next) =>
     canReadSubmission(access),
   );
 
-/** Authorizes a save or submit. Its state does not refuse it; the write may be kept as pending. */
-export const requireSubmissionWrite: RequestHandler = (req, _res, next) =>
-  decide(
-    req,
-    next,
-    SubmitterOperation.write,
-    ApiErrorCodes.write_denied,
-    ({ access, form }, caller) => canWriteSubmission(access, form, caller),
-  );
+/**
+ * Authorizes a save or submit. A signed-in caller's write on a closed submission may be kept as
+ * pending; an anonymous caller's is refused with 409.
+ */
+export const requireSubmissionWrite: RequestHandler = (req, _res, next) => {
+  try {
+    const { submission, access, form } = loadedSubmission(req);
+    const change = writeStatusOf(access, form, resolveCaller(req));
+    if (change.status === SubmissionChangeStatus.denied) {
+      refuseSubmitter(
+        req,
+        SubmitterOperation.write,
+        { formId: submission.formId, submissionId: submission.id },
+        change.code,
+      );
+    }
+    if (change.status === SubmissionChangeStatus.closed) {
+      log.warn(
+        {
+          operation: SubmitterOperation.write,
+          code: change.code,
+          formId: submission.formId,
+          submissionId: submission.id,
+          actorId: req.actorId,
+        },
+        'Submit-mode write refused: submission closed',
+      );
+      throw new ConflictError(
+        `Submission is ${submission.workflowState} and can no longer be changed`,
+        change.code,
+      );
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
 
 /** Authorizes the owner's delete of their own submission: 409 once it is submitted. */
 export const requireSubmissionDelete: RequestHandler = (req, _res, next) => {

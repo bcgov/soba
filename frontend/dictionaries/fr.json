@@ -1058,6 +1058,7 @@
     "edit_closed": "Seule une soumission soumise peut être modifiée par le personnel. Une soumission renvoyée pour révision doit être modifiée par les personnes qui l’ont soumise.",
     "drafts_disabled": "Les brouillons ne sont pas activés pour ce formulaire.",
     "drafts_public": "Les brouillons ne peuvent pas être enregistrés pour un formulaire public.",
+    "submission_closed": "Cette soumission a déjà été envoyée et ne peut plus être modifiée.",
     "upload_closed": "Il n’est plus possible d’ajouter des fichiers à cette soumission.",
     "delete_closed": "Ce brouillon a été soumis et ne peut plus être supprimé.",
     "not_published": "Ce formulaire n’accepte pas de soumissions.",

@@ -24,6 +24,7 @@ import {
   SubmissionWorkflowState,
   uploadStatusOf,
   versionSchemaStatusOf,
+  writeStatusOf,
   type AccessCaller,
   type SubmissionAccessFacts,
   type SubmitterFormFacts,
@@ -166,6 +167,7 @@ const CASES: Array<[string, SubmissionAccessFacts, SubmitterFormFacts, AccessCal
     sub('owner', 'submitted'),
     forms.public,
     anonymous,
+    // `write` checks the grant (`canWriteSubmission`); `writeStatusOf` closes anonymous writes.
     { ...all(false), read: true, write: true, render: true },
   ],
   [
@@ -281,6 +283,48 @@ describe('submission rules', () => {
     ],
   ])('saveDraftStatusOf: %s', (_label, submission, facts, caller, expected) => {
     expect(saveDraftStatusOf(submission, facts, caller)).toEqual(expected);
+  });
+
+  it.each([
+    ['anonymous on opened', sub('owner', 'opened'), forms.public, anonymous, { status: 'allowed' }],
+    ['anonymous on draft', sub('owner', 'draft'), forms.public, anonymous, { status: 'allowed' }],
+    [
+      'anonymous on revising',
+      sub('owner', 'revising'),
+      forms.public,
+      anonymous,
+      { status: 'allowed' },
+    ],
+    [
+      'anonymous on submitted',
+      sub('owner', 'submitted'),
+      forms.public,
+      anonymous,
+      { status: 'closed', code: 'submission_closed' },
+    ],
+    [
+      'anonymous on deleted',
+      sub('owner', 'deleted'),
+      forms.public,
+      anonymous,
+      { status: 'closed', code: 'submission_closed' },
+    ],
+    [
+      'signed-in owner on submitted',
+      sub('owner', 'submitted'),
+      forms.roles,
+      idir,
+      { status: 'allowed' },
+    ],
+    [
+      'caller without a grant',
+      sub(null, 'submitted'),
+      forms.public,
+      anonymous,
+      { status: 'denied', code: 'write_denied' },
+    ],
+  ])('writeStatusOf: %s', (_label, submission, facts, caller, expected) => {
+    expect(writeStatusOf(submission, facts, caller)).toEqual(expected);
   });
 
   it.each([

@@ -87,13 +87,29 @@ describe('isSubmitterAllowed', () => {
     expect(mockRead).toHaveBeenCalledWith({ submissionId: 's1', actorId: 'u1', idpCode: 'idir' });
   });
 
-  it('refuses the public user a delete or file download on the anonymous submission it owns', async () => {
-    mockRead.mockResolvedValue(storedSubmission());
+  it('refuses the public user a delete, file download, or closed write, while allowing a revising write', async () => {
     const publicCaller = { actorId: 'public-user', idpCode: 'public' };
+    mockRead.mockResolvedValue(storedSubmission());
     await expect(isSubmitterAllowed(SubmitterOperation.delete, target, publicCaller)).resolves.toBe(
       false,
     );
     await expect(isSubmitterAllowed(download, target, publicCaller)).resolves.toBe(false);
+
+    mockRead.mockResolvedValue(
+      storedSubmission({
+        workflowState: 'submitted',
+        form: { audienceMode: 'public', permissions: [] },
+      }),
+    );
+    await expect(isSubmitterAllowed(write, target, publicCaller)).resolves.toBe(false);
+
+    mockRead.mockResolvedValue(
+      storedSubmission({
+        workflowState: 'revising',
+        form: { audienceMode: 'public', permissions: [] },
+      }),
+    );
+    await expect(isSubmitterAllowed(write, target, publicCaller)).resolves.toBe(true);
   });
 
   it('refuses an operation on a submission that is not live', async () => {
