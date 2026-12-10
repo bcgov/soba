@@ -288,6 +288,7 @@ async function submissionAnswers(
   return {
     mine: mine.has(ref.submissionId),
     read: await allows('read'),
+    download: await allows('download'),
     write: await allows('write'),
     upload: await allows('upload'),
     fileDelete: await allows('deleteFile'),

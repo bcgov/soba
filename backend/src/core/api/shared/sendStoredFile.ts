@@ -56,10 +56,10 @@ export async function streamFile(
 }
 
 /**
- * Send a stored file as the response body, or redirect to the backend's public URL for it. A
- * streamed file keeps its type only when no browser runs script from it, shows `inline` only for
- * PDF and PNG, JPEG, GIF and WebP images, is never sniffed, and runs sandboxed if a browser renders
- * it.
+ * Send a stored file as the response body, or redirect to the backend's public URL for it. Every
+ * response carries `Cache-Control: private, no-store`. A streamed file keeps its type only when no
+ * browser runs script from it, shows `inline` only for PDF and PNG, JPEG, GIF and WebP images, is
+ * never sniffed, and runs sandboxed if a browser renders it.
  */
 export async function sendStoredFile(
   res: Response,
@@ -67,6 +67,7 @@ export async function sendStoredFile(
   file: GetFileResult,
   disposition: 'inline' | 'attachment',
 ): Promise<void> {
+  res.setHeader('Cache-Control', 'private, no-store');
   if (file.downloadStream) {
     const type = mediaType(record.contentType ?? file.contentType);
     const inline = disposition === 'inline' && INLINE_TYPES.has(type);

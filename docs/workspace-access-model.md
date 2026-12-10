@@ -354,7 +354,7 @@ needs a form permission. `submission_participant` holds one row per grant: `user
 or `collaborator`), `status` (`active` or `inactive`), `granted_by`, and `revoked_by`/`revoked_at`. A
 grant is revoked, never deleted, so the rows are the access history. Opening a submission makes the
 opener its owner. The shared public user owns anonymous submissions, so any anonymous caller holding
-the id has access to those.
+the id has access to those except file downloads, which require sign-in.
 
 The rules are pure functions in `@soba/lib` (`permissions/submitterSubmission.ts`), and the browser
 runs the same functions. A submit route on one submission reads it once with
@@ -363,28 +363,30 @@ one guard decides; open reads its form once with `findLiveSubmitterForm`. File u
 reads and deletes, and document generation make the same read and decide by the same rules;
 `services/submitterAccess.ts` maps each operation to its rule:
 
-| operation                                               | needs                                                                                     |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `open`                                                  | `submission_create` on the form (`hasFormSubmitAccess`)                                   |
-| `read`: confirmation, data, schema, fill, file download | an active grant                                                                           |
-| `write`: save, submit                                   | an active grant and `submission_create` on the form                                       |
-| `upload`: a file                                        | `write`, on an opened or draft submission                                                 |
-| `deleteFile`                                            | `write` on an opened or draft submission; once submitted, `submission_update` on the form |
-| `render`: print, template list                          | an active grant and `document_template_read` on the form                                  |
-| `delete`: the caller's own submission                   | a signed-in caller with an active owner grant                                             |
+| operation                                | needs                                                                                     |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `open`                                   | `submission_create` on the form (`hasFormSubmitAccess`)                                   |
+| `read`: confirmation, data, schema, fill | an active grant                                                                           |
+| `download`: a file                       | a signed-in caller with an active grant                                                   |
+| `write`: save, submit                    | an active grant and `submission_create` on the form                                       |
+| `upload`: a file                         | `write`, on an opened or draft submission                                                 |
+| `deleteFile`                             | `write` on an opened or draft submission; once submitted, `submission_update` on the form |
+| `render`: print, template list           | an active grant and `document_template_read` on the form                                  |
+| `delete`: the caller's own submission    | a signed-in caller with an active owner grant                                             |
 
 Owners and collaborators have the same access, except that only an owner deletes. A submitter
 deletes only an opened or draft submission; a submitted one is a 409. `@soba/lib` holds those states
 and the rules the routes decide with; My Submissions applies them to each row and the form facts
 read with it (`canContinueSubmission`, `canDeleteOwnSubmission`), so a row offers Continue only when
 the caller can still write it and Delete only when they can delete it. The public user's ownership
-grants no delete, because every anonymous caller shares it. Design routes do not use these rules;
-staff read, delete and print submissions through form permissions. Staff download a submission's
-files through `/design/submissions/:id/files/:fileId` with `submission_read`, and a package of a
-submission through `/design/submissions/:id/packages/:jobId/file` with `submission_read`, while the
-`post-submission-email-package` feature is available for the form. Staff print through
-`/design/submissions/:id/{templates,print}` with `submission_read`, and with a template uploaded for
-that print through `/design/print-upload/:id` with `submission_print_upload` as well.
+grants no delete or file download, because every anonymous caller shares it. Design routes do not
+use these rules; staff read, delete and print submissions through form permissions. Staff download a
+submission's files through `/design/submissions/:id/files/:fileId` with `submission_read`, and a
+package of a submission through `/design/submissions/:id/packages/:jobId/file` with
+`submission_read`, while the `post-submission-email-package` feature is available for the form.
+Staff print through `/design/submissions/:id/{templates,print}` with `submission_read`, and with a
+template uploaded for that print through `/design/print-upload/:id` with `submission_print_upload`
+as well.
 
 A repeated write gets its recorded answer before these rules run, so a retry keeps its answer after
 the form's settings change. A save or submit whose revision id the caller already recorded on the

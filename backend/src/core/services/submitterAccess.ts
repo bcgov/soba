@@ -1,5 +1,6 @@
 import {
   canDeleteSubmissionFile,
+  canDownloadSubmissionFile,
   canPrintUnsavedAnswers,
   canReadSubmission,
   canRenderSubmission,
@@ -25,8 +26,10 @@ import {
 export const SubmitterOperation = {
   /** Open a new submission on a form. */
   open: 'open',
-  /** Read an existing submission: confirmation, data, schema, fill bundle, file download. */
+  /** Read an existing submission: confirmation, data, schema, fill bundle. */
   read: 'read',
+  /** Download a file attached to a submission: signed-in caller with a read grant. */
+  download: 'download',
   /** Save or submit. */
   write: 'write',
   /** Upload a file to a submission still in progress. */
@@ -59,6 +62,7 @@ const SUBMISSION_RULES: Record<
   (loaded: SubmitterSubmission, caller: CallerIdentity) => boolean
 > = {
   read: ({ access }) => canReadSubmission(access),
+  download: ({ access }, caller) => canDownloadSubmissionFile(access, caller),
   write: ({ access, form }, caller) => canWriteSubmission(access, form, caller),
   upload: ({ access, form }, caller) => canUploadSubmissionFile(access, form, caller),
   deleteFile: ({ access, form }, caller) => canDeleteSubmissionFile(access, form, caller),

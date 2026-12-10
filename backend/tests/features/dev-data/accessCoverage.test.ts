@@ -136,12 +136,17 @@ describe('dev data access coverage expectations', () => {
     expect(draft.filter((persona) => !start.includes(persona))).toEqual([]);
   });
 
-  it.each(COVERAGE_SUBMISSION_KEYS)('%s: every listing, write or delete is by a reader', (key) => {
-    const { mine, read, write, render, delete: remove } = SUBMISSION_EXPECTATIONS[key];
-    expect(
-      [...mine, ...write, ...render, ...remove].filter((persona) => !read.includes(persona)),
-    ).toEqual([]);
-  });
+  it.each(COVERAGE_SUBMISSION_KEYS)(
+    '%s: every listing, download, write or delete is by a reader',
+    (key) => {
+      const { mine, read, download, write, render, delete: remove } = SUBMISSION_EXPECTATIONS[key];
+      expect(
+        [...mine, ...download, ...write, ...render, ...remove].filter(
+          (persona) => !read.includes(persona),
+        ),
+      ).toEqual([]);
+    },
+  );
 
   it.each(COVERAGE_SUBMISSION_KEYS)('%s: only a writer uploads a file', (key) => {
     const { write, upload } = SUBMISSION_EXPECTATIONS[key];
@@ -174,12 +179,13 @@ describe('dev data access coverage expectations', () => {
     }
   });
 
-  it('never lists anything for, or lets delete, the anonymous caller', () => {
+  it('never lists anything for, or lets download or delete, the anonymous caller', () => {
     for (const key of COVERAGE_FORM_KEYS) {
       expect(FORM_EXPECTATIONS[key].listed).not.toContain(ANONYMOUS);
     }
     for (const key of COVERAGE_SUBMISSION_KEYS) {
       expect(SUBMISSION_EXPECTATIONS[key].mine).not.toContain(ANONYMOUS);
+      expect(SUBMISSION_EXPECTATIONS[key].download).not.toContain(ANONYMOUS);
       expect(SUBMISSION_EXPECTATIONS[key].delete).not.toContain(ANONYMOUS);
     }
   });

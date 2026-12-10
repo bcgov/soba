@@ -1,9 +1,9 @@
 import { Request, Response } from 'express';
-import { ApiErrorCodes } from '@soba/lib';
+import { ApiErrorCodes, isIdentifiedCaller } from '@soba/lib';
 import { filesService } from './service';
 import { isBlockedExtension } from './config';
 import { resolveCaller } from '../../core/middleware/actor';
-import { accessDenial } from '../../core/middleware/formSubmitAccess';
+import { accessDenial, FILE_ACCESS_DENIED } from '../../core/middleware/formSubmitAccess';
 import { checkedFileName, getUploadedFile } from '../../core/middleware/parseUpload';
 import { storedOrThrow } from '../../core/services/fileStore';
 import { sendStoredFile } from '../../core/api/shared/sendStoredFile';
@@ -57,12 +57,16 @@ export async function uploadFileHandler(req: Request, res: Response): Promise<vo
 }
 
 export async function downloadFileHandler(req: Request, res: Response): Promise<void> {
-  const result = await filesService.getForCaller(req.params.id, resolveCaller(req));
+  const caller = resolveCaller(req);
+  if (!isIdentifiedCaller(caller)) {
+    throw accessDenial(req, FILE_ACCESS_DENIED, ApiErrorCodes.read_denied);
+  }
+  const result = await filesService.getForCaller(req.params.id, caller);
   if (result === 'notfound') {
     throw new NotFoundError(FILE_NOT_FOUND, ApiErrorCodes.file_not_found);
   }
   if (result === 'denied') {
-    throw accessDenial(req, 'Not authorized to access this file', ApiErrorCodes.read_denied);
+    throw accessDenial(req, FILE_ACCESS_DENIED, ApiErrorCodes.read_denied);
   }
   if (result === 'unavailable') {
     throw new ServiceUnavailableError(FILE_UNAVAILABLE, ApiErrorCodes.file_unavailable);
@@ -95,5 +99,5 @@ export async function deleteFileHandler(req: Request, res: Response): Promise<vo
   if (outcome === 'notfound') {
     throw new NotFoundError(FILE_NOT_FOUND, ApiErrorCodes.file_not_found);
   }
-  throw accessDenial(req, 'Not authorized to access this file', ApiErrorCodes.write_denied);
+  throw accessDenial(req, FILE_ACCESS_DENIED, ApiErrorCodes.write_denied);
 }

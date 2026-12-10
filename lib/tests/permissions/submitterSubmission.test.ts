@@ -2,6 +2,7 @@ import {
   canContinueSubmission,
   canDeleteOwnSubmission,
   canDeleteSubmissionFile,
+  canDownloadSubmissionFile,
   canEmailSubmissionCopy,
   canReadSubmission,
   canPrintUnsavedAnswers,
@@ -63,6 +64,7 @@ const sub = (role: string | null, workflowState: string): SubmissionAccessFacts 
 
 interface Expected {
   read: boolean;
+  download: boolean;
   write: boolean;
   continue: boolean;
   saveDraft: boolean;
@@ -75,6 +77,7 @@ interface Expected {
 
 const all = (value: boolean): Expected => ({
   read: value,
+  download: value,
   write: value,
   continue: value,
   saveDraft: value,
@@ -149,14 +152,14 @@ const CASES: Array<[string, SubmissionAccessFacts, SubmitterFormFacts, AccessCal
     sub('owner', 'draft'),
     forms.protectedIdir,
     bceid,
-    { ...all(false), read: true, deleteOwn: true },
+    { ...all(false), read: true, download: true, deleteOwn: true },
   ],
   [
     'public caller on an anonymous draft of a public form',
     sub('owner', 'draft'),
     forms.public,
     anonymous,
-    { ...all(true), saveDraft: false, deleteOwn: false },
+    { ...all(true), download: false, saveDraft: false, deleteOwn: false },
   ],
   [
     'public caller on an anonymous submitted submission',
@@ -212,14 +215,14 @@ const CASES: Array<[string, SubmissionAccessFacts, SubmitterFormFacts, AccessCal
     sub('owner', 'draft'),
     form({ permissions: [Permissions.document_template_read] }),
     idir,
-    { ...all(false), read: true, render: true, deleteOwn: true },
+    { ...all(false), read: true, download: true, render: true, deleteOwn: true },
   ],
   [
     'owner with update, on a submission neither in progress nor submitted',
     sub('owner', 'archived'),
     form({ permissions: [...SUBMITTER, Permissions.submission_update] }),
     idir,
-    { ...all(false), read: true, write: true, saveDraft: true, render: true },
+    { ...all(false), read: true, download: true, write: true, saveDraft: true, render: true },
   ],
 ];
 
@@ -227,6 +230,7 @@ describe('submission rules', () => {
   it.each(CASES)('%s', (_label, submission, facts, caller, expected) => {
     expect({
       read: canReadSubmission(submission),
+      download: canDownloadSubmissionFile(submission, caller),
       write: canWriteSubmission(submission, facts, caller),
       continue: canContinueSubmission(submission, facts, caller),
       saveDraft: canSaveDraftOnSubmission(submission, facts, caller),

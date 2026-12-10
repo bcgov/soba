@@ -27,6 +27,7 @@ const h = vi.hoisted(() => ({
   onChange: undefined as undefined | ((value: unknown, flags: unknown, modified: boolean) => void),
   printSources: [] as Array<{ opened: boolean; answers?: () => unknown }>,
   options: undefined as undefined | { readOnly?: boolean; bcgovFile?: unknown },
+  form: undefined as unknown,
   submission: undefined as unknown,
   mounts: 0,
   access: { caller: { idpCode: 'idir' as string | null }, pending: false },
@@ -137,12 +138,14 @@ vi.mock('@/src/features/templates/data/useSubmissionPrint', () => ({
 vi.mock('@/src/features/formio-v5/ui/DynamicForm', () => {
   // Like @formio/react: onFormReady once, when the webform is built.
   function MockDynamicForm(props: {
+    form?: unknown;
     onSubmit: typeof h.onSubmit;
     onChange?: typeof h.onChange;
     options: typeof h.options;
     submission: unknown;
     onFormReady?: (instance: unknown) => void;
   }) {
+    h.form = props.form;
     h.onSubmit = props.onSubmit;
     h.onChange = props.onChange;
     h.options = props.options;
@@ -201,6 +204,7 @@ describe('FormioV5SubmissionFillClient', () => {
     vi.clearAllMocks();
     store = makeStore();
     h.formData = {};
+    h.form = undefined;
     h.printSources = [];
     h.mounts = 0;
     h.access = { caller: { idpCode: 'idir' }, pending: false };
@@ -251,6 +255,47 @@ describe('FormioV5SubmissionFillClient', () => {
     await waitFor(() => expect(screen.getByTestId('fill-form')).toBeInTheDocument());
     expect(h.options?.readOnly).toBe(false);
     expect(screen.queryByTestId('submission-fill-readonly')).not.toBeInTheDocument();
+  });
+
+  describe('file download links', () => {
+    const fileSchema = {
+      components: [
+        { type: 'textfield', key: 'name' },
+        { type: 'bcgov-file', key: 'attachment', image: true },
+        { type: 'file', key: 'plain', image: true },
+      ],
+    };
+
+    beforeEach(() => {
+      h.getSubmitFillBundle.mockResolvedValue({
+        workflowState: 'opened',
+        formVersionId: 'ver-1',
+        versionNo: 3,
+        headRevisionId: 'rev-0',
+        schema: fileSchema,
+        content: null,
+        ...facts,
+      });
+    });
+
+    it('passes an anonymous caller an upload-only schema without image mode', async () => {
+      await renderSignedOut();
+      await waitFor(() => expect(screen.getByTestId('fill-form')).toBeInTheDocument());
+      expect(h.form).toEqual({
+        components: [
+          { type: 'textfield', key: 'name' },
+          { type: 'bcgov-file', key: 'attachment', image: false, uploadOnly: true },
+          { type: 'file', key: 'plain', image: false, uploadOnly: true },
+        ],
+      });
+    });
+
+    it('passes a signed-in caller the original schema', async () => {
+      await renderInStore(store, <FormioV5SubmissionFillClient submissionId="sub-1" />);
+      await answerInit(store, { authenticated: true, token: 'token' });
+      await waitFor(() => expect(screen.getByTestId('fill-form')).toBeInTheDocument());
+      expect(h.form).toEqual(fileSchema);
+    });
   });
 
   describe('print', () => {
