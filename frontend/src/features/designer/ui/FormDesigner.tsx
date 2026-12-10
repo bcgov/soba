@@ -47,6 +47,8 @@ const FormBuilder = dynamic(
 export interface DesignerHistory {
   canUndo: boolean;
   canRedo: boolean;
+  /** True while an undo, redo or import is still loading into the builder. */
+  isLoading: boolean;
   undo: () => void;
   redo: () => void;
 }
@@ -139,14 +141,17 @@ const FormDesigner: React.FC<DesignerProps> = ({
 
   const [sidebarEl, setSidebarEl] = useState<HTMLElement | null>(null);
 
-  const {
-    reset: resetHistory,
-    record: recordHistory,
-    undo,
-    redo,
-    canUndo,
-    canRedo,
-  } = useSchemaHistory();
+  const { reset: resetHistory, record: recordHistory, step, canUndo, canRedo } = useSchemaHistory();
+
+  // False once unmounted (a version switch), so a late load leaves the next version's edits alone.
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      onHistoryChange?.(null);
+    };
+  }, [onHistoryChange]);
 
   // Setting a new form rebuilds the builder DOM, orphaning our previous portal target.
   const refreshSidebar = useCallback(() => {
@@ -189,6 +194,7 @@ const FormDesigner: React.FC<DesignerProps> = ({
       if (!builder?.setForm) throw new Error('Form builder is not ready');
       // Form.io mutates the form it is given, so hand it a copy and keep history snapshots intact.
       await builder.setForm(structuredClone(schema));
+      if (!active.current) return schema;
       refreshSidebar();
       liveSchemaRef.current = schema;
       onUpdateModel(schema);
@@ -197,29 +203,40 @@ const FormDesigner: React.FC<DesignerProps> = ({
     [refreshSidebar, onUpdateModel],
   );
 
-  // Steps load one after another, so fast clicks cannot finish out of order.
+  // Undo, redo and import load one after another, so fast clicks cannot finish out of order.
   const loadQueue = useRef<Promise<unknown>>(Promise.resolve());
-  const loadStep = useCallback(
-    (schema: FormType | null) => {
-      if (!schema) return;
+  const [pendingLoads, setPendingLoads] = useState(0);
+  const enqueue = useCallback(
+    (load: () => Promise<unknown>, errorText: string) => {
+      setPendingLoads((n) => n + 1);
       loadQueue.current = loadQueue.current
-        .then(() => loadSchema(schema))
+        .then(() => active.current && load())
         .catch((err: unknown) =>
-          addNotification({ text: dict.form.undoError, type: 'error', consoleError: err }),
-        );
+          addNotification({ text: errorText, type: 'error', consoleError: err }),
+        )
+        .finally(() => setPendingLoads((n) => n - 1));
     },
-    [loadSchema, addNotification, dict.form.undoError],
+    [addNotification],
   );
 
   useEffect(() => {
     onHistoryChange?.({
       canUndo,
       canRedo,
-      undo: () => loadStep(undo()),
-      redo: () => loadStep(redo()),
+      isLoading: pendingLoads > 0,
+      undo: () => enqueue(() => step(-1, loadSchema), dict.form.undoError),
+      redo: () => enqueue(() => step(1, loadSchema), dict.form.undoError),
     });
-  }, [onHistoryChange, canUndo, canRedo, loadStep, undo, redo]);
-  useEffect(() => () => onHistoryChange?.(null), [onHistoryChange]);
+  }, [
+    onHistoryChange,
+    canUndo,
+    canRedo,
+    pendingLoads,
+    enqueue,
+    step,
+    loadSchema,
+    dict.form.undoError,
+  ]);
 
   // Export the live builder design (may be unsaved): normalize it to a clean,
   // portable form definition, then download.
@@ -266,7 +283,7 @@ const FormDesigner: React.FC<DesignerProps> = ({
       try {
         const raw = JSON.parse(await file.text()) as Record<string, unknown>;
         const transformed = normalizeSchema(raw) as FormType;
-        recordHistory(await loadSchema(transformed));
+        enqueue(async () => recordHistory(await loadSchema(transformed)), dict.form.invalidJson);
       } catch (err) {
         addNotification({
           text: isSessionExpired(err)
@@ -278,6 +295,7 @@ const FormDesigner: React.FC<DesignerProps> = ({
     },
     [
       token,
+      enqueue,
       loadSchema,
       recordHistory,
       addNotification,

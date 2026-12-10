@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { FormType } from '@formio/react';
 import { MAX_HISTORY, useSchemaHistory } from '@/src/features/designer/useSchemaHistory';
@@ -12,6 +12,13 @@ function setup() {
   return hook;
 }
 
+// Steps `delta` and returns the schema it loaded, or null when there was none.
+async function step(hook: ReturnType<typeof setup>, delta: number) {
+  const load = vi.fn(() => Promise.resolve());
+  await act(() => hook.result.current.step(delta, load));
+  return (load.mock.lastCall as [FormType] | undefined)?.[0] ?? null;
+}
+
 describe('useSchemaHistory', () => {
   it('starts with nothing to undo or redo', () => {
     const { result } = setup();
@@ -19,41 +26,36 @@ describe('useSchemaHistory', () => {
     expect(result.current.canRedo).toBe(false);
   });
 
-  it('undoes and redoes recorded steps in order', () => {
-    const { result } = setup();
-    act(() => result.current.record(form('a')));
-    act(() => result.current.record(form('b')));
+  it('undoes and redoes recorded steps in order', async () => {
+    const hook = setup();
+    act(() => hook.result.current.record(form('a')));
+    act(() => hook.result.current.record(form('b')));
 
-    let schema: FormType | null = null;
-    act(() => {
-      schema = result.current.undo();
-    });
-    expect(schema).toEqual(form('a'));
-    act(() => {
-      schema = result.current.undo();
-    });
-    expect(schema).toEqual(form('base'));
-    expect(result.current.canUndo).toBe(false);
+    expect(await step(hook, -1)).toEqual(form('a'));
+    expect(await step(hook, -1)).toEqual(form('base'));
+    expect(hook.result.current.canUndo).toBe(false);
 
-    act(() => {
-      schema = result.current.redo();
-    });
-    expect(schema).toEqual(form('a'));
-    expect(result.current.canUndo).toBe(true);
-    expect(result.current.canRedo).toBe(true);
+    expect(await step(hook, 1)).toEqual(form('a'));
+    expect(hook.result.current.canUndo).toBe(true);
+    expect(hook.result.current.canRedo).toBe(true);
   });
 
-  it('returns null past either end', () => {
-    const { result } = setup();
-    let schema: FormType | null = form('x');
-    act(() => {
-      schema = result.current.undo();
-    });
-    expect(schema).toBeNull();
-    act(() => {
-      schema = result.current.redo();
-    });
-    expect(schema).toBeNull();
+  it('loads nothing past either end', async () => {
+    const hook = setup();
+    expect(await step(hook, -1)).toBeNull();
+    expect(await step(hook, 1)).toBeNull();
+  });
+
+  it('stays put when the load fails', async () => {
+    const hook = setup();
+    act(() => hook.result.current.record(form('a')));
+    await act(() =>
+      expect(
+        hook.result.current.step(-1, () => Promise.reject(new Error('boom'))),
+      ).rejects.toThrow(),
+    );
+    expect(hook.result.current).toMatchObject({ canUndo: true, canRedo: false });
+    expect(await step(hook, -1)).toEqual(form('base'));
   });
 
   // Opening and cancelling a component dialog fires change events with the same schema.
@@ -78,31 +80,35 @@ describe('useSchemaHistory', () => {
     expect(result.current.canUndo).toBe(true);
   });
 
-  it('drops the redo steps when a new step is recorded', () => {
+  // A data grid default row can hold `key` and `id` fields without being a component.
+  it('records a change to an id in a default value', () => {
     const { result } = setup();
-    act(() => result.current.record(form('a')));
-    act(() => {
-      result.current.undo();
-    });
-    act(() => result.current.record(form('b')));
-    expect(result.current.canRedo).toBe(false);
-
-    let schema: FormType | null = null;
-    act(() => {
-      schema = result.current.undo();
-    });
-    expect(schema).toEqual(form('base'));
+    const grid = (id: string) =>
+      ({
+        components: [{ type: 'datagrid', key: 'grid', defaultValue: [{ key: 'item', id }] }],
+      }) as unknown as FormType;
+    act(() => result.current.reset(grid('old')));
+    act(() => result.current.record(grid('new')));
+    expect(result.current.canUndo).toBe(true);
   });
 
-  it(`keeps at most ${MAX_HISTORY} undo steps`, () => {
-    const { result } = setup();
+  it('drops the redo steps when a new step is recorded', async () => {
+    const hook = setup();
+    act(() => hook.result.current.record(form('a')));
+    await step(hook, -1);
+    act(() => hook.result.current.record(form('b')));
+    expect(hook.result.current.canRedo).toBe(false);
+
+    expect(await step(hook, -1)).toEqual(form('base'));
+  });
+
+  it(`keeps at most ${MAX_HISTORY} undo steps`, async () => {
+    const hook = setup();
     for (let i = 0; i < MAX_HISTORY + 5; i++) {
-      act(() => result.current.record(form(`k${i}`)));
+      act(() => hook.result.current.record(form(`k${i}`)));
     }
     let undone = 0;
-    act(() => {
-      while (result.current.undo()) undone++;
-    });
+    while (await step(hook, -1)) undone++;
     expect(undone).toBe(MAX_HISTORY);
   });
 });

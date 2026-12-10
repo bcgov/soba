@@ -418,13 +418,53 @@ describe('FormForm', () => {
 
     const undo = vi.fn();
     const redo = vi.fn();
-    act(() => builder.onHistoryChange?.({ canUndo: true, canRedo: false, undo, redo }));
+    act(() =>
+      builder.onHistoryChange?.({ canUndo: true, canRedo: false, isLoading: false, undo, redo }),
+    );
     expect(undoButton).toBeEnabled();
     expect(redoButton).toBeDisabled();
 
     await userEvent.click(undoButton);
     expect(undo).toHaveBeenCalledTimes(1);
     expect(redo).not.toHaveBeenCalled();
+  });
+
+  // An undo landing mid-save would be wiped by the save's discard, leaving the canvas unsaved but clean.
+  it('disables undo and redo while saving', async () => {
+    await act(async () => {
+      await renderForm({ formId: 'f1' });
+    });
+    const history = {
+      canUndo: true,
+      canRedo: true,
+      isLoading: false,
+      undo: vi.fn(),
+      redo: vi.fn(),
+    };
+    act(() => builder.onHistoryChange?.(history));
+    api.saveFormVersionSchema.mockReturnValueOnce(new Promise(() => {}));
+
+    await userEvent.click(screen.getByTestId('save-form-button'));
+    expect(screen.getByTestId('designer-undo-button')).toBeDisabled();
+    expect(screen.getByTestId('designer-redo-button')).toBeDisabled();
+  });
+
+  // Saving before the builder shows the undone form would save the form from before the undo.
+  it('disables save and publish while an undo loads', async () => {
+    await act(async () => {
+      await renderForm({ formId: 'f1' });
+    });
+    const history = {
+      canUndo: true,
+      canRedo: false,
+      isLoading: true,
+      undo: vi.fn(),
+      redo: vi.fn(),
+    };
+    act(() => builder.onHistoryChange?.(history));
+
+    expect(screen.getByTestId('save-form-button')).toBeDisabled();
+    expect(screen.getByTestId('publish-form-button')).toBeDisabled();
   });
 
   // A preview has no submission, so an upload there would be refused and left in the browser.

@@ -104,7 +104,7 @@ describe('FormDesigner', () => {
       keycloakState = { authenticated: true, initializing: false, token: 'token' };
       const onUpdateModel = vi.fn();
       const onHistoryChange = vi.fn<(history: DesignerHistory | null) => void>();
-      renderDesigner(onUpdateModel, onHistoryChange);
+      const { unmount } = renderDesigner(onUpdateModel, onHistoryChange);
       await screen.findByTestId('formio-builder');
 
       element = document.createElement('div');
@@ -121,7 +121,19 @@ describe('FormDesigner', () => {
 
       // The controls the designer last handed its parent.
       const history = () => onHistoryChange.mock.lastCall?.[0] as DesignerHistory;
-      return { instance, onUpdateModel, history };
+      return { instance, onUpdateModel, history, unmount };
+    }
+
+    // Makes the next setForm wait until the returned function is called.
+    function holdNextLoad(instance: Awaited<ReturnType<typeof readyDesigner>>['instance']) {
+      let release = () => {};
+      instance.setForm.mockImplementationOnce(
+        (form: unknown) =>
+          new Promise((resolve) => {
+            release = () => resolve(form);
+          }),
+      );
+      return () => release();
     }
 
     afterEach(() => element?.remove());
@@ -199,7 +211,7 @@ describe('FormDesigner', () => {
       expect(onUpdateModel).toHaveBeenLastCalledWith(base);
     });
 
-    it('shows an error when a step fails to load', async () => {
+    it('shows an error and keeps its place when a step fails to load', async () => {
       const { instance, history } = await readyDesigner();
       act(() => builder.props?.onChange?.(changed));
       instance.setForm.mockRejectedValueOnce(new Error('boom'));
@@ -210,6 +222,54 @@ describe('FormDesigner', () => {
           'Could not undo.',
         ]),
       );
+      await waitFor(() => expect(history().isLoading).toBe(false));
+      expect(history()).toMatchObject({ canUndo: true, canRedo: false });
+    });
+
+    it('reports a load in progress until it finishes', async () => {
+      const { instance, history } = await readyDesigner();
+      act(() => builder.props?.onChange?.(changed));
+      const release = holdNextLoad(instance);
+
+      act(() => history().undo());
+      await waitFor(() => expect(instance.setForm).toHaveBeenCalled());
+      expect(history().isLoading).toBe(true);
+      act(release);
+      await waitFor(() => expect(history().isLoading).toBe(false));
+    });
+
+    // Switching versions remounts the designer; the old version's undo must not land on the new one.
+    it('leaves the model alone when a load finishes after it unmounts', async () => {
+      const { instance, onUpdateModel, history, unmount } = await readyDesigner();
+      act(() => builder.props?.onChange?.(changed));
+      const release = holdNextLoad(instance);
+      act(() => history().undo());
+      await waitFor(() => expect(instance.setForm).toHaveBeenCalled());
+      onUpdateModel.mockClear();
+
+      unmount();
+      await act(async () => release());
+      expect(onUpdateModel).not.toHaveBeenCalled();
+    });
+
+    it('loads an import after an undo still in progress', async () => {
+      const { instance, onUpdateModel, history } = await readyDesigner();
+      act(() => builder.props?.onChange?.(changed));
+      const release = holdNextLoad(instance);
+      act(() => history().undo());
+      await waitFor(() => expect(instance.setForm).toHaveBeenCalled());
+
+      const imported = { components: [{ type: 'email', key: 'email' }] };
+      const file = { text: () => Promise.resolve(JSON.stringify(imported)) } as unknown as File;
+      await act(async () => {
+        fireEvent.change(screen.getByTestId('designer-import-file'), { target: { files: [file] } });
+      });
+      expect(instance.setForm).toHaveBeenCalledTimes(1);
+      await act(async () => release());
+
+      await waitFor(() => expect(instance.setForm).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(history().isLoading).toBe(false));
+      expect(onUpdateModel.mock.lastCall?.[0]).toMatchObject(imported);
     });
 
     it('can undo an imported file', async () => {

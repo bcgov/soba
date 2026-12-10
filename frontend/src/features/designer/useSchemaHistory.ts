@@ -5,27 +5,26 @@ import type { FormType } from '@formio/react';
 export const MAX_HISTORY = 30;
 
 // Form.io gives components a new random `id` each time it rebuilds the builder, so ids are not a change.
-// Only a component's own `id` (beside its `key`) is skipped; other `id` fields still count.
+// Only the `id` of an entry in a `components` array is skipped; ids in default values and other data still count.
 const withoutIds = (schema: FormType | undefined) =>
-  JSON.stringify(schema, function (this: Record<string, unknown>, key, value: unknown) {
-    return key === 'id' && 'key' in this ? undefined : value;
-  });
+  JSON.stringify(schema, (key, value: unknown) =>
+    key === 'components' && Array.isArray(value)
+      ? value.map((component: Record<string, unknown>) => ({ ...component, id: undefined }))
+      : value,
+  );
 
 /**
  * Undo/redo history of designer schema snapshots. `reset` sets the base, `record` adds a
- * step (ignoring events that left the schema unchanged), `undo`/`redo` return the schema to load.
+ * step (ignoring events that left the schema unchanged), `step` loads the schema `delta` steps away.
  */
 export function useSchemaHistory() {
   const history = useRef<{ entries: FormType[]; index: number }>({ entries: [], index: -1 });
   const [status, setStatus] = useState({ canUndo: false, canRedo: false });
-
   const commit = useCallback((entries: FormType[], index: number) => {
     history.current = { entries, index };
     setStatus({ canUndo: index > 0, canRedo: index < entries.length - 1 });
   }, []);
-
   const reset = useCallback((schema: FormType) => commit([schema], 0), [commit]);
-
   const record = useCallback(
     (schema: FormType) => {
       const { entries, index } = history.current;
@@ -36,23 +35,16 @@ export function useSchemaHistory() {
     },
     [commit],
   );
-
+  // Moves only once `load` succeeds, so a failed load leaves the history where the builder is.
   const step = useCallback(
-    (delta: number): FormType | null => {
+    async (delta: number, load: (schema: FormType) => Promise<unknown>) => {
       const { entries, index } = history.current;
       const schema = entries[index + delta];
-      if (!schema) return null;
+      if (!schema) return;
+      await load(schema);
       commit(entries, index + delta);
-      return schema;
     },
     [commit],
   );
-
-  return {
-    reset,
-    record,
-    undo: useCallback(() => step(-1), [step]),
-    redo: useCallback(() => step(1), [step]),
-    ...status,
-  };
+  return { reset, record, step, ...status };
 }

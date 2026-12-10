@@ -575,7 +575,14 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
             variant="secondary"
             onPress={saveFormDraft}
             data-testid="save-form-button"
-            isDisabled={isHistoryView || isCurrentPublished || editsStale || isSaving || loading}
+            isDisabled={
+              isHistoryView ||
+              isCurrentPublished ||
+              editsStale ||
+              isSaving ||
+              loading ||
+              designerHistory?.isLoading
+            }
           >
             {isSaving ? dict.form.saving || 'Saving...' : dict.form.save || 'Save'}
           </Button>
@@ -595,7 +602,14 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
               variant="primary"
               data-testid="publish-form-button"
               onPress={saveFormPublish}
-              isDisabled={isHistoryView || isCurrentPublished || isDirty || isSaving || loading}
+              isDisabled={
+                isHistoryView ||
+                isCurrentPublished ||
+                isDirty ||
+                isSaving ||
+                loading ||
+                designerHistory?.isLoading
+              }
             >
               {dict.form.publish || 'Publish'}
             </Button>
@@ -604,7 +618,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
             variant="secondary"
             data-testid="designer-undo-button"
             onPress={designerHistory?.undo}
-            isDisabled={!designerHistory?.canUndo}
+            isDisabled={!designerHistory?.canUndo || isSaving}
           >
             {dict.form.undo}
           </Button>
@@ -612,7 +626,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
             variant="secondary"
             data-testid="designer-redo-button"
             onPress={designerHistory?.redo}
-            isDisabled={!designerHistory?.canRedo}
+            isDisabled={!designerHistory?.canRedo || isSaving}
           >
             {dict.form.redo}
           </Button>
