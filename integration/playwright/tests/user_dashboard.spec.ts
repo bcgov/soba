@@ -1,6 +1,7 @@
 import path from 'path';
 import { type Page } from '@playwright/test';
 import { test, expect } from '../fixtures/test';
+import { gotoWithRetry, openAuthenticatedPage } from '../support/open_authenticated_page';
 
 let unauthenticatedPage: Page;
 let authenticatedPage: Page;
@@ -14,7 +15,9 @@ test.describe.serial('Landing page tests', () => {
     });
     authenticatedPage = await authenticatedContext.newPage();
 
-    const guestContext = await browser.newContext();
+    const guestContext = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+    });
     unauthenticatedPage = await guestContext.newPage();
   });
 
@@ -24,13 +27,13 @@ test.describe.serial('Landing page tests', () => {
   });
 
   test('Checks the login functionality', async () => {
-    await unauthenticatedPage.goto('');
+    await gotoWithRetry(unauthenticatedPage, '');
     await expect(unauthenticatedPage.locator('[data-testid="login-button"]')).toBeVisible();
     await expect(unauthenticatedPage.locator('[data-testid="user-dropdown"]')).not.toBeVisible();
   });
 
   test('Checks the navigation links', async () => {
-    await authenticatedPage.goto('');
+    await openAuthenticatedPage(authenticatedPage, '');
     // The SideNav is always visible for authenticated users (no menu toggle).
     await expect(authenticatedPage.locator('[data-testid="forms-nav"]')).toBeVisible();
     await expect(authenticatedPage.getByTestId('workspaces-nav')).toBeVisible();

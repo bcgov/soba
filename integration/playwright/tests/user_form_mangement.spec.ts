@@ -2,10 +2,11 @@ import { test, expect } from '../fixtures/form_setup';
 import dictionaries from '../../../frontend/dictionaries/en.json';
 import { writeFile } from 'node:fs/promises';
 import { formSetupFile } from '../support/form_setup_data';
+import { openAuthenticatedPage } from '../support/open_authenticated_page';
 
 test.beforeEach(async ({ page, baseURL, title, workspaceName }) => {
   if (!baseURL) throw new Error('Playwright baseURL must be configured');
-  await page.goto(`${baseURL.replace(/\/$/, '')}/forms`);
+  await openAuthenticatedPage(page, `${baseURL.replace(/\/$/, '')}/forms`);
   await expect(page).toHaveURL(/\/forms(?:\?|$)/);
   await expect(page.getByRole('table', { name: 'Forms', exact: true })).toBeVisible();
 
@@ -107,7 +108,23 @@ test('User can validate all form settings panels and save its audience', async (
     name: dictionaries.form.settings.inheritWorkspaceLabel,
     exact: true,
   });
+  const saveButton = audienceDrawer.getByRole('button', { name: 'Save', exact: true });
+  const saveSuccessToast = page.getByText(
+    dictionaries.form.settings.formSettingsDrawerSaveSuccessMessage,
+    { exact: true },
+  );
   await expect(inheritCheckbox).toBeEnabled();
+  // A failed attempt may have saved the override; reset to inherited before validating.
+  if (!(await inheritCheckbox.isChecked())) {
+    await audienceDrawer
+      .getByText(dictionaries.form.settings.inheritWorkspaceLabel, { exact: true })
+      .click();
+    await expect(inheritCheckbox).toBeChecked();
+    await expect(saveButton).toBeEnabled();
+    await saveButton.click();
+    await expect(saveSuccessToast).toBeVisible();
+    await expect(saveSuccessToast).toBeHidden();
+  }
   await expect(inheritCheckbox).toBeChecked();
 
   const audienceModes = audienceDrawer.getByRole('radiogroup', {
@@ -127,7 +144,6 @@ test('User can validate all form settings panels and save its audience', async (
   for (const name of loginNames) {
     await expect(allowedLogins.getByRole('checkbox', { name, exact: true })).toBeDisabled();
   }
-  const saveButton = audienceDrawer.getByRole('button', { name: 'Save', exact: true });
   await expect(saveButton).toBeDisabled();
 
   await audienceDrawer
@@ -152,11 +168,7 @@ test('User can validate all form settings panels and save its audience', async (
   await expect(loginError).not.toBeVisible();
   await expect(saveButton).toBeEnabled();
   await saveButton.click();
-  await expect(
-    page.getByText(dictionaries.form.settings.formSettingsDrawerSaveSuccessMessage, {
-      exact: true,
-    }),
-  ).toBeVisible();
+  await expect(saveSuccessToast).toBeVisible();
   await expect(inheritCheckbox).not.toBeChecked();
   await expect(idirMfaCheckbox).toBeChecked();
   await expect(
