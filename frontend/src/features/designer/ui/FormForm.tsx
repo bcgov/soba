@@ -335,7 +335,8 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
   const applyNewVersion = async (
     run: () => ReturnType<typeof formWriter.createVersion>,
   ): Promise<boolean> => {
-    if (writing.current || draftUnavailable || !token) return false;
+    // A designer undo still loading would be overwritten by the schema from before it.
+    if (writing.current || designerHistory?.isLoading || draftUnavailable || !token) return false;
     writing.current = true;
     setIsSaving(true);
     try {
@@ -411,7 +412,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
 
   /** True once the edits are saved. */
   const saveForm = async (publish: boolean = false): Promise<boolean> => {
-    if (writing.current || draftUnavailable || !token) return false;
+    if (writing.current || designerHistory?.isLoading || draftUnavailable || !token) return false;
     writing.current = true;
     setIsSaving(true);
     try {

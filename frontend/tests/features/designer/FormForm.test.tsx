@@ -861,6 +861,22 @@ describe('FormForm', () => {
       await waitFor(() => expect(screen.getByTestId('form-designer')).toHaveTextContent('from-v1'));
     });
 
+    // Saving now would write the form from before the undo and then drop the undo.
+    it('does not save them while a designer undo is still loading', async () => {
+      await editAndPick('v1');
+      const history = {
+        canUndo: true,
+        canRedo: false,
+        isLoading: true,
+        undo: vi.fn(),
+        redo: vi.fn(),
+      };
+      act(() => builder.onHistoryChange?.(history));
+
+      await userEvent.click(await screen.findByTestId('pending-unsaved-save'));
+      expect(api.saveFormVersionSchema).not.toHaveBeenCalled();
+    });
+
     // A failed save leaves the edits as the only copy, so nothing that would drop them goes ahead.
     it('stays when the save fails', async () => {
       api.saveFormVersionSchema.mockRejectedValue(new Error('boom'));
@@ -999,6 +1015,29 @@ describe('FormForm', () => {
       schema: { components: [{ key: 'edited' }] },
     });
     expect(api.saveFormVersionSchema).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not create a new version while a designer undo is still loading', async () => {
+    mockWorkspaceState.versions = [{ id: 'v1', versionNo: 1, state: 'draft' }];
+    mockWorkspaceState.schemas = { v1: { components: [{ key: 'original' }] } };
+    await act(async () => {
+      await renderForm({ formId: 'f1' });
+    });
+    await waitFor(() => expect(screen.getByTestId('form-designer')).toHaveTextContent('original'));
+    const history = {
+      canUndo: true,
+      canRedo: false,
+      isLoading: true,
+      undo: vi.fn(),
+      redo: vi.fn(),
+    };
+    act(() => builder.onHistoryChange?.(history));
+
+    const picker = screen
+      .getByTestId('form-version-select')
+      .querySelector('select') as HTMLSelectElement;
+    await userEvent.selectOptions(picker, 'create');
+    expect(api.createFormVersion).not.toHaveBeenCalled();
   });
 
   // Once the form is read again the new version is current, so the next save goes to it and not to

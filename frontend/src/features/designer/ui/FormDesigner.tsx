@@ -318,7 +318,12 @@ const FormDesigner: React.FC<DesignerProps> = ({
   }
 
   return (
-    <section className="p-4 w-100 min-vh-100 position-relative">
+    // An edit made while an undo, redo or import loads would be lost, so the builder takes no input until it is done.
+    <section
+      className="p-4 w-100 min-vh-100 position-relative"
+      inert={pendingLoads > 0}
+      aria-busy={pendingLoads > 0}
+    >
       {sidebarEl &&
         createPortal(
           <div

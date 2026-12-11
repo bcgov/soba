@@ -169,7 +169,7 @@ describe('FormDesigner', () => {
       act(() => history().redo());
       await waitFor(() => expect(onUpdateModel).toHaveBeenLastCalledWith(changed));
       expect(instance.setForm).toHaveBeenLastCalledWith(changed);
-      expect(history().canRedo).toBe(false);
+      await waitFor(() => expect(history().canRedo).toBe(false));
     });
 
     // Opening and cancelling a component dialog fires change events with an unchanged form.
@@ -259,8 +259,12 @@ describe('FormDesigner', () => {
       act(() => history().undo());
       await waitFor(() => expect(instance.setForm).toHaveBeenCalled());
       expect(history().isLoading).toBe(true);
+      // An edit made now would be lost, so the builder takes no input.
+      const section = screen.getByTestId('formio-builder').closest('section');
+      expect(section).toHaveAttribute('inert');
       act(release);
       await waitFor(() => expect(history().isLoading).toBe(false));
+      expect(section).not.toHaveAttribute('inert');
     });
 
     // Switching versions remounts the designer; the old version's undo must not land on the new one.
