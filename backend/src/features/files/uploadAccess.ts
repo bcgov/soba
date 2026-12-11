@@ -47,7 +47,7 @@ export async function assertUploadAccess(req: Request, submissionId: string): Pr
 
 /**
  * Authorize a file upload from the query string's `submissionId` before the multipart body is
- * parsed. A refusal closes the connection only when the body is too large or undeclared to drain.
+ * parsed. A refusal closes the connection only when the body is too large to drain.
  */
 export const requireUploadAccess = async (
   req: Request,

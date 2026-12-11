@@ -1,5 +1,5 @@
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
+import net, { type AddressInfo } from 'node:net';
 import express, { type Router } from 'express';
 import request from 'supertest';
 
@@ -96,6 +96,33 @@ function sendRawPost(
     });
     req.on('error', reject);
     req.write(firstChunk);
+  });
+}
+
+/** A POST written straight to the socket, so it carries no Content-Length or Transfer-Encoding. */
+function sendBarePost(
+  port: number,
+  path: string,
+): Promise<{ status: number; connection: string | undefined; body: string }> {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    const socket = net.connect(port, '127.0.0.1', () => {
+      socket.write(`POST ${path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\n\r\n`);
+    });
+    socket.setEncoding('utf8');
+    socket.on('data', (chunk: string) => {
+      raw += chunk;
+    });
+    socket.on('end', () => {
+      const [head, body = ''] = raw.split('\r\n\r\n');
+      const [statusLine, ...headerLines] = head.split('\r\n');
+      const connection = headerLines
+        .find((line) => line.toLowerCase().startsWith('connection:'))
+        ?.slice('connection:'.length)
+        .trim();
+      resolve({ status: Number(statusLine.split(' ')[1]), connection, body });
+    });
+    socket.on('error', reject);
   });
 }
 
@@ -310,65 +337,52 @@ describe('POST /files', () => {
     });
   });
 
+  it('closes the connection for a refused caller with an oversized declared body (404)', async () => {
+    mockFindSubmitterSubmission.mockResolvedValue(null);
+    await withServer(buildApp(), async (_server, port) => {
+      const result = await sendRawPost(
+        port,
+        `/files?submissionId=${SUBMISSION_ID}`,
+        {
+          connection: 'keep-alive',
+          'content-type': MULTIPART,
+          'content-length': String(MAX_FILE_BYTES + MAX_MULTIPART_OVERHEAD_BYTES + 1),
+        },
+        '-----soba\r\n',
+      );
+
+      expect(result.status).toBe(404);
+      expect(result.connection).toBe('close');
+      expect(mockUpload).not.toHaveBeenCalled();
+    });
+  });
+
   it.each([
     {
-      label: 'a refused caller with an oversized declared body',
-      stored: null,
-      busy: false,
-      headers: {
-        'content-type': 'multipart/form-data; boundary=---soba',
-        'content-length': String(MAX_FILE_BYTES + MAX_MULTIPART_OVERHEAD_BYTES + 1),
-      },
-      status: 404,
-    },
-    {
-      label: 'a refused caller with an undeclared body length',
-      stored: null,
-      busy: false,
-      headers: {
-        'content-type': 'multipart/form-data; boundary=---soba',
-        'transfer-encoding': 'chunked',
-      },
-      status: 404,
-    },
-    {
-      label: 'a full pod with an undeclared body length',
-      stored: storedSubmission(),
-      busy: true,
-      headers: {
-        'content-type': 'multipart/form-data; boundary=---soba',
-        'transfer-encoding': 'chunked',
-      },
-      status: 503,
-    },
-    {
-      label: 'a non-multipart body with an undeclared length',
-      stored: storedSubmission(),
-      busy: false,
-      headers: { 'content-type': 'text/plain', 'transfer-encoding': 'chunked' },
-      status: 400,
-    },
-  ])('closes the connection for $label ($status)', async ({ stored, busy, headers, status }) => {
-    mockFindSubmitterSubmission.mockResolvedValue(stored);
-    const release1 = busy ? takeUploadSlot(MAX_CONCURRENT) : null;
-    const release2 = busy ? takeUploadSlot(MAX_CONCURRENT) : null;
-    try {
-      await withServer(buildApp(), async (_server, port) => {
-        const result = await sendRawPost(
+      label: 'a chunked upload',
+      send: (port: number) =>
+        sendRawPost(
           port,
           `/files?submissionId=${SUBMISSION_ID}`,
-          { connection: 'keep-alive', ...headers },
+          { connection: 'keep-alive', 'content-type': MULTIPART, 'transfer-encoding': 'chunked' },
           '-----soba\r\n',
-        );
+        ),
+    },
+    {
+      label: 'a POST with neither Content-Length nor Transfer-Encoding',
+      send: (port: number) => sendBarePost(port, `/files?submissionId=${SUBMISSION_ID}`),
+    },
+  ])('refuses $label with 411 before reading the submission', async ({ send }) => {
+    await withServer(buildApp(), async (_server, port) => {
+      const result = await send(port);
 
-        expect(result.status).toBe(status);
-        expect(result.connection).toBe('close');
-        expect(mockUpload).not.toHaveBeenCalled();
-      });
-    } finally {
-      release1?.();
-      release2?.();
-    }
+      expect(result.status).toBe(411);
+      expect(JSON.parse(result.body).code).toBe('length_required');
+      expect(result.connection).toBe('close');
+      expect(mockFindSubmitterSubmission).not.toHaveBeenCalled();
+      expect(mockUpload).not.toHaveBeenCalled();
+      expect(inFlightUploads()).toBe(0);
+    });
   });
 
   it('re-checks submission state after parsing and refuses with 409 upload_closed if submitted mid-upload', async () => {

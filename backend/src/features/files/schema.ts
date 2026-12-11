@@ -1,6 +1,6 @@
 import { extendZodWithOpenApi, OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
-import { UPLOAD_CLOSED } from '../../core/messages';
+import { LENGTH_REQUIRED, UPLOAD_CLOSED } from '../../core/messages';
 
 extendZodWithOpenApi(z);
 
@@ -73,6 +73,7 @@ function registerFilesPaths(registry: OpenAPIRegistry, basePath: string) {
       },
       404: { description: 'Submission not found' },
       409: { description: UPLOAD_CLOSED },
+      411: { description: LENGTH_REQUIRED },
       413: { description: 'File too large' },
       415: { description: 'File type not allowed (blocked extension)' },
       422: { description: 'File failed virus scan' },
