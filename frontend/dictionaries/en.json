@@ -281,7 +281,11 @@
         "member": "Member"
       },
       "removeSuccess": "Person removed successfully.",
-      "removeError": "Failed to remove this person."
+      "removeError": "Failed to remove this person.",
+      "cstarInfoLabel": "About CSTAR",
+      "cstarInfoTitle": "How CSTAR Works",
+      "cstarInfoIntro": "CSTAR allows you to manage the connected services used in your tenant, including configuration and all the roles for the users administering or using the connected service. Only CSTAR Tenant Owners and CSTAR User Admins can do this; however, this should not be confused with the service-level roles for users in each connected service. Users assigned roles relevant to the connected service are able to perform these tasks directly in the connected service independently of CSTAR.",
+      "cstarInfoGroups": "The way for CSTAR Tenant Owners or User Admins to set up users to get roles in CSTAR is to create groups, associate connected service roles to these groups and then add one or more users to these groups. By and large these groups mirror the tenant organization."
     }
   },
   "admin": {

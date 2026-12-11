@@ -281,7 +281,11 @@
         "member": "Membre"
       },
       "removeSuccess": "Personne retirée avec succès.",
-      "removeError": "Échec du retrait de cette personne."
+      "removeError": "Échec du retrait de cette personne.",
+      "cstarInfoLabel": "À propos de CSTAR",
+      "cstarInfoTitle": "Fonctionnement de CSTAR",
+      "cstarInfoIntro": "CSTAR vous permet de gérer les services connectés utilisés dans votre locataire, y compris leur configuration et tous les rôles des utilisateurs qui administrent ou utilisent le service connecté. Seuls les propriétaires de locataire CSTAR et les administrateurs d'utilisateurs CSTAR peuvent le faire; il ne faut toutefois pas confondre cela avec les rôles propres à chaque service connecté. Les utilisateurs qui ont des rôles dans le service connecté peuvent effectuer ces tâches directement dans ce service, indépendamment de CSTAR.",
+      "cstarInfoGroups": "Pour attribuer des rôles aux utilisateurs dans CSTAR, les propriétaires de locataire ou les administrateurs d'utilisateurs CSTAR créent des groupes, associent des rôles de services connectés à ces groupes, puis ajoutent un ou plusieurs utilisateurs à ces groupes. En général, ces groupes reflètent l'organisation du locataire."
     }
   },
   "admin": {
