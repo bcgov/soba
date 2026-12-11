@@ -355,6 +355,17 @@ render:
 | `backend.config.submitterEmailCopyWorkspaceHourlyLimit`   | `SUBMITTER_EMAIL_COPY_WORKSPACE_HOURLY_LIMIT`   | 2000    |
 | `backend.config.submitterEmailCopyEnvironmentHourlyLimit` | `SUBMITTER_EMAIL_COPY_ENVIRONMENT_HOURLY_LIMIT` | 5000    |
 
+## File Uploads
+
+File upload storage settings live in ConfigMap `<fullname>-backend-storage`:
+
+| Helm value                                  | Env var                        | Default       |
+| ------------------------------------------- | ------------------------------ | ------------- |
+| `backend.storage.filesStorageProfile`       | `FILES_STORAGE_PROFILE`        | `s3`          |
+| `backend.storage.filesStoragePrefix`        | `FILES_STORAGE_PREFIX`         | `attachments` |
+| `backend.storage.filesMaxFileSizeMb`        | `FILES_MAX_FILE_SIZE_MB`       | `10`          |
+| `backend.storage.filesMaxConcurrentUploads` | `FILES_MAX_CONCURRENT_UPLOADS` | `10`          |
+
 ## Job Result Files
 
 A background job can keep one file it produced, such as a submission export. Result files are not

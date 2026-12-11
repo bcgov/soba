@@ -1,4 +1,4 @@
-import { Request, RequestHandler, Response } from 'express';
+import { Request, Response } from 'express';
 import {
   ApiErrorCodes,
   PrintOptionsSchema,
@@ -19,6 +19,7 @@ import { resolveCaller } from '../../core/middleware/actor';
 import { accessDenial } from '../../core/middleware/formSubmitAccess';
 import { sendAttachment } from '../../core/api/shared/contentDisposition';
 import { checkedFileName, getUploadedFile, parseUpload } from '../../core/middleware/parseUpload';
+import { runMiddleware } from '../../core/middleware/runMiddleware';
 import { templateFileType } from '../../core/integrations/document-generation/templateFileType';
 import {
   InternalError,
@@ -34,15 +35,6 @@ const SUBMISSION_NOT_FOUND = 'Submission not found';
 
 const maxConcurrentRenders = env.getDocumentGenerationMaxConcurrent();
 const parseTemplateUpload = parseUpload(env.getTemplatesMaxFileSizeMb() * 1024 * 1024);
-
-/** Run a middleware that always calls next, as a promise. */
-const runMiddleware = (handler: RequestHandler, req: Request, res: Response): Promise<void> =>
-  new Promise((resolve, reject) => {
-    handler(req, res, (err?: unknown) => {
-      if (!err) resolve();
-      else reject(err instanceof Error ? err : new Error('Middleware failed', { cause: err }));
-    });
-  });
 
 /** Filename from the print options: `${reportName}.${convertTo}`, falling back to `document`. */
 function buildFilename(options: PrintOptions | undefined): string {

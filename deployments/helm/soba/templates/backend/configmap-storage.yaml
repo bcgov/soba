@@ -10,6 +10,7 @@ data:
   STORAGE_PROFILES: {{ .Values.backend.storage.profiles | quote }}
   FILES_STORAGE_PROFILE: {{ .Values.backend.storage.filesStorageProfile | quote }}
   FILES_MAX_FILE_SIZE_MB: {{ .Values.backend.storage.filesMaxFileSizeMb | quote }}
+  FILES_MAX_CONCURRENT_UPLOADS: {{ .Values.backend.storage.filesMaxConcurrentUploads | quote }}
   TEMPLATES_STORAGE_PROFILE: {{ .Values.backend.storage.templatesStorageProfile | quote }}
   TEMPLATES_MAX_FILE_SIZE_MB: {{ .Values.backend.storage.templatesMaxFileSizeMb | quote }}
   JOB_RESULTS_STORAGE_PROFILE: {{ .Values.backend.storage.jobResultsStorageProfile | quote }}
