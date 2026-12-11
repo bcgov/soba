@@ -369,7 +369,8 @@ File upload storage settings live in ConfigMap `<fullname>-backend-storage`:
 
 `backend.storage.s3.timeoutMs` is the longest an `s3` profile request may send or receive nothing
 before it fails; it is not a total deadline. Empty uses `backend.config.httpOutboundTimeoutMs`, else
-half of `backend.config.httpRouteTimeoutMs`. The backend refuses a value above the route timeout.
+half of `backend.config.httpRouteTimeoutMs`. The chart fails on anything but a whole number from 1
+to `backend.config.httpRouteTimeoutMs` (60000 when empty), the most the backend accepts.
 See [Profiles](../../../docs/files.md#profiles).
 
 ## Job Result Files
