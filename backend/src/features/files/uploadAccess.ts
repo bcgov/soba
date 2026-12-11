@@ -5,6 +5,7 @@ import { resolveCaller } from '../../core/middleware/actor';
 import { refuseSubmitter, setSubmitContext } from '../../core/middleware/formSubmitAccess';
 import { findSubmissionForCaller, SubmitterOperation } from '../../core/services/submitterAccess';
 import { ConflictError, InternalError, NotFoundError, ValidationError } from '../../core/errors';
+import { UPLOAD_CLOSED } from '../../core/messages';
 import { closeUnlessDrainable } from './uploadBody';
 
 const SubmissionIdSchema = z.uuid().toLowerCase();
@@ -40,7 +41,7 @@ export async function assertUploadAccess(req: Request, submissionId: string): Pr
   }
   setSubmitContext(req, target);
   if (change.status === SubmissionChangeStatus.closed) {
-    throw new ConflictError('Submission is not accepting file uploads', change.code);
+    throw new ConflictError(UPLOAD_CLOSED, change.code);
   }
 }
 

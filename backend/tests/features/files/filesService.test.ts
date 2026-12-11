@@ -63,7 +63,10 @@ jest.mock('../../../src/core/db/repos/featureRepo', () => ({
   isFeatureEnabledCached: jest.fn().mockResolvedValue(false),
 }));
 
+import { ApiErrorCodes } from '@soba/lib';
 import { filesService } from '../../../src/features/files/service';
+import { ConflictError, NotFoundError } from '../../../src/core/errors';
+import { UPLOAD_CLOSED } from '../../../src/core/messages';
 import { createFileRecord, deleteFileRecord } from '../../../src/core/db/repos/fileRepo';
 import { linkFileToSubmission } from '../../../src/core/db/repos/submissionFileRepo';
 import { findSubmitterSubmission } from '../../../src/core/db/repos/submitterSubmissionRepo';
@@ -329,10 +332,17 @@ describe('filesService', () => {
     expect(listBlobs(tmp)).toEqual(before);
   });
 
-  it('removes the stored blob when the submission link insert fails (no orphan)', async () => {
+  it.each([
+    ['fails', new Error('link failed')],
+    ['is refused as closed', new ConflictError(UPLOAD_CLOSED, ApiErrorCodes.upload_closed)],
+    [
+      'is refused as gone',
+      new NotFoundError('Submission not found', ApiErrorCodes.submission_not_found),
+    ],
+  ])('removes the stored blob and passes the error on when the link %s', async (_label, error) => {
     const before = listBlobs(tmp);
-    (linkFileToSubmission as jest.Mock).mockRejectedValueOnce(new Error('link failed'));
-    await expect(uploadFor('sub1', 'unlinked.txt')).rejects.toThrow('link failed');
+    (linkFileToSubmission as jest.Mock).mockRejectedValueOnce(error);
+    await expect(uploadFor('sub1', 'unlinked.txt')).rejects.toBe(error);
     expect(listBlobs(tmp)).toEqual(before);
   });
 
