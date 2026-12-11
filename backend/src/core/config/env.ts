@@ -386,6 +386,12 @@ export function createEnvReader(source: EnvSource) {
     /** Renders one process runs at once. Unset, or not a whole number of at least 1, is 2. */
     getDocumentGenerationMaxConcurrent: () =>
       positiveInteger(getNumberEnvFrom(source, 'DOCUMENT_GENERATION_MAX_CONCURRENT')) ?? 2,
+    /**
+     * File uploads one process holds at once. Unset, or a non-positive/non-integer number, is 10;
+     * non-numeric values fail startup.
+     */
+    getFilesMaxConcurrentUploads: () =>
+      positiveInteger(getNumberEnvFrom(source, 'FILES_MAX_CONCURRENT_UPLOADS')) ?? 10,
     /** Login provider a new workspace's audience is protected by (must be a seeded identity_provider code). */
     getDefaultSubmitterProvider: () =>
       getOptionalEnvFrom(source, 'DEFAULT_SUBMITTER_PROVIDER') ?? 'azureidir',
@@ -572,6 +578,12 @@ export const env = {
   getHttpOutboundTimeoutMs: () => getNumberEnv('HTTP_OUTBOUND_TIMEOUT_MS'),
   // Max upload size accepted by the files API. Feature-level (not per storage backend).
   getFilesMaxFileSizeMb: () => getNumberEnv('FILES_MAX_FILE_SIZE_MB') || 10,
+  /**
+   * File uploads one process holds at once. Unset, or a non-positive/non-integer number, is 10;
+   * non-numeric values fail startup.
+   */
+  getFilesMaxConcurrentUploads: () =>
+    positiveInteger(getNumberEnv('FILES_MAX_CONCURRENT_UPLOADS')) ?? 10,
   // Storage profile the files feature reads/writes. Defaults to 'default'.
   getFilesStorageProfile: () => getOptionalEnv('FILES_STORAGE_PROFILE') ?? 'default',
   // Key prefix the files feature stores under within its profile. Defaults to 'attachments'.

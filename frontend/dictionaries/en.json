@@ -1079,6 +1079,7 @@
     "file_type_blocked": "This type of file is not allowed.",
     "file_too_large": "This file is too large.",
     "upload_invalid": "The file could not be uploaded.",
+    "upload_busy": "File uploads are busy. Please try again shortly.",
     "file_infected": "This file failed the virus scan and was not uploaded.",
     "scan_unavailable": "Virus scanning is not available right now, so the file was not uploaded. Please try again later.",
     "template_not_found": "This document template could not be found.",

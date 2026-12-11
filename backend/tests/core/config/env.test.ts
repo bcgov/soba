@@ -85,6 +85,20 @@ describe('env', () => {
     expect(reader.getDocumentGenerationMaxConcurrent()).toBe(expected);
   });
 
+  it.each([
+    [undefined, 10],
+    ['3', 3],
+    ['0', 10],
+    ['-1', 10],
+    ['1.5', 10],
+    ['Infinity', 10],
+  ])('createEnvReader getFilesMaxConcurrentUploads reads %j as %d', (value, expected) => {
+    const reader = createEnvReader(
+      value === undefined ? {} : { FILES_MAX_CONCURRENT_UPLOADS: value },
+    );
+    expect(reader.getFilesMaxConcurrentUploads()).toBe(expected);
+  });
+
   it('createEnvReader getRequiredEnv throws when key is empty string', () => {
     const reader = createEnvReader({ EMPTY: '' });
     expect(() => reader.getRequiredEnv('EMPTY')).toThrow('EMPTY is required');

@@ -259,11 +259,12 @@ backend:
     # (localVolume, defaultBasePath). 'storage-memory' keeps them in one process, lost on restart,
     # and is refused with more than one replica or with autoscaling.
     defaultBackend: storage-local
-    # Profile the /files API reads/writes, the key prefix it stores under, and the max upload size
-    # it accepts (MB).
+    # Profile the /files API reads/writes, the key prefix it stores under, the max upload size it
+    # accepts (MB), and how many uploads one backend pod holds at once.
     filesStorageProfile: "s3"
     filesStoragePrefix: attachments
     filesMaxFileSizeMb: "10"
+    filesMaxConcurrentUploads: "10"
     # Profile the /templates API reads/writes, the key prefix it stores under, and the max upload
     # size it accepts (MB).
     templatesStorageProfile: "s3"

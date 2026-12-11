@@ -52,7 +52,7 @@ function toUploadError(err: unknown): AppError {
 export const parseUpload = (maxFileBytes: number): RequestHandler => {
   const upload = multer({
     storage: multer.memoryStorage(),
-    // Text fields are held in memory, and /files reads them before it authorizes: few and small.
+    // Text fields are held in memory; keep field count and size small.
     limits: { fileSize: maxFileBytes, files: 1, fields: 20, fieldSize: 64 * 1024, parts: 21 },
     // Browsers send UTF-8 filenames; multer decodes them as latin1 unless told otherwise.
     defParamCharset: 'utf8',

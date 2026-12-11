@@ -104,19 +104,30 @@ need the backend's storage settings. Files on a profile they cannot resolve are 
 
 Feature `files`. An attachment belongs to one submission through `submission_file`.
 
-| route                      | does                                                                                    |
-| -------------------------- | --------------------------------------------------------------------------------------- |
-| `POST /api/v1/files`       | multipart file and `submissionId`; returns `id`, `name`, `originalName`, `size`, `type` |
-| `GET /api/v1/files/:id`    | download                                                                                |
-| `DELETE /api/v1/files/:id` | delete                                                                                  |
+| route                                  | does                                                                 |
+| -------------------------------------- | -------------------------------------------------------------------- |
+| `POST /api/v1/files?submissionId=<id>` | multipart file; returns `id`, `name`, `originalName`, `size`, `type` |
+| `GET /api/v1/files/:id`                | download                                                             |
+| `DELETE /api/v1/files/:id`             | delete                                                               |
 
 Responses on the `/api/v1/files` surface carry `X-Robots-Tag: noindex, nofollow` (set ahead of
 `apiRateLimit`, after app-wide CORS and global rate limiting). The routes need `submit-mode`; upload
 and delete take anonymous and signed-in callers, while `GET /api/v1/files/:id` requires a signed-in
-caller and refuses anonymous callers with 401 before looking up the file. Access comes from the
-owning submission (see [Submission participants](workspace-access-model.md#submission-participants)):
-`download` (a signed-in caller with a read grant) to download, `write` to upload or delete while it
-is in progress, and `submission_update` on the form to delete from a submitted one. A file whose
+caller and refuses anonymous callers with 401 before looking up the file. Upload authorizes against
+the query `submissionId`, checks declared `Content-Length`, and takes a concurrency slot
+(`FILES_MAX_CONCURRENT_UPLOADS`, default 10 per pod) before parsing the multipart body; the slot is
+held until the file is stored. A multipart `submissionId`, when sent, must match the query
+parameter (400 `upload_invalid`). A full pod returns 503 `upload_busy` with `Retry-After: 5`. A
+declared `Content-Length` over the file limit plus 2 MiB is 413 `file_too_large`. Browsers read no
+response until their upload ends, so the upload route's own refusals before parsing keep the
+connection for a body within that size and Node reads and discards it. A larger body, or one with
+no `Content-Length`, gets `Connection: close` instead; behind the OpenShift router the browser then
+sees the answer only after the router drops the connection, about 18 s per attempt, and Chrome may
+resend the whole request first. Responses from `checkJwt`, the rate limiter and the feature flag
+never close the connection. Access comes from the owning submission
+(see [Submission participants](workspace-access-model.md#submission-participants)): `download` (a
+signed-in caller with a read grant) to download, `write` to upload or delete while it is in
+progress, and `submission_update` on the form to delete from a submitted one. A file whose
 submission is deleted returns 404 and keeps its rows and bytes.
 
 Staff download an attachment through `GET /api/v1/design/submissions/:id/files/:fileId`, which
@@ -132,8 +143,9 @@ Extensions in `BLOCKED_FILE_EXTENSIONS` (`backend/src/features/files/config.ts`)
 The BC Gov file component (`bcgov-file`, from `bcgov/formio-components`) stores files through the
 `chefs` storage provider. `frontend/src/features/formio-v5/registerBcgovFormio.ts` registers both
 when the `files` feature is enabled and allowed by the app's `NEXT_PUBLIC_SOBA_FEATURES_ALLOWED`.
-The provider uploads to `/api/v1/files` with the submission being filled, and downloads and deletes
-at `/api/v1/files/<id>` from the file's `id`. The submission data keeps each file's URL as
+The provider uploads to `/api/v1/files?submissionId=<id>` with the submission being filled (it still
+sends the id as a multipart field too, and the API refuses a mismatch), and downloads and deletes at
+`/api/v1/files/<id>` from the file's `id`. The submission data keeps each file's URL as
 `<api>/files/<id>`. Older submissions can hold `<api>/submit/files/<id>`, a path the API does not
 serve; the provider does not read the stored URL, but an export without `DESIGNER_APP_URL` keeps it.
 Anonymous fill and view pages rewrite `file` and `bcgov-file` components with `uploadOnly: true` and

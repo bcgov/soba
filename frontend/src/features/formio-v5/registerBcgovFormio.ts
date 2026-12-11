@@ -11,6 +11,7 @@ interface ChefsProviderConfig {
   getToken: () => string | Promise<string>;
   getWorkspaceId?: () => string | Promise<string>;
   getSubmissionId?: () => string | Promise<string>;
+  submissionParam?: string;
   /** Whether an empty token means a deliberately anonymous session rather than one still loading. */
   isAnonymous?: () => boolean | Promise<boolean>;
 }
@@ -45,7 +46,7 @@ export function ensureBcgovFormioRegistered(): Promise<{ filesEnabled: boolean }
     await loadFrontendRuntimeConfig().catch(() => {});
 
     const { Formio } = await import('@formio/js');
-    const bcgovMod = (await import('formio-components@0.0.3')) as unknown as BcgovFormioModule;
+    const bcgovMod = (await import('formio-components@0.0.4')) as unknown as BcgovFormioModule;
     const formio = Formio as unknown as FormioWithProviders;
 
     formio.use(bcgovMod.default ?? bcgovMod);
@@ -66,6 +67,7 @@ export function ensureBcgovFormioRegistered(): Promise<{ filesEnabled: boolean }
           // uploads are tagged with it, and the backend derives the workspace from it, so no
           // workspace id is passed.
           getSubmissionId: openedActiveSubmissionId,
+          submissionParam: 'submissionId',
           // Files saved in the browser are tied to the signed-in user. An empty token counts as
           // anonymous only for a fill known not to be signed in; while that isn't known yet (no
           // active submission), the user is unknown, so nothing is stored or retried as anonymous.
