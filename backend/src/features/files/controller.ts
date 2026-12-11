@@ -18,14 +18,12 @@ import {
   ValidationError,
 } from '../../core/errors';
 import { assertUploadAccess, getAuthorizedSubmissionId } from './uploadAccess';
+import { closeUnlessDrainable, declaresOversizedBody, maxFileBytes } from './uploadBody';
 import { inFlightUploads, takeUploadSlot, UPLOAD_BUSY } from './uploadSlots';
 
 const FILE_NOT_FOUND = 'File not found';
 const FILE_UNAVAILABLE = 'File content unavailable';
-// Room for the 20 x 64 KB multipart text fields and part headers beyond the file itself.
-const MAX_MULTIPART_OVERHEAD_BYTES = 2 * 1024 * 1024;
 
-const maxFileBytes = env.getFilesMaxFileSizeMb() * 1024 * 1024;
 const maxConcurrentUploads = env.getFilesMaxConcurrentUploads();
 const parseFileUpload = parseUpload(maxFileBytes);
 
@@ -40,11 +38,7 @@ export async function uploadFileHandler(req: Request, res: Response): Promise<vo
     throw new ValidationError('Request closed', ApiErrorCodes.upload_invalid);
   }
 
-  const contentLength = Number(req.headers['content-length']);
-  if (
-    Number.isFinite(contentLength) &&
-    contentLength > maxFileBytes + MAX_MULTIPART_OVERHEAD_BYTES
-  ) {
+  if (declaresOversizedBody(req)) {
     res.setHeader('Connection', 'close');
     throw new PayloadTooLargeError('File too large', ApiErrorCodes.file_too_large);
   }
@@ -55,7 +49,7 @@ export async function uploadFileHandler(req: Request, res: Response): Promise<vo
       { inFlight: inFlightUploads(), max: maxConcurrentUploads },
       'Upload rejected: concurrent upload limit reached',
     );
-    res.setHeader('Connection', 'close');
+    closeUnlessDrainable(req, res);
     res.setHeader('Retry-After', '5');
     throw new ServiceUnavailableError(UPLOAD_BUSY, ApiErrorCodes.upload_busy);
   }
@@ -112,7 +106,7 @@ export async function uploadFileHandler(req: Request, res: Response): Promise<vo
       type: record.contentType,
     });
   } catch (err) {
-    if (!req.readableEnded) res.setHeader('Connection', 'close');
+    if (!req.readableEnded) closeUnlessDrainable(req, res);
     throw err;
   } finally {
     release();

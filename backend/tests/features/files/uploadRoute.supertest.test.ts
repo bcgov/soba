@@ -27,6 +27,7 @@ const OTHER_SUBMISSION_ID = '0199f6a0-0000-7000-8000-000000000020';
 const MAX_CONCURRENT = 2;
 const MAX_FILE_BYTES = 1024;
 const MAX_MULTIPART_OVERHEAD_BYTES = 2 * 1024 * 1024;
+const MULTIPART = 'multipart/form-data; boundary=---soba';
 // Exceeds FILES_MAX_FILE_SIZE_MB=1/1024 (1024 bytes) so parseUpload returns 413 whenever it runs.
 const OVERSIZED_BYTES = Buffer.alloc(2048, 'a');
 
@@ -92,6 +93,47 @@ function sendRawPost(
     });
     req.on('error', reject);
     req.write(firstChunk);
+  });
+}
+
+function postMultipart(
+  port: number,
+  agent: http.Agent,
+  content: string,
+  contentType: string = MULTIPART,
+): Promise<{ status: number | undefined; connection: string | undefined; reusedSocket: boolean }> {
+  const payload =
+    '-----soba\r\n' +
+    'Content-Disposition: form-data; name="file"; filename="doc.txt"\r\n' +
+    'Content-Type: text/plain\r\n\r\n' +
+    content +
+    '\r\n-----soba--\r\n';
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port,
+        method: 'POST',
+        path: `/files?submissionId=${SUBMISSION_ID}`,
+        agent,
+        headers: {
+          'content-type': contentType,
+          'content-length': String(Buffer.byteLength(payload)),
+        },
+      },
+      (res) => {
+        res.resume();
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode,
+            connection: res.headers.connection,
+            reusedSocket: req.reusedSocket,
+          }),
+        );
+      },
+    );
+    req.on('error', reject);
+    req.end(payload);
   });
 }
 
@@ -176,7 +218,7 @@ describe('POST /files', () => {
       code: 'upload_closed',
     },
   ])(
-    'refuses $label before parsing ($status $code) with Connection: close',
+    'refuses $label before parsing ($status $code) and keeps the connection',
     async ({ path, caller, stored, status, code }) => {
       mockFindSubmitterSubmission.mockResolvedValue(stored);
 
@@ -187,12 +229,12 @@ describe('POST /files', () => {
 
       expect(res.status).toBe(status);
       expect(res.body.code).toBe(code);
-      expect(res.headers.connection).toBe('close');
+      expect(res.headers.connection).toBe('keep-alive');
       expect(mockUpload).not.toHaveBeenCalled();
     },
   );
 
-  it('closes the connection on a non-multipart 400 where the body was never read', async () => {
+  it('keeps the connection on a non-multipart 400 where the body was never read', async () => {
     const res = await request(buildApp())
       .post(`/files?submissionId=${SUBMISSION_ID}`)
       .set('Connection', 'keep-alive')
@@ -201,9 +243,129 @@ describe('POST /files', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('upload_invalid');
-    expect(res.headers.connection).toBe('close');
+    expect(res.headers.connection).toBe('keep-alive');
     expect(mockUpload).not.toHaveBeenCalled();
     expect(inFlightUploads()).toBe(0);
+  });
+
+  it.each([
+    { label: 'a refused caller', refuse: true, busy: false, contentType: MULTIPART, status: 403 },
+    { label: 'a full pod', refuse: false, busy: true, contentType: MULTIPART, status: 503 },
+    {
+      label: 'a non-multipart body',
+      refuse: false,
+      busy: false,
+      contentType: 'text/plain',
+      status: 400,
+    },
+  ])(
+    'discards the body after a $status for $label so the connection serves the next upload',
+    async ({ refuse, busy, contentType, status }) => {
+      if (refuse) {
+        mockFindSubmitterSubmission.mockResolvedValueOnce(storedSubmission({ role: null }));
+      }
+      const release1 = busy ? takeUploadSlot(MAX_CONCURRENT) : null;
+      const release2 = busy ? takeUploadSlot(MAX_CONCURRENT) : null;
+      const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+      try {
+        await withServer(buildApp(), async (_server, port) => {
+          const refused = await postMultipart(port, agent, 'a'.repeat(64 * 1024), contentType);
+          expect(refused.status).toBe(status);
+          expect(refused.connection).toBe('keep-alive');
+          release1?.();
+          release2?.();
+
+          const allowed = await postMultipart(port, agent, 'hello');
+          expect(allowed.status).toBe(200);
+          expect(allowed.reusedSocket).toBe(true);
+          expect(mockUpload).toHaveBeenCalledTimes(1);
+        });
+      } finally {
+        release1?.();
+        release2?.();
+        agent.destroy();
+      }
+    },
+  );
+
+  it('keeps the connection for a refused body declared at exactly the size limit', async () => {
+    mockFindSubmitterSubmission.mockResolvedValue(null);
+    await withServer(buildApp(), async (_server, port) => {
+      const result = await sendRawPost(
+        port,
+        `/files?submissionId=${SUBMISSION_ID}`,
+        {
+          connection: 'keep-alive',
+          'content-type': MULTIPART,
+          'content-length': String(MAX_FILE_BYTES + MAX_MULTIPART_OVERHEAD_BYTES),
+        },
+        '-----soba\r\n',
+      );
+
+      expect(result.status).toBe(404);
+      expect(result.connection).toBe('keep-alive');
+    });
+  });
+
+  it.each([
+    {
+      label: 'a refused caller with an oversized declared body',
+      stored: null,
+      busy: false,
+      headers: {
+        'content-type': 'multipart/form-data; boundary=---soba',
+        'content-length': String(MAX_FILE_BYTES + MAX_MULTIPART_OVERHEAD_BYTES + 1),
+      },
+      status: 404,
+    },
+    {
+      label: 'a refused caller with an undeclared body length',
+      stored: null,
+      busy: false,
+      headers: {
+        'content-type': 'multipart/form-data; boundary=---soba',
+        'transfer-encoding': 'chunked',
+      },
+      status: 404,
+    },
+    {
+      label: 'a full pod with an undeclared body length',
+      stored: storedSubmission(),
+      busy: true,
+      headers: {
+        'content-type': 'multipart/form-data; boundary=---soba',
+        'transfer-encoding': 'chunked',
+      },
+      status: 503,
+    },
+    {
+      label: 'a non-multipart body with an undeclared length',
+      stored: storedSubmission(),
+      busy: false,
+      headers: { 'content-type': 'text/plain', 'transfer-encoding': 'chunked' },
+      status: 400,
+    },
+  ])('closes the connection for $label ($status)', async ({ stored, busy, headers, status }) => {
+    mockFindSubmitterSubmission.mockResolvedValue(stored);
+    const release1 = busy ? takeUploadSlot(MAX_CONCURRENT) : null;
+    const release2 = busy ? takeUploadSlot(MAX_CONCURRENT) : null;
+    try {
+      await withServer(buildApp(), async (_server, port) => {
+        const result = await sendRawPost(
+          port,
+          `/files?submissionId=${SUBMISSION_ID}`,
+          { connection: 'keep-alive', ...headers },
+          '-----soba\r\n',
+        );
+
+        expect(result.status).toBe(status);
+        expect(result.connection).toBe('close');
+        expect(mockUpload).not.toHaveBeenCalled();
+      });
+    } finally {
+      release1?.();
+      release2?.();
+    }
   });
 
   it('re-checks submission state after parsing and refuses with 409 upload_closed if submitted mid-upload', async () => {
@@ -237,7 +399,7 @@ describe('POST /files', () => {
     expect(mockUpload).not.toHaveBeenCalled();
   });
 
-  it('returns 503 upload_busy with Retry-After and Connection: close without parsing when all slots are taken', async () => {
+  it('returns 503 upload_busy with Retry-After without parsing when all slots are taken', async () => {
     const warn = jest.spyOn(log, 'warn').mockImplementation(() => undefined);
     const release1 = takeUploadSlot(MAX_CONCURRENT);
     const release2 = takeUploadSlot(MAX_CONCURRENT);
@@ -250,7 +412,7 @@ describe('POST /files', () => {
       expect(res.status).toBe(503);
       expect(res.body.code).toBe('upload_busy');
       expect(res.headers['retry-after']).toBe('5');
-      expect(res.headers.connection).toBe('close');
+      expect(res.headers.connection).toBe('keep-alive');
       expect(mockUpload).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledWith(
         { inFlight: MAX_CONCURRENT, max: MAX_CONCURRENT },
@@ -289,7 +451,7 @@ describe('POST /files', () => {
 
         expect(res.status).toBe(status);
         expect(res.body.code).toBe(code);
-        expect(res.headers.connection).toBe('close');
+        expect(res.headers.connection).toBe('keep-alive');
       } finally {
         release1?.();
         release2?.();

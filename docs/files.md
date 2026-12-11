@@ -117,9 +117,14 @@ caller and refuses anonymous callers with 401 before looking up the file. Upload
 the query `submissionId`, checks declared `Content-Length`, and takes a concurrency slot
 (`FILES_MAX_CONCURRENT_UPLOADS`, default 10 per pod) before parsing the multipart body; the slot is
 held until the file is stored. A multipart `submissionId`, when sent, must match the query
-parameter (400 `upload_invalid`). The upload route's own refusals before parsing carry
-`Connection: close` (responses from `checkJwt`, the rate limiter and the feature flag do not), and
-a full pod returns 503 `upload_busy` with `Retry-After: 5`. Access comes from the owning submission
+parameter (400 `upload_invalid`). A full pod returns 503 `upload_busy` with `Retry-After: 5`. A
+declared `Content-Length` over the file limit plus 2 MiB is 413 `file_too_large`. Browsers read no
+response until their upload ends, so the upload route's own refusals before parsing keep the
+connection for a body within that size and Node reads and discards it. A larger body, or one with
+no `Content-Length`, gets `Connection: close` instead; behind the OpenShift router the browser then
+sees the answer only after the router drops the connection, about 18 s per attempt, and Chrome may
+send the whole request once more first. Responses from `checkJwt`, the rate limiter and the
+feature flag never close the connection. Access comes from the owning submission
 (see [Submission participants](workspace-access-model.md#submission-participants)): `download` (a
 signed-in caller with a read grant) to download, `write` to upload or delete while it is in
 progress, and `submission_update` on the form to delete from a submitted one. A file whose

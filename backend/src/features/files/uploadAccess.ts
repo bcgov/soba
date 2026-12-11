@@ -5,6 +5,7 @@ import { resolveCaller } from '../../core/middleware/actor';
 import { refuseSubmitter, setSubmitContext } from '../../core/middleware/formSubmitAccess';
 import { findSubmissionForCaller, SubmitterOperation } from '../../core/services/submitterAccess';
 import { ConflictError, InternalError, NotFoundError, ValidationError } from '../../core/errors';
+import { closeUnlessDrainable } from './uploadBody';
 
 const SubmissionIdSchema = z.uuid().toLowerCase();
 
@@ -45,7 +46,7 @@ export async function assertUploadAccess(req: Request, submissionId: string): Pr
 
 /**
  * Authorize a file upload from the query string's `submissionId` before the multipart body is
- * parsed. Any refusal sets `Connection: close` so Node does not drain the unread body.
+ * parsed. A refusal closes the connection only when the body is too large or undeclared to drain.
  */
 export const requireUploadAccess = async (
   req: Request,
@@ -65,7 +66,7 @@ export const requireUploadAccess = async (
     setAuthorizedSubmissionId(res, submissionId);
     next();
   } catch (error) {
-    res.setHeader('Connection', 'close');
+    closeUnlessDrainable(req, res);
     next(error);
   }
 };

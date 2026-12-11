@@ -21,10 +21,14 @@ const mockRead = jest.mocked(findSubmitterSubmission);
 
 const SUBMISSION_ID = '0199f6a0-0000-7000-8000-000000000010';
 
-const upload = (query: Record<string, unknown> = { submissionId: SUBMISSION_ID }) =>
+const upload = (
+  query: Record<string, unknown> = { submissionId: SUBMISSION_ID },
+  headers: Record<string, string> = {},
+) =>
   ({
     actorId: 'u1',
     user: { providerCode: 'idir', profile: {} } as Express.User,
+    headers,
     params: {},
     query,
   }) as unknown as Request;
@@ -33,6 +37,7 @@ const anonymousUpload = () =>
   ({
     actorId: 'public-user',
     idpType: 'public',
+    headers: {},
     params: {},
     query: { submissionId: SUBMISSION_ID },
   }) as unknown as Request;
@@ -92,6 +97,15 @@ describe('requireUploadAccess', () => {
     const { next, res } = await run(upload());
     expect(next).toHaveBeenCalledWith(expect.any(ForbiddenError));
     expect(res.setHeader).toHaveBeenCalledWith('Connection', 'close');
+  });
+
+  it('keeps the connection when the refused body declares an allowed size', async () => {
+    mockRead.mockResolvedValue(storedSubmission({ role: null }));
+    const { next, res } = await run(
+      upload({ submissionId: SUBMISSION_ID }, { 'content-length': '1000' }),
+    );
+    expect(next).toHaveBeenCalledWith(expect.any(ForbiddenError));
+    expect(res.setHeader).not.toHaveBeenCalled();
   });
 
   it('is a 409 for a writer on a submitted submission', async () => {
