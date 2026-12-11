@@ -1,4 +1,5 @@
 import * as Minio from 'minio';
+import { IncomingMessage } from 'node:http';
 import { Readable } from 'node:stream';
 import type {
   StorageEngineAdapter,
@@ -7,13 +8,17 @@ import type {
   UploadFileResult,
   GetFileResult,
 } from '../../core/integrations/storage-engine/StorageEngineAdapter';
-import type { PluginConfigReader } from '../../core/config/pluginConfig';
+import { storageProfileEnvKey, type PluginConfigReader } from '../../core/config/pluginConfig';
 import { isStoragePrefix } from '../../core/integrations/storage-engine/storageKey';
+import { resolveTimeoutMs } from '../../core/http/httpClient';
 import { log } from '../../core/logging';
 import { objectKey, ownedKey } from './objectKey';
+import { isS3RequestTimeout, timedTransport } from './timedTransport';
 
 const CODE = 'storage-s3';
 const PART_SIZE = 16 * 1024 * 1024;
+
+type S3Operation = 'upload' | 'download' | 'delete' | 'readiness';
 
 /**
  * S3-compatible (MinIO) storage plugin adapter.
@@ -28,10 +33,12 @@ const PART_SIZE = 16 * 1024 * 1024;
  * - SECRET_KEY
  * - BUCKET_NAME or BUCKET
  * - PREFIX (optional): root every object is stored under, e.g. `dev`
+ * - TIMEOUT_MS (optional): longest a request may send or receive nothing before it fails; not a
+ *   total deadline. Default HTTP_OUTBOUND_TIMEOUT_MS, else half of HTTP_ROUTE_TIMEOUT_MS
  *
  * Reads and deletes act only on refs in the profile's bucket and under its root.
  */
-function createMinioAdapter(config: PluginConfigReader): StorageEngineAdapter {
+function createMinioAdapter(config: PluginConfigReader, profile?: string): StorageEngineAdapter {
   const endpointRaw = config.getRequired('ENDPOINT');
   const portRaw = config.getOptional('PORT');
   let endPointHost: string;
@@ -61,6 +68,10 @@ function createMinioAdapter(config: PluginConfigReader): StorageEngineAdapter {
   if (root !== undefined && !isStoragePrefix(root)) {
     throw new Error(`Invalid storage profile PREFIX '${root}'`);
   }
+  const timeoutMs = resolveTimeoutMs(
+    config.getOptionalNumber('TIMEOUT_MS'),
+    profile ? storageProfileEnvKey(profile, 'TIMEOUT_MS') : 'STORAGE_PROFILE_<PROFILE>_TIMEOUT_MS',
+  );
 
   const client = new Minio.Client({
     endPoint: endPointHost,
@@ -71,7 +82,12 @@ function createMinioAdapter(config: PluginConfigReader): StorageEngineAdapter {
     // Each part is held in memory while it uploads; minio's own choice for a large or unsized
     // stream runs to hundreds of MiB.
     partSize: PART_SIZE,
+    transport: timedTransport(useSSL, timeoutMs),
   });
+
+  function logTimeout(operation: S3Operation): void {
+    log.warn({ plugin: CODE, operation, timeoutMs }, 'S3 request timed out');
+  }
 
   /**
    * Upload a stream, rejecting when the source fails or closes before its end; minio's upload
@@ -130,29 +146,35 @@ function createMinioAdapter(config: PluginConfigReader): StorageEngineAdapter {
         const exists = await client.bucketExists(bucket);
         return { ok: exists };
       } catch (err: unknown) {
+        if (isS3RequestTimeout(err)) logTimeout('readiness');
         return { ok: false, message: String(err) };
       }
     },
 
     async uploadFile(input: UploadFileInput): Promise<UploadFileResult> {
       const key = objectKey(root, input);
-      if (input.buffer) {
-        const stream = Readable.from(input.buffer);
-        await client.putObject(bucket, key, stream, input.buffer.length, {
-          'Content-Type': input.contentType || 'application/octet-stream',
-        });
-      } else if (input.stream) {
-        await putStream(
-          key,
-          input.stream as Readable,
-          input.size,
-          input.contentType || 'application/octet-stream',
-        );
-      } else if (input.sourceUrl) {
-        // Implementation could fetch the source URL and stream into putObject.
-        throw new Error('sourceUrl uploads are not supported by storage-s3 adapter');
-      } else {
-        throw new Error('Only buffer/stream uploads supported');
+      try {
+        if (input.buffer) {
+          const stream = Readable.from(input.buffer);
+          await client.putObject(bucket, key, stream, input.buffer.length, {
+            'Content-Type': input.contentType || 'application/octet-stream',
+          });
+        } else if (input.stream) {
+          await putStream(
+            key,
+            input.stream as Readable,
+            input.size,
+            input.contentType || 'application/octet-stream',
+          );
+        } else if (input.sourceUrl) {
+          // Implementation could fetch the source URL and stream into putObject.
+          throw new Error('sourceUrl uploads are not supported by storage-s3 adapter');
+        } else {
+          throw new Error('Only buffer/stream uploads supported');
+        }
+      } catch (err) {
+        if (isS3RequestTimeout(err)) logTimeout('upload');
+        throw err;
       }
       return {
         engineFileRef: engineRefFor(key),
@@ -167,6 +189,8 @@ function createMinioAdapter(config: PluginConfigReader): StorageEngineAdapter {
       try {
         const stat = await client.statObject(bucket, key);
         const stream = await client.getObject(bucket, key);
+        // A slow reader pauses the socket, which is not a stall.
+        if (stream instanceof IncomingMessage) stream.socket?.setTimeout(0);
         return {
           engineFileRef,
           filename: key.split('/').pop() ?? key,
@@ -175,7 +199,8 @@ function createMinioAdapter(config: PluginConfigReader): StorageEngineAdapter {
           createdAt: stat.lastModified?.toISOString(),
           downloadStream: stream,
         };
-      } catch {
+      } catch (err) {
+        if (isS3RequestTimeout(err)) logTimeout('download');
         return null;
       }
     },
@@ -186,6 +211,10 @@ function createMinioAdapter(config: PluginConfigReader): StorageEngineAdapter {
       try {
         await client.removeObject(bucket, key);
       } catch (err) {
+        if (isS3RequestTimeout(err)) {
+          logTimeout('delete');
+          return;
+        }
         // The error code only: the key holds the name.
         const code = (err as { code?: unknown }).code;
         log.warn({ plugin: CODE, code }, 'Stored file not deleted');

@@ -104,5 +104,6 @@ export interface StorageEngineAdapter {
  */
 export interface StoragePluginDefinition {
   readonly code: string;
-  createAdapter(config: PluginConfigReader): StorageEngineAdapter;
+  /** `profile` names the storage profile, for messages about its settings. */
+  createAdapter(config: PluginConfigReader, profile?: string): StorageEngineAdapter;
 }

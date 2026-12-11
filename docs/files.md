@@ -37,6 +37,14 @@ needs `STORAGE_PROFILE_<NAME>_BACKEND` (a plugin code) and reads its settings fr
 | `ACCESS_KEY`, `SECRET_KEY` | storage-s3    | required                                                                  |
 | `BUCKET_NAME`              | storage-s3    | required (or `BUCKET`)                                                    |
 | `PREFIX`                   | storage-s3    | optional; lowercase words joined by dashes, in slash-separated segments   |
+| `TIMEOUT_MS`               | storage-s3    | see below                                                                 |
+
+A `storage-s3` request fails once it sends or receives nothing for `TIMEOUT_MS`, from connecting to
+the end of its response; it is not a total deadline. It defaults to `HTTP_OUTBOUND_TIMEOUT_MS`, else
+half of `HTTP_ROUTE_TIMEOUT_MS` (30 s at its default), and may not exceed `HTTP_ROUTE_TIMEOUT_MS`.
+A download's timeout ends once its response starts, so a slow reader does not fail it, and nor does
+a stall in the middle of its body. A timed-out request is logged at warn with its operation (upload,
+download, delete or readiness), never its key.
 
 An empty `STORAGE_PROFILES` gives a single `default` profile on `storage-memory` when `NODE_ENV` is
 `development`, and is an error otherwise. `/api/v1/health/ready` reports each profile but never
@@ -65,7 +73,8 @@ on uninstall unless `global.forceCleanup` is set; the PR close workflow deletes 
 `s3` is `storage-s3`. Its endpoint, bucket and credentials come from `vault.secretPath` under their
 env var names: `STORAGE_PROFILE_S3_ENDPOINT`, `STORAGE_PROFILE_S3_BUCKET_NAME`,
 `STORAGE_PROFILE_S3_ACCESS_KEY` and `STORAGE_PROFILE_S3_SECRET_KEY`. Every key must be there.
-`s3.prefix`, `s3.port` and `s3.useSsl` set its `PREFIX`, `PORT` and `USE_SSL` when set.
+`s3.prefix`, `s3.port`, `s3.useSsl` and `s3.timeoutMs` set its `PREFIX`, `PORT`, `USE_SSL` and
+`TIMEOUT_MS` when set.
 
 | environment          | `profiles`   | attachments, templates, job results |
 | -------------------- | ------------ | ----------------------------------- |
@@ -73,10 +82,10 @@ env var names: `STORAGE_PROFILE_S3_ENDPOINT`, `STORAGE_PROFILE_S3_BUCKET_NAME`,
 | dev, test, UAT, prod | `default,s3` | `s3`                                |
 
 The chart fails on a profile other than `default` or `s3`, a feature profile that is not listed,
-`s3` without `vault.enabled`, an invalid `s3.prefix`, `s3.port` or `s3.useSsl`, a `default`
-backend other than `storage-local` or `storage-memory`, `storage-memory` with more than one replica
-or with autoscaling, `storage-local` without an absolute `defaultBasePath`, and a malformed feature
-prefix.
+`s3` without `vault.enabled`, an invalid `s3.prefix`, `s3.port`, `s3.useSsl` or `s3.timeoutMs`, a
+`default` backend other than `storage-local` or `storage-memory`, `storage-memory` with more than
+one replica or with autoscaling, `storage-local` without an absolute `defaultBasePath`, and a
+malformed feature prefix.
 
 ## File store
 

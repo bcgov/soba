@@ -282,6 +282,9 @@ Fails the render on storage values the backend would refuse, or that would lose 
 {{- if and (not (kindIs "invalid" $storage.s3.useSsl)) (ne (toString $storage.s3.useSsl) "") (not (has (toString $storage.s3.useSsl) (list "true" "false"))) -}}
 {{- fail (printf "backend.storage.s3.useSsl must be true or false, got '%v'" $storage.s3.useSsl) -}}
 {{- end -}}
+{{- if and $storage.s3.timeoutMs (not (regexMatch "^[1-9][0-9]*$" (toString $storage.s3.timeoutMs))) -}}
+{{- fail (printf "backend.storage.s3.timeoutMs must be a positive number of milliseconds, got '%v'" $storage.s3.timeoutMs) -}}
+{{- end -}}
 {{- end -}}
 {{- range $key := list "filesStoragePrefix" "templatesStoragePrefix" "jobResultsStoragePrefix" -}}
 {{- $value := index $storage $key -}}

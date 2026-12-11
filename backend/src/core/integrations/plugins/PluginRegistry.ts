@@ -703,7 +703,7 @@ export function getStorageAdapter(profile: string = 'default'): StorageEngineAda
       `Storage profile '${profile}' uses backend '${profileConfig.backend}', which is not installed. Available: ${definitions.map((d) => d.code).join(', ') || '<none>'}`,
     );
   }
-  const adapter = definition.createAdapter(createStorageProfileConfigReader(profile));
+  const adapter = definition.createAdapter(createStorageProfileConfigReader(profile), profile);
   storageAdapterByProfile.set(profile, adapter);
   return adapter;
 }

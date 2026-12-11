@@ -41,5 +41,8 @@ data:
   {{- if or (kindIs "bool" .useSsl) .useSsl }}
   STORAGE_PROFILE_S3_USE_SSL: {{ .useSsl | toString | quote }}
   {{- end }}
+  {{- if .timeoutMs }}
+  STORAGE_PROFILE_S3_TIMEOUT_MS: {{ .timeoutMs | toString | quote }}
+  {{- end }}
   {{- end }}
   {{- end }}

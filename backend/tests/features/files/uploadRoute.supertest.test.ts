@@ -579,6 +579,47 @@ describe('POST /files', () => {
     });
   });
 
+  it('frees every slot when stalled storage calls fail, so the next upload is stored rather than refused as busy', async () => {
+    jest.spyOn(log, 'warn').mockImplementation(() => undefined);
+    const unhandled = jest.spyOn(log, 'error').mockImplementation(() => undefined);
+    const fail: Array<() => void> = [];
+    mockUpload.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail.push(() => reject(new Error('storage request failed')));
+        }),
+    );
+
+    await withServer(buildApp(), async (_server, port) => {
+      const stalled = Array.from({ length: MAX_CONCURRENT }, () =>
+        postMultipart(port, new http.Agent(), 'hello'),
+      );
+      await waitFor(() => fail.length === MAX_CONCURRENT);
+      expect(inFlightUploads()).toBe(MAX_CONCURRENT);
+
+      const busy = await request(buildApp())
+        .post(`/files?submissionId=${SUBMISSION_ID}`)
+        .attach('file', Buffer.from('hello'), 'doc.txt');
+      expect(busy.body.code).toBe('upload_busy');
+
+      for (const failUpload of fail) failUpload();
+      const failed = await Promise.all(stalled);
+      expect(failed.map((result) => result.status)).toEqual([500, 500]);
+      expect(unhandled).toHaveBeenCalledTimes(MAX_CONCURRENT);
+      expect(inFlightUploads()).toBe(0);
+
+      mockUpload.mockResolvedValue({
+        id: '0199f6a0-0000-7000-8000-000000000099',
+        filename: 'doc.txt',
+        size: 5,
+        contentType: 'text/plain',
+      });
+      const next = await postMultipart(port, new http.Agent(), 'hello');
+      expect(next.status).toBe(200);
+      expect(inFlightUploads()).toBe(0);
+    });
+  });
+
   it('takes no slot when the client disconnects while access is being checked', async () => {
     let finishAccess!: () => void;
     const accessStarted = new Promise<void>((resolve) => {

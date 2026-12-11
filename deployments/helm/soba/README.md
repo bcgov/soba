@@ -359,12 +359,18 @@ render:
 
 File upload storage settings live in ConfigMap `<fullname>-backend-storage`:
 
-| Helm value                                  | Env var                        | Default       |
-| ------------------------------------------- | ------------------------------ | ------------- |
-| `backend.storage.filesStorageProfile`       | `FILES_STORAGE_PROFILE`        | `s3`          |
-| `backend.storage.filesStoragePrefix`        | `FILES_STORAGE_PREFIX`         | `attachments` |
-| `backend.storage.filesMaxFileSizeMb`        | `FILES_MAX_FILE_SIZE_MB`       | `10`          |
-| `backend.storage.filesMaxConcurrentUploads` | `FILES_MAX_CONCURRENT_UPLOADS` | `10`          |
+| Helm value                                  | Env var                         | Default       |
+| ------------------------------------------- | ------------------------------- | ------------- |
+| `backend.storage.filesStorageProfile`       | `FILES_STORAGE_PROFILE`         | `s3`          |
+| `backend.storage.filesStoragePrefix`        | `FILES_STORAGE_PREFIX`          | `attachments` |
+| `backend.storage.filesMaxFileSizeMb`        | `FILES_MAX_FILE_SIZE_MB`        | `10`          |
+| `backend.storage.filesMaxConcurrentUploads` | `FILES_MAX_CONCURRENT_UPLOADS`  | `10`          |
+| `backend.storage.s3.timeoutMs`              | `STORAGE_PROFILE_S3_TIMEOUT_MS` | empty         |
+
+`backend.storage.s3.timeoutMs` is the longest an `s3` profile request may send or receive nothing
+before it fails; it is not a total deadline. Empty uses `backend.config.httpOutboundTimeoutMs`, else
+half of `backend.config.httpRouteTimeoutMs`. The backend refuses a value above the route timeout.
+See [Profiles](../../../docs/files.md#profiles).
 
 ## Job Result Files
 
