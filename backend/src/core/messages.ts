@@ -29,3 +29,4 @@ export const LAST_FORM_ADMIN = 'Form administrators must keep at least one membe
 export const FORM_ADMIN_REQUIRED =
   'The form must keep at least one form administrator who has signed in';
 export const UPLOAD_CLOSED = 'Submission is not accepting file uploads';
+export const LENGTH_REQUIRED = 'Content-Length is required';

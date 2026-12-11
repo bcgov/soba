@@ -122,8 +122,9 @@ Feature `files`. An attachment belongs to one submission through `submission_fil
 Responses on the `/api/v1/files` surface carry `X-Robots-Tag: noindex, nofollow` (set ahead of
 `apiRateLimit`, after app-wide CORS and global rate limiting). The routes need `submit-mode`; upload
 and delete take anonymous and signed-in callers, while `GET /api/v1/files/:id` requires a signed-in
-caller and refuses anonymous callers with 401 before looking up the file. Upload authorizes against
-the query `submissionId`, checks declared `Content-Length`, and takes a concurrency slot
+caller and refuses anonymous callers with 401 before looking up the file. Upload refuses a body with
+no `Content-Length` with 411 `length_required`, closing the connection, then authorizes against the
+query `submissionId`, checks the declared length, and takes a concurrency slot
 (`FILES_MAX_CONCURRENT_UPLOADS`, default 10 per pod) before parsing the multipart body; the slot is
 held until the file is stored. Access and the submission's state are checked again after parsing,
 and the state once more when the file is linked: an upload to a submission that stops taking
@@ -132,8 +133,8 @@ A multipart `submissionId`, when sent, must match the query parameter (400 `uplo
 full pod returns 503 `upload_busy` with `Retry-After: 5`. A declared `Content-Length` over the file
 limit plus 2 MiB is 413 `file_too_large`. Browsers read no
 response until their upload ends, so the upload route's own refusals before parsing keep the
-connection for a body within that size and Node reads and discards it. A larger body, or one with
-no `Content-Length`, gets `Connection: close` instead; behind the OpenShift router the browser then
+connection for a body within that size and Node reads and discards it. A larger body gets
+`Connection: close` instead; behind the OpenShift router the browser then
 sees the answer only after the router drops the connection, about 18 s per attempt, and Chrome may
 resend the whole request first. Responses from `checkJwt`, the rate limiter and the feature flag
 never close the connection. Access comes from the owning submission

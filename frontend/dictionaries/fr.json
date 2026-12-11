@@ -1078,6 +1078,7 @@
     "file_unavailable": "Ce fichier n’est pas disponible pour le moment. Veuillez réessayer plus tard.",
     "file_type_blocked": "Ce type de fichier n’est pas autorisé.",
     "file_too_large": "Ce fichier est trop volumineux.",
+    "length_required": "Le téléversement doit indiquer sa taille.",
     "upload_invalid": "Le fichier n’a pas pu être téléversé.",
     "upload_busy": "Trop de fichiers sont en cours de téléversement. Veuillez réessayer dans un instant.",
     "file_infected": "Ce fichier n’a pas réussi l’analyse antivirus et n’a pas été téléversé.",
