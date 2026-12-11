@@ -112,6 +112,7 @@ describe('FormDesigner', () => {
       document.body.appendChild(element);
       const instance = {
         form: base as unknown,
+        dialog: null as unknown,
         setForm: vi.fn((form: unknown) => {
           instance.form = form;
           return Promise.resolve(form);
@@ -180,6 +181,30 @@ describe('FormDesigner', () => {
 
       act(() => builder.props?.onChange?.(structuredClone(base)));
       expect(history().canRedo).toBe(true);
+    });
+
+    // Form.io adds a dropped component before its edit dialog is saved, and takes it out on cancel.
+    it('records no step for a component dropped and then cancelled', async () => {
+      const { instance, history } = await readyDesigner();
+      instance.dialog = {};
+      act(() => builder.props?.onChange?.(changed));
+      expect(history().canUndo).toBe(false);
+
+      instance.dialog = null;
+      act(() => builder.props?.onChange?.(structuredClone(base)));
+      expect(history().canUndo).toBe(false);
+    });
+
+    it('records a dropped component once its edit dialog is saved', async () => {
+      const { instance, history } = await readyDesigner();
+      instance.dialog = {};
+      act(() => builder.props?.onChange?.(changed));
+      instance.dialog = null;
+      act(() => builder.props?.onChange?.(changed));
+      expect(history().canUndo).toBe(true);
+
+      act(() => history().undo());
+      await waitFor(() => expect(instance.setForm).toHaveBeenLastCalledWith(base));
     });
 
     it('drops redo once a new change is made', async () => {

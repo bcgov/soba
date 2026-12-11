@@ -26,7 +26,11 @@ import { isSessionExpired } from '@/src/shared/api/dataError';
 const webformBuilder = (builder: FormioBuilderInstance | null) =>
   (
     builder as unknown as {
-      instance?: { form?: FormType; setForm?: (form: unknown) => Promise<unknown> };
+      instance?: {
+        form?: FormType;
+        dialog?: unknown;
+        setForm?: (form: unknown) => Promise<unknown>;
+      };
     } | null
   )?.instance;
 
@@ -177,7 +181,8 @@ const FormDesigner: React.FC<DesignerProps> = ({
   const handleChange = useCallback(
     (schema: FormType) => {
       liveSchemaRef.current = schema;
-      recordHistory(schema);
+      // A dropped component is only placed once its edit dialog is saved, and Form.io closes the dialog first.
+      if (!webformBuilder(builderRef.current)?.dialog) recordHistory(schema);
       onUpdateModel(schema);
     },
     [onUpdateModel, recordHistory],
