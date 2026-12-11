@@ -17,6 +17,9 @@ jest.mock('../../../src/features/files/service', () => ({
   filesService: { upload: (...args: unknown[]) => mockUpload(...args) },
 }));
 
+import { ApiErrorCodes } from '@soba/lib';
+import { ConflictError } from '../../../src/core/errors';
+import { UPLOAD_CLOSED } from '../../../src/core/messages';
 import { coreErrorHandler } from '../../../src/core/middleware/errorHandler';
 import { log } from '../../../src/core/logging';
 import { inFlightUploads, takeUploadSlot } from '../../../src/features/files/uploadSlots';
@@ -381,6 +384,19 @@ describe('POST /files', () => {
     expect(res.status).toBe(409);
     expect(res.body.code).toBe('upload_closed');
     expect(mockUpload).not.toHaveBeenCalled();
+    expect(inFlightUploads()).toBe(0);
+  });
+
+  it('answers with 409 upload_closed and frees the slot when the link is refused', async () => {
+    mockUpload.mockRejectedValueOnce(new ConflictError(UPLOAD_CLOSED, ApiErrorCodes.upload_closed));
+
+    const res = await request(buildApp())
+      .post(`/files?submissionId=${SUBMISSION_ID}`)
+      .attach('file', Buffer.from('hello'), 'doc.txt');
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('upload_closed');
+    expect(mockUpload).toHaveBeenCalledTimes(1);
     expect(inFlightUploads()).toBe(0);
   });
 

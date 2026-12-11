@@ -125,9 +125,12 @@ and delete take anonymous and signed-in callers, while `GET /api/v1/files/:id` r
 caller and refuses anonymous callers with 401 before looking up the file. Upload authorizes against
 the query `submissionId`, checks declared `Content-Length`, and takes a concurrency slot
 (`FILES_MAX_CONCURRENT_UPLOADS`, default 10 per pod) before parsing the multipart body; the slot is
-held until the file is stored. A multipart `submissionId`, when sent, must match the query
-parameter (400 `upload_invalid`). A full pod returns 503 `upload_busy` with `Retry-After: 5`. A
-declared `Content-Length` over the file limit plus 2 MiB is 413 `file_too_large`. Browsers read no
+held until the file is stored. Access and the submission's state are checked again after parsing,
+and the state once more when the file is linked: an upload to a submission that stops taking
+uploads meanwhile gets 409 `upload_closed`, or 404 when the submission is deleted, and is not kept.
+A multipart `submissionId`, when sent, must match the query parameter (400 `upload_invalid`). A
+full pod returns 503 `upload_busy` with `Retry-After: 5`. A declared `Content-Length` over the file
+limit plus 2 MiB is 413 `file_too_large`. Browsers read no
 response until their upload ends, so the upload route's own refusals before parsing keep the
 connection for a body within that size and Node reads and discards it. A larger body, or one with
 no `Content-Length`, gets `Connection: close` instead; behind the OpenShift router the browser then
