@@ -41,5 +41,10 @@ data:
   {{- if or (kindIs "bool" .useSsl) .useSsl }}
   STORAGE_PROFILE_S3_USE_SSL: {{ .useSsl | toString | quote }}
   {{- end }}
+  {{- /* The backend refuses a TIMEOUT_MS above its route timeout, 60000 when unset. */}}
+  {{- $routeTimeoutMs := default 60000 $.Values.backend.config.httpRouteTimeoutMs }}
+  {{- with include "soba.wholeNumberSetting" (dict "key" "backend.storage.s3.timeoutMs" "value" .timeoutMs "max" $routeTimeoutMs) }}
+  STORAGE_PROFILE_S3_TIMEOUT_MS: {{ . }}
+  {{- end }}
   {{- end }}
   {{- end }}

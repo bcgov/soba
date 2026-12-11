@@ -67,6 +67,13 @@ export const createPluginConfigReader = (pluginCode: string): PluginConfigReader
   return createPluginConfigReaderFrom(env, pluginCode);
 };
 
+const storageProfilePrefix = (profile: string): string =>
+  `STORAGE_PROFILE_${normalizeKey(profile)}_`;
+
+/** The env var a storage profile's setting is read from: STORAGE_PROFILE_<PROFILE>_<KEY>. */
+export const storageProfileEnvKey = (profile: string, key: string): string =>
+  `${storageProfilePrefix(profile)}${normalizeKey(key)}`;
+
 /**
  * Config reader for a storage profile: keys resolve to STORAGE_PROFILE_<PROFILE>_<KEY>, so the same
  * backend (e.g. 'storage-s3') can be configured differently per profile.
@@ -75,7 +82,7 @@ export function createStorageProfileConfigReaderFrom(
   reader: PluginConfigEnvReader,
   profile: string,
 ): PluginConfigReader {
-  return buildConfigReader(reader, `STORAGE_PROFILE_${normalizeKey(profile)}_`);
+  return buildConfigReader(reader, storageProfilePrefix(profile));
 }
 
 export const createStorageProfileConfigReader = (profile: string): PluginConfigReader => {

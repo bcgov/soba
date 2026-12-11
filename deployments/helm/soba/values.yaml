@@ -293,6 +293,10 @@ backend:
       # 443 or 80. A host endpoint takes useSsl ("true" or "false"), and this port or 9000.
       port: ""
       useSsl: ""
+      # Longest a request may send or receive nothing, in ms, before it fails; not a total deadline.
+      # Empty uses httpOutboundTimeoutMs, else half of httpRouteTimeoutMs. A whole number up to
+      # httpRouteTimeoutMs (60000 when empty).
+      timeoutMs: ""
 
   # -- configmap-formio: PLUGIN_FORMIO_V5_* (non-secret values)
   formio:

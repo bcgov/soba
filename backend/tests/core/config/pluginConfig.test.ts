@@ -1,4 +1,9 @@
-import { normalizeKey, createPluginConfigReaderFrom } from '../../../src/core/config/pluginConfig';
+import {
+  normalizeKey,
+  createPluginConfigReaderFrom,
+  createStorageProfileConfigReaderFrom,
+  storageProfileEnvKey,
+} from '../../../src/core/config/pluginConfig';
 import { createEnvReader } from '../../../src/core/config/env';
 
 describe('pluginConfig', () => {
@@ -52,5 +57,15 @@ describe('pluginConfig', () => {
     });
     const config = createPluginConfigReaderFrom(reader, 'personal-local');
     expect(config.getRequired('base_url')).toBe('http://local');
+  });
+
+  it('storageProfileEnvKey names the env var a storage profile reader reads', () => {
+    const key = storageProfileEnvKey('s3-archive', 'timeout_ms');
+    const config = createStorageProfileConfigReaderFrom(
+      createEnvReader({ [key]: '45000' }),
+      's3-archive',
+    );
+    expect(key).toBe('STORAGE_PROFILE_S3_ARCHIVE_TIMEOUT_MS');
+    expect(config.getOptionalNumber('timeout_ms')).toBe(45000);
   });
 });
