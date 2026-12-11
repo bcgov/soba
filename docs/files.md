@@ -123,8 +123,8 @@ response until their upload ends, so the upload route's own refusals before pars
 connection for a body within that size and Node reads and discards it. A larger body, or one with
 no `Content-Length`, gets `Connection: close` instead; behind the OpenShift router the browser then
 sees the answer only after the router drops the connection, about 18 s per attempt, and Chrome may
-send the whole request once more first. Responses from `checkJwt`, the rate limiter and the
-feature flag never close the connection. Access comes from the owning submission
+resend the whole request first. Responses from `checkJwt`, the rate limiter and the feature flag
+never close the connection. Access comes from the owning submission
 (see [Submission participants](workspace-access-model.md#submission-participants)): `download` (a
 signed-in caller with a read grant) to download, `write` to upload or delete while it is in
 progress, and `submission_update` on the form to delete from a submitted one. A file whose
