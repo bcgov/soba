@@ -2,11 +2,25 @@
  *  they differ only in base dir. */
 import { randomUUID } from 'node:crypto';
 import { createReadStream as fsCreateReadStream, createWriteStream, mkdirSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { lstat, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
-import type { TempResource, TempStorageAdapter, TempWriteOptions } from './TempStorageAdapter';
+import { mapInOrder } from '../../inOrder';
+import type {
+  TempResource,
+  TempStorageAdapter,
+  TempSweepResult,
+  TempWriteOptions,
+} from './TempStorageAdapter';
+
+/** A rejection handler that answers `fallback` for a path that is gone and rethrows anything else. */
+const ignoreMissing =
+  <T>(fallback: T) =>
+  (err: NodeJS.ErrnoException): T => {
+    if (err.code === 'ENOENT') return fallback;
+    throw err;
+  };
 
 export function createDiskTempStorageAdapter(baseDir: string): TempStorageAdapter {
   const root = path.resolve(baseDir);
@@ -43,6 +57,27 @@ export function createDiskTempStorageAdapter(baseDir: string): TempStorageAdapte
 
     async remove(resource: TempResource): Promise<void> {
       await rm(resource.path, { force: true });
+    },
+
+    async sweep(prefix: string, olderThanMs: number): Promise<TempSweepResult> {
+      const cutoff = Date.now() - olderThanMs;
+      const names = await readdir(root).catch(ignoreMissing([]));
+      const result: TempSweepResult = { removed: [], failed: [] };
+      await mapInOrder(
+        names.filter((name) => name.startsWith(`${prefix}-`)),
+        async (name) => {
+          const file = path.join(root, name);
+          try {
+            const stats = await lstat(file).catch(ignoreMissing(null));
+            if (!stats?.isFile() || stats.mtimeMs >= cutoff) return;
+            await rm(file, { force: true });
+            result.removed.push(name);
+          } catch (err) {
+            result.failed.push({ name, code: (err as NodeJS.ErrnoException).code });
+          }
+        },
+      );
+      return result;
     },
 
     async ping(): Promise<boolean> {

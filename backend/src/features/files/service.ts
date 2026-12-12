@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream';
 import { SubmissionWorkflowState } from '@soba/lib';
 import { env } from '../../core/config/env';
 import type { FileRecord } from '../../core/db/repos/fileRepo';
@@ -23,8 +24,9 @@ export interface UploadFileParams {
   submissionId: string;
   filename: string;
   contentType?: string;
-  size?: number;
-  buffer: Buffer;
+  size: number;
+  /** A fresh stream over the staged upload. */
+  open: () => Readable;
 }
 
 /**
@@ -78,7 +80,7 @@ export const filesService = {
         filename: params.filename,
         contentType: params.contentType,
         size: params.size,
-        buffer: params.buffer,
+        open: params.open,
       },
       (tx, record) =>
         linkFileToSubmission(tx, {

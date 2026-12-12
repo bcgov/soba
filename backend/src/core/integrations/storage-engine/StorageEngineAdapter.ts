@@ -49,6 +49,11 @@ export interface UploadFileInput {
   /** The file payload: either a Buffer, a Readable stream, or omitted when using a sourceUrl. */
   buffer?: Buffer;
   stream?: NodeJS.ReadableStream;
+  /**
+   * The payload as a source that opens a fresh stream on each call, for a backend that reads it
+   * more than once. The caller destroys every stream `open` returned once the upload settles.
+   */
+  open?: () => Readable;
   /** Optional source URL the adapter should fetch/ingest (useful for server-side copies). */
   sourceUrl?: string;
   /** Optional metadata to attach to the stored object. */

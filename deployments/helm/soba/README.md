@@ -367,6 +367,11 @@ File upload storage settings live in ConfigMap `<fullname>-backend-storage`:
 | `backend.storage.filesMaxConcurrentUploads` | `FILES_MAX_CONCURRENT_UPLOADS`  | `10`          |
 | `backend.storage.s3.timeoutMs`              | `STORAGE_PROFILE_S3_TIMEOUT_MS` | empty         |
 
+Each upload in progress is written to temp storage before it is scanned and stored: with
+tempstorage-os, the backend's `/tmp` (see Job Result Files). `filesMaxConcurrentUploads` times
+`filesMaxFileSizeMb`, 100 MB at the defaults, must fit under `backend.tempStorage.tmpSizeLimit`
+beside what exports and package builds stage there.
+
 `backend.storage.s3.timeoutMs` is the longest an `s3` profile request may send or receive nothing
 before it fails; it is not a total deadline. Empty uses `backend.config.httpOutboundTimeoutMs`, else
 half of `backend.config.httpRouteTimeoutMs`. The chart fails on anything but a whole number from 1

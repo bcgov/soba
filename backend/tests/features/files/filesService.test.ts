@@ -2,6 +2,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { Readable } from 'stream';
 
 // In-memory file and submission_file rows so the service can be exercised without a database.
 const mockFiles = new Map<string, any>();
@@ -122,7 +123,7 @@ const uploadFor = (submissionId: string, filename = 'a.txt') =>
     filename,
     contentType: 'text/plain',
     size: 3,
-    buffer: Buffer.from('abc'),
+    open: () => Readable.from(Buffer.from('abc')),
     submissionId,
   });
 

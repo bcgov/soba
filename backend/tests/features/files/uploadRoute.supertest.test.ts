@@ -1,5 +1,9 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import type { Readable } from 'node:stream';
 import express, { type Router } from 'express';
 import request from 'supertest';
 
@@ -23,6 +27,7 @@ import { UPLOAD_CLOSED } from '../../../src/core/messages';
 import { coreErrorHandler } from '../../../src/core/middleware/errorHandler';
 import { log } from '../../../src/core/logging';
 import { inFlightUploads, takeUploadSlot } from '../../../src/features/files/uploadSlots';
+import { getTempStorageAdapter } from '../../../src/core/integrations/plugins/PluginRegistry';
 import { storedSubmission } from '../../core/api/submit/storedSubmission';
 
 const SUBMISSION_ID = '0199f6a0-0000-7000-8000-000000000010';
@@ -33,6 +38,30 @@ const MAX_MULTIPART_OVERHEAD_BYTES = 2 * 1024 * 1024;
 const MULTIPART = 'multipart/form-data; boundary=---soba';
 // Exceeds FILES_MAX_FILE_SIZE_MB=1/1024 (1024 bytes) so parseUpload returns 413 whenever it runs.
 const OVERSIZED_BYTES = Buffer.alloc(2048, 'a');
+
+// Uploads are staged by tempstorage-os under this subdirectory of the OS temp dir.
+const TEMP_SUBDIR = `soba-upload-route-${process.pid}`;
+const tempDir = path.join(os.tmpdir(), TEMP_SUBDIR);
+const stagedUploads = (): string[] =>
+  fs.existsSync(tempDir)
+    ? fs.readdirSync(tempDir).filter((name) => name.startsWith('upload-'))
+    : [];
+
+async function readAll(stream: Readable): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/** Removal from temp storage takes a while, so an answer sent before it ends finds the file. */
+function slowTempRemoval(): void {
+  const temp = getTempStorageAdapter();
+  const remove = temp.remove.bind(temp);
+  jest.spyOn(temp, 'remove').mockImplementation(async (resource) => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    return remove(resource);
+  });
+}
 
 const waitFor = async (predicate: () => boolean, attempts = 50): Promise<void> => {
   for (let i = 0; i < attempts && !predicate(); i++) {
@@ -171,7 +200,19 @@ describe('POST /files', () => {
   beforeAll(async () => {
     process.env.FILES_MAX_FILE_SIZE_MB = String(MAX_FILE_BYTES / (1024 * 1024));
     process.env.FILES_MAX_CONCURRENT_UPLOADS = String(MAX_CONCURRENT);
+    process.env.TEMPSTORAGE_DEFAULT_CODE = 'tempstorage-os';
+    process.env.PLUGIN_TEMPSTORAGE_OS_SUBDIR = TEMP_SUBDIR;
     ({ filesRouter } = await import('../../../src/features/files/route'));
+  });
+
+  // Whatever a test's upload came to, its temp copy is gone once the request is done.
+  afterEach(async () => {
+    await waitFor(() => stagedUploads().length === 0);
+    expect(stagedUploads()).toEqual([]);
+  });
+
+  afterAll(() => {
+    fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
   beforeEach(() => {
@@ -727,6 +768,49 @@ describe('POST /files', () => {
         filename: 'doc.txt',
       }),
     );
+    expect(inFlightUploads()).toBe(0);
+  });
+
+  it('streams the staged upload into the store', async () => {
+    let stored = '';
+    let stagedDuringStore: string[] = [];
+    mockUpload.mockImplementation(async (params: { open: () => Readable; size: number }) => {
+      stagedDuringStore = stagedUploads();
+      stored = await readAll(params.open());
+      return { id: '0199f6a0-0000-7000-8000-000000000099', filename: 'doc.txt', size: params.size };
+    });
+    slowTempRemoval();
+
+    const res = await request(buildApp())
+      .post(`/files?submissionId=${SUBMISSION_ID}`)
+      .attach('file', Buffer.from('hello'), 'doc.txt');
+
+    expect(res.status).toBe(200);
+    expect(stagedDuringStore).toHaveLength(1);
+    expect(stored).toBe('hello');
+    expect(mockUpload).toHaveBeenCalledWith(expect.objectContaining({ size: 5 }));
+    expect(stagedUploads()).toEqual([]);
+  });
+
+  it.each([
+    { label: 'a blocked file type', name: 'run.exe', outcome: undefined, status: 415 },
+    { label: 'an infected file', name: 'doc.txt', outcome: 'infected', status: 422 },
+    {
+      label: 'a file the scan could not check',
+      name: 'doc.txt',
+      outcome: 'scan-unavailable',
+      status: 503,
+    },
+  ])('removes the staged upload after $label ($status)', async ({ name, outcome, status }) => {
+    if (outcome) mockUpload.mockResolvedValue(outcome);
+    slowTempRemoval();
+
+    const res = await request(buildApp())
+      .post(`/files?submissionId=${SUBMISSION_ID}`)
+      .attach('file', Buffer.from('hello'), name);
+
+    expect(res.status).toBe(status);
+    expect(stagedUploads()).toEqual([]);
     expect(inFlightUploads()).toBe(0);
   });
 });

@@ -161,6 +161,17 @@ describe('virusscan-clamav verdicts', () => {
     });
   });
 
+  it('has no verdict for an OK cut short before its NUL', async () => {
+    clamd.setHandler((socket) => socket.end('stream: OK'));
+
+    const res = await adapterForPort(clamd.port).scanBuffer(Buffer.from('payload'));
+
+    expect(res).toMatchObject({
+      verdict: 'error',
+      message: 'ClamAV scan ended without a verdict: stream: OK',
+    });
+  });
+
   it('returns infected with virus name on FOUND reply', async () => {
     clamd.setHandler((socket) => socket.end('stream: Win.Test.EICAR_HDB-1 FOUND\0'));
 
