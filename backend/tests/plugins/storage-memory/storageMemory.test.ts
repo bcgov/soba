@@ -86,6 +86,18 @@ describe('storage-memory adapter', () => {
     expect(await readStream(meta.downloadStream)).toBe('streamed bytes');
   });
 
+  it('accepts a payload that opens afresh', async () => {
+    const adapter = storagePluginDefinition.createAdapter(makeConfig());
+    const result = await adapter.uploadFile({
+      workspaceId: 'w1',
+      prefix: 'attachments',
+      filename: 'opened.txt',
+      open: () => Readable.from([Buffer.from('opened bytes')]),
+    });
+    const meta = await adapter.getFile(result.engineFileRef);
+    expect(await readStream(meta?.downloadStream as NodeJS.ReadableStream)).toBe('opened bytes');
+  });
+
   it('reports ready without a backing service', async () => {
     const adapter = storagePluginDefinition.createAdapter(makeConfig());
     expect(await (adapter as any).readinessCheck()).toEqual({ ok: true });

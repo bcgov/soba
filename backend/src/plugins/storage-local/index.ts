@@ -54,11 +54,12 @@ function createLocalStorageAdapter(config: PluginConfigReader): StorageEngineAda
       await fs.promises.mkdir(subdir, { recursive: true });
       const dest = path.join(subdir, storedObjectName());
 
+      const stream = input.buffer ? undefined : (input.stream ?? input.open?.());
       if (input.buffer) {
         await fs.promises.writeFile(dest, input.buffer);
-      } else if (input.stream) {
+      } else if (stream) {
         try {
-          await pipeline(input.stream, fs.createWriteStream(dest));
+          await pipeline(stream, fs.createWriteStream(dest));
         } catch (err) {
           await fs.promises.rm(dest, { force: true });
           throw err;

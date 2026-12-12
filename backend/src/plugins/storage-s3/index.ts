@@ -1,6 +1,8 @@
 import * as Minio from 'minio';
+import { createHash } from 'node:crypto';
 import { IncomingMessage } from 'node:http';
 import { Readable } from 'node:stream';
+import { finished } from 'node:stream/promises';
 import type {
   StorageEngineAdapter,
   StoragePluginDefinition,
@@ -73,7 +75,7 @@ function createMinioAdapter(config: PluginConfigReader, profile?: string): Stora
     profile ? storageProfileEnvKey(profile, 'TIMEOUT_MS') : 'STORAGE_PROFILE_<PROFILE>_TIMEOUT_MS',
   );
 
-  const client = new Minio.Client({
+  const clientOptions: Minio.ClientOptions = {
     endPoint: endPointHost,
     port,
     useSSL,
@@ -83,6 +85,13 @@ function createMinioAdapter(config: PluginConfigReader, profile?: string): Stora
     // stream runs to hundreds of MiB.
     partSize: PART_SIZE,
     transport: timedTransport(useSSL, timeoutMs),
+  };
+  const client = new Minio.Client(clientOptions);
+  // For requests that send a stream: minio retries a failed request with the same body, and a
+  // stream is spent after one send.
+  const sendOnceClient = new Minio.Client({
+    ...clientOptions,
+    retryOptions: { disableRetry: true },
   });
 
   function logTimeout(operation: S3Operation): void {
@@ -128,6 +137,48 @@ function createMinioAdapter(config: PluginConfigReader, profile?: string): Stora
     }
   }
 
+  /**
+   * Upload a payload that opens afresh as one request, holding no more than a stream's buffer
+   * whatever its size. The first read gives the length and digests the request carries; the second
+   * is sent.
+   */
+  async function putOpenable(
+    key: string,
+    open: () => Readable,
+    contentType: string,
+  ): Promise<void> {
+    // Content-MD5 is MD5 by the S3 protocol: an integrity check S3 makes on the body it receives.
+    // eslint-disable-next-line sonarjs/hashing
+    const md5 = createHash('md5');
+    // minio signs the body's SHA-256 over http, and leaves the body unsigned over https.
+    const sha256 = sendOnceClient.enableSHA256 ? createHash('sha256') : null;
+    let length = 0;
+    for await (const chunk of open()) {
+      const bytes = chunk as Buffer;
+      md5.update(bytes);
+      sha256?.update(bytes);
+      length += bytes.length;
+    }
+    const res = await sendOnceClient.makeRequestStreamAsync(
+      {
+        method: 'PUT',
+        bucketName: bucket,
+        objectName: key,
+        headers: {
+          'Content-Type': contentType,
+          'Content-Length': length,
+          'Content-MD5': md5.digest('base64'),
+        },
+      },
+      open(),
+      sha256?.digest('hex') ?? '',
+      [200],
+      '',
+    );
+    res.resume();
+    await finished(res);
+  }
+
   function engineRefFor(key: string) {
     return `s3:${bucket}:${key}`;
   }
@@ -153,19 +204,17 @@ function createMinioAdapter(config: PluginConfigReader, profile?: string): Stora
 
     async uploadFile(input: UploadFileInput): Promise<UploadFileResult> {
       const key = objectKey(root, input);
+      const contentType = input.contentType || 'application/octet-stream';
       try {
         if (input.buffer) {
           const stream = Readable.from(input.buffer);
           await client.putObject(bucket, key, stream, input.buffer.length, {
-            'Content-Type': input.contentType || 'application/octet-stream',
+            'Content-Type': contentType,
           });
+        } else if (input.open) {
+          await putOpenable(key, input.open, contentType);
         } else if (input.stream) {
-          await putStream(
-            key,
-            input.stream as Readable,
-            input.size,
-            input.contentType || 'application/octet-stream',
-          );
+          await putStream(key, input.stream as Readable, input.size, contentType);
         } else if (input.sourceUrl) {
           // Implementation could fetch the source URL and stream into putObject.
           throw new Error('sourceUrl uploads are not supported by storage-s3 adapter');

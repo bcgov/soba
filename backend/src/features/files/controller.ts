@@ -5,9 +5,16 @@ import { filesService } from './service';
 import { isBlockedExtension } from './config';
 import { resolveCaller } from '../../core/middleware/actor';
 import { accessDenial, FILE_ACCESS_DENIED } from '../../core/middleware/formSubmitAccess';
-import { checkedFileName, getUploadedFile, parseUpload } from '../../core/middleware/parseUpload';
+import {
+  checkedFileName,
+  getStagedUpload,
+  parseUploadToTemp,
+  removeStagedUploads,
+} from '../../core/middleware/parseUpload';
+import { getTempStorageAdapter } from '../../core/integrations/plugins/PluginRegistry';
 import { runMiddleware } from '../../core/middleware/runMiddleware';
 import { storedOrThrow } from '../../core/services/fileStore';
+import type { FileRecord } from '../../core/db/repos/fileRepo';
 import { sendStoredFile } from '../../core/api/shared/sendStoredFile';
 import { log } from '../../core/logging';
 import {
@@ -25,7 +32,7 @@ const FILE_NOT_FOUND = 'File not found';
 const FILE_UNAVAILABLE = 'File content unavailable';
 
 const maxConcurrentUploads = env.getFilesMaxConcurrentUploads();
-const parseFileUpload = parseUpload(maxFileBytes);
+const parseFileUpload = parseUploadToTemp(maxFileBytes, getTempStorageAdapter);
 
 export async function uploadFileHandler(req: Request, res: Response): Promise<void> {
   // requireUploadAccess checked the query submissionId and populated coreContext before parsing.
@@ -54,6 +61,7 @@ export async function uploadFileHandler(req: Request, res: Response): Promise<vo
     throw new ServiceUnavailableError(UPLOAD_BUSY, ApiErrorCodes.upload_busy);
   }
 
+  let record: FileRecord;
   try {
     await runMiddleware(parseFileUpload, req, res);
 
@@ -69,7 +77,7 @@ export async function uploadFileHandler(req: Request, res: Response): Promise<vo
       );
     }
 
-    const uploaded = getUploadedFile(req);
+    const uploaded = getStagedUpload(req);
     const filename = checkedFileName(
       (req.body?.fileName as string) || (req.body?.name as string) || uploaded.originalname,
     );
@@ -84,33 +92,36 @@ export async function uploadFileHandler(req: Request, res: Response): Promise<vo
     // submitted or a grant revoked while the body was in flight.
     await assertUploadAccess(req, submissionId);
 
-    const record = storedOrThrow(
+    record = storedOrThrow(
       await filesService.upload({
         workspaceId: ctx.workspaceId,
         actorId: ctx.actorId,
         filename,
         contentType: uploaded.mimetype,
         size: uploaded.size,
-        buffer: uploaded.buffer,
+        open: () => getTempStorageAdapter().createReadStream(uploaded.staged),
         submissionId,
       }),
     );
-
-    // The chefs provider builds each file's URL as `${filesUrl}/${id}`, so it only needs the id
-    // (name/size/type are used for the Form.io file value).
-    res.json({
-      id: record.id,
-      name: record.filename,
-      originalName: record.filename,
-      size: record.size,
-      type: record.contentType,
-    });
   } catch (err) {
     if (!req.readableEnded) closeUnlessDrainable(req, res);
     throw err;
   } finally {
+    // The temp copy goes before the slot, so the slots bound temp storage too; both before any
+    // answer.
+    await removeStagedUploads(req, getTempStorageAdapter);
     release();
   }
+
+  // The chefs provider builds each file's URL as `${filesUrl}/${id}`, so it only needs the id
+  // (name/size/type are used for the Form.io file value).
+  res.json({
+    id: record.id,
+    name: record.filename,
+    originalName: record.filename,
+    size: record.size,
+    type: record.contentType,
+  });
 }
 
 export async function downloadFileHandler(req: Request, res: Response): Promise<void> {

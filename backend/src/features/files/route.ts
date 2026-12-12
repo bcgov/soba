@@ -12,8 +12,8 @@ const router = express.Router();
 router.use(requireFeature(Features.files));
 
 // Upload: refuse a body with no Content-Length, then authorize against the query's `submissionId`;
-// the handler checks the length, takes a concurrency slot, and parses the multipart body itself so
-// the slot stays held until the file is stored.
+// the handler checks the length, takes a concurrency slot, and parses the multipart body into temp
+// storage itself, so the slot stays held until the file is stored and its temp copy removed.
 router.post('/', requireDeclaredLength, requireUploadAccess, asyncHandler(uploadFileHandler));
 
 // Download / delete: authorized against the file's owning submission in the service. Wrapped in

@@ -191,7 +191,7 @@ describe('storage-s3 request timeout', () => {
   });
 
   const input = (
-    payload: Pick<UploadFileInput, 'buffer' | 'stream' | 'size'>,
+    payload: Pick<UploadFileInput, 'buffer' | 'stream' | 'open' | 'size'>,
   ): UploadFileInput => ({
     workspaceId: WORKSPACE_ID,
     prefix: 'attachments',
@@ -241,6 +241,18 @@ describe('storage-s3 request timeout', () => {
 
     const { ms, result } = await timed(() =>
       adapter.uploadFile(input({ buffer: Buffer.from('hello'), size: 5 })),
+    );
+
+    expect(result).toMatchObject({ code: S3_REQUEST_TIMEOUT });
+    expectAtLimit(ms);
+    expectTimeoutLogged('upload');
+  });
+
+  it('fails an upload that opens afresh S3 never answers, at the limit', async () => {
+    stub.stallOn = (req) => (req.method === 'PUT' ? 'before-headers' : null);
+
+    const { ms, result } = await timed(() =>
+      adapter.uploadFile(input({ open: () => Readable.from([Buffer.from('hello')]) })),
     );
 
     expect(result).toMatchObject({ code: S3_REQUEST_TIMEOUT });

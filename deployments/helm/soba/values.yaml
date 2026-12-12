@@ -240,7 +240,9 @@ backend:
     # Size of the emptyDir every backend pod mounts at /tmp, where tempstorage-os stages files. A
     # running CSV export holds its result, up to backend.jobs.resultMaxBytes, and a spool of its
     # ticked cells, which can be several times larger. A package build holds its zip, with a copy of
-    # any upload whose size is not known.
+    # any upload whose size is not known. Each file upload in progress holds up to
+    # backend.storage.filesMaxFileSizeMb, and a pod takes backend.storage.filesMaxConcurrentUploads
+    # at once (100 MB at the defaults).
     tmpSizeLimit: 2Gi
     # Shared temp storage PVC (RWX so it survives horizontal scaling). Only provisioned/mounted when
     # config.tempStorageDefaultCode is tempstorage-mount; mountPath doubles as the plugin's DIR.

@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream';
 import { getStorageAdapter } from '../integrations/plugins/PluginRegistry';
 import {
   createFileRecord,
@@ -7,14 +8,18 @@ import {
   type FileLinkWrite,
   type FileRecord,
 } from '../db/repos/fileRepo';
-import type { GetFileResult } from '../integrations/storage-engine/StorageEngineAdapter';
+import type {
+  GetFileResult,
+  StorageEngineAdapter,
+  UploadFileResult,
+} from '../integrations/storage-engine/StorageEngineAdapter';
 import { isStoragePrefix } from '../integrations/storage-engine/storageKey';
 import { scanUpload, type ScanOutcome } from './scanUpload';
 import { ApiErrorCodes } from '@soba/lib';
 import { ServiceUnavailableError, UnprocessableEntityError } from '../errors';
 import { log } from '../logging';
 
-export interface StoreFileInput {
+interface StoreFileTarget {
   workspaceId: string;
   actorId: string;
   /** Storage profile of the owning feature. */
@@ -23,9 +28,21 @@ export interface StoreFileInput {
   prefix: string;
   filename: string;
   contentType?: string;
+}
+
+/** An uploaded file held in memory. */
+export interface BufferedFileInput extends StoreFileTarget {
   size?: number;
   buffer: Buffer;
 }
+
+/** An uploaded file staged elsewhere; `open` gives a fresh stream for each read. */
+export interface StagedFileInput extends StoreFileTarget {
+  size: number;
+  open: () => Readable;
+}
+
+export type StoreFileInput = BufferedFileInput | StagedFileInput;
 
 /** A file the system built itself, streamed from where it was staged. */
 export interface StoreGeneratedFileInput {
@@ -54,6 +71,37 @@ export function storedOrThrow(outcome: StoreFileOutcome): FileRecord {
   return outcome;
 }
 
+/** Upload the bytes. Every stream the adapter opens is destroyed once the upload settles. */
+async function storeBytes(
+  adapter: StorageEngineAdapter,
+  input: StoreFileInput,
+): Promise<UploadFileResult> {
+  const target = {
+    workspaceId: input.workspaceId,
+    prefix: input.prefix,
+    filename: input.filename,
+    contentType: input.contentType,
+    size: input.size,
+  };
+  if ('buffer' in input) return adapter.uploadFile({ ...target, buffer: input.buffer });
+  const opened: Readable[] = [];
+  const open = (): Readable => {
+    const stream = input.open();
+    // An adapter may listen only after an await, and an unheard failed open crashes the process.
+    stream.on('error', ignoreError);
+    opened.push(stream);
+    return stream;
+  };
+  try {
+    return await adapter.uploadFile({ ...target, open });
+  } finally {
+    opened.forEach((stream) => stream.destroy());
+  }
+}
+
+/** Reached the adapter through its own listener or its pipeline. */
+function ignoreError(): void {}
+
 /** Stored files for every feature. */
 export const fileStore = {
   /**
@@ -64,18 +112,11 @@ export const fileStore = {
     if (!isStoragePrefix(input.prefix)) {
       throw new Error(`Invalid storage prefix '${input.prefix}'`);
     }
-    const scan = await scanUpload(input.buffer, input.filename);
+    const scan = await scanUpload('buffer' in input ? input.buffer : input.open, input.filename);
     if (scan !== 'clean') return scan;
 
     const adapter = getStorageAdapter(input.profile);
-    const result = await adapter.uploadFile({
-      workspaceId: input.workspaceId,
-      prefix: input.prefix,
-      filename: input.filename,
-      contentType: input.contentType,
-      size: input.size,
-      buffer: input.buffer,
-    });
+    const result = await storeBytes(adapter, input);
     try {
       return await createFileRecord(
         {

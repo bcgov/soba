@@ -1,4 +1,5 @@
 import fs from 'fs';
+import fsPromises from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { randomUUID } from 'crypto';
@@ -12,8 +13,16 @@ async function streamToString(stream: Readable): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+const HOUR_MS = 60 * 60 * 1000;
+
 describe('diskTempStorage', () => {
   let base: string;
+  const stage = (name: string, ageMs: number): void => {
+    const file = path.join(base, name);
+    fs.writeFileSync(file, 'x');
+    const when = new Date(Date.now() - ageMs);
+    fs.utimesSync(file, when, when);
+  };
   beforeEach(() => {
     base = path.join(os.tmpdir(), `soba-disk-test-${randomUUID()}`);
   });
@@ -85,6 +94,58 @@ describe('diskTempStorage', () => {
       await expect(adapter.ping()).resolves.toBe(false);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('sweep removes files with the prefix older than the age and keeps the rest', async () => {
+    const adapter = createDiskTempStorageAdapter(base);
+    adapter.reserve();
+    stage('upload-old', 2 * HOUR_MS);
+    stage('upload-new', 60 * 1000);
+    stage('export-old', 2 * HOUR_MS);
+    stage('uploads-old', 2 * HOUR_MS);
+    fs.mkdirSync(path.join(base, 'upload-dir'));
+    fs.utimesSync(path.join(base, 'upload-dir'), new Date(0), new Date(0));
+
+    await expect(adapter.sweep('upload', HOUR_MS)).resolves.toEqual({
+      removed: ['upload-old'],
+      failed: [],
+    });
+    expect(fs.readdirSync(base).sort()).toEqual([
+      'export-old',
+      'upload-dir',
+      'upload-new',
+      'uploads-old',
+    ]);
+  });
+
+  it('sweep finds nothing when the base dir does not exist yet', async () => {
+    const adapter = createDiskTempStorageAdapter(base);
+    await expect(adapter.sweep('upload', HOUR_MS)).resolves.toEqual({ removed: [], failed: [] });
+  });
+
+  it('sweep reports a file it cannot remove by name and code, and removes the rest', async () => {
+    const adapter = createDiskTempStorageAdapter(base);
+    adapter.reserve();
+    ['upload-a', 'upload-b', 'upload-c'].forEach((name) => stage(name, 2 * HOUR_MS));
+    const realRm = fsPromises.rm;
+    const rm = jest.spyOn(fsPromises, 'rm').mockImplementation(async (file, options) => {
+      if (path.basename(String(file)) === 'upload-b') {
+        throw Object.assign(new Error(`EACCES: permission denied, unlink '${String(file)}'`), {
+          code: 'EACCES',
+        });
+      }
+      return realRm(file, options);
+    });
+
+    try {
+      const { removed, failed } = await adapter.sweep('upload', HOUR_MS);
+
+      expect(removed.sort()).toEqual(['upload-a', 'upload-c']);
+      expect(failed).toEqual([{ name: 'upload-b', code: 'EACCES' }]);
+      expect(fs.readdirSync(base)).toEqual(['upload-b']);
+    } finally {
+      rm.mockRestore();
     }
   });
 
