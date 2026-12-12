@@ -9,7 +9,7 @@ export interface ClamdEndpoint {
   timeoutMs: number;
 }
 
-/** clamd's reply, and whether the source ended and the terminator was queued after it. */
+/** clamd's reply, and whether the whole stream and its terminator were written to the socket. */
 export interface InstreamReply {
   reply: string;
   sent: boolean;
@@ -19,10 +19,10 @@ const COMMAND = 'zINSTREAM\0';
 const LENGTH_BYTES = 4;
 
 /**
- * Frames each chunk with its length, as INSTREAM takes it, and ends with a zero length. An empty
- * chunk is dropped: clamd would read its zero length as the end.
+ * Frames each chunk with its length, as INSTREAM takes it. An empty chunk is dropped: clamd would
+ * read its zero length as the end.
  */
-function framer(onSent: () => void): Transform {
+function framer(): Transform {
   return new Transform({
     transform(chunk: Buffer, _encoding, done) {
       if (chunk.length === 0) {
@@ -33,10 +33,6 @@ function framer(onSent: () => void): Transform {
       length.writeUInt32BE(chunk.length);
       this.push(length);
       done(null, chunk);
-    },
-    flush(done) {
-      onSent();
-      done(null, Buffer.alloc(LENGTH_BYTES));
     },
   });
 }
@@ -74,14 +70,15 @@ export function instreamScan(endpoint: ClamdEndpoint, source: Readable): Promise
       else resolve({ reply: '', sent });
     });
     socket.write(COMMAND);
-    pipeline(
-      source,
-      framer(() => {
-        sent = true;
-      }),
-      socket,
-      { end: false },
-    ).catch((err: Error) => {
+    const frames = framer();
+    // The zero length ends the stream. Its write completes after every write before it, so a reply
+    // that comes sooner is to part of the file.
+    frames.once('end', () => {
+      socket.write(Buffer.alloc(LENGTH_BYTES), (err) => {
+        sent = !err;
+      });
+    });
+    pipeline(source, frames, socket, { end: false }).catch((err: Error) => {
       failure ??= err;
       socket.destroy();
     });

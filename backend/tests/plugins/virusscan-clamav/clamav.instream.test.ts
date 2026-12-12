@@ -165,6 +165,22 @@ describe('virusscan-clamav INSTREAM client', () => {
     expect(res).toMatchObject({ verdict: 'error' });
   });
 
+  it('is never clean when clamd says OK with most of a one-chunk buffer still unsent', async () => {
+    const port = await clamd((socket) => {
+      socket.once('data', () => {
+        socket.pause();
+        socket.end('stream: OK\0');
+      });
+    });
+
+    const res = await adapterFor(port).scanBuffer(Buffer.alloc(32 * MIB, 'a'));
+
+    expect(res).toMatchObject({
+      verdict: 'error',
+      message: 'ClamAV scan ended without a verdict: stream: OK',
+    });
+  });
+
   it.each([
     {
       label: 'drained',
