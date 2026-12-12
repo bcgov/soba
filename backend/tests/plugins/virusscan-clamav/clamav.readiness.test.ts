@@ -97,6 +97,26 @@ describe('virusscan-clamav readiness', () => {
     });
   });
 
+  it('is not ready when clamd is still sending its answer at the timeout', async () => {
+    const line = `${versionLine(1)}\0`;
+    const adapter = await adapterFor((socket) => {
+      let sent = 0;
+      const timer = setInterval(() => {
+        socket.write(line.charAt(sent));
+        sent += 1;
+        if (sent < line.length) return;
+        clearInterval(timer);
+        socket.end();
+      }, 20);
+      socket.on('close', () => clearInterval(timer));
+    });
+
+    await expect(adapter.readinessCheck?.()).resolves.toEqual({
+      ok: false,
+      message: 'ClamAV did not answer',
+    });
+  });
+
   it('does not give out the address of a clamd it cannot reach', async () => {
     const adapter = await adapterFor(() => undefined);
     await new Promise<void>((resolve) => server.close(() => resolve()));

@@ -18,14 +18,6 @@ export interface InstreamReply {
 const COMMAND = 'zINSTREAM\0';
 const LENGTH_BYTES = 4;
 
-export function connectClamd({ host, port, timeoutMs }: ClamdEndpoint): net.Socket {
-  const socket = net.connect(port, host);
-  socket.setTimeout(timeoutMs, () => {
-    socket.destroy(new Error(`ClamAV sent nothing for ${timeoutMs} ms`));
-  });
-  return socket;
-}
-
 /**
  * Frames each chunk with its length, as INSTREAM takes it. An empty chunk is dropped: clamd would
  * read its zero length as the end.
@@ -57,11 +49,14 @@ export function instreamScan(endpoint: ClamdEndpoint, source: Readable): Promise
       reject(new Error('The stream was read before the scan'));
       return;
     }
-    const socket = connectClamd(endpoint);
+    const socket = net.connect(endpoint.port, endpoint.host);
     const reply: Buffer[] = [];
     let sent = false;
     let failure: Error | undefined;
 
+    socket.setTimeout(endpoint.timeoutMs, () => {
+      socket.destroy(new Error(`ClamAV sent nothing for ${endpoint.timeoutMs} ms`));
+    });
     socket.on('data', (chunk: Buffer) => reply.push(chunk));
     // clamd closes the connection once it has replied, so a write refused then does not hide a reply
     // already read.

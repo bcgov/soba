@@ -1,13 +1,17 @@
-import { connectClamd, type ClamdEndpoint } from './instream';
+import net from 'node:net';
+import type { ClamdEndpoint } from './instream';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** ClamAV publishes a new set most days. */
 const MAX_AGE_DAYS = 3;
 
-/** clamd's version line: `ClamAV <engine>/<set>/<published, UTC>`. */
-export function clamdVersion(endpoint: ClamdEndpoint): Promise<string> {
+/**
+ * clamd's version line, `ClamAV <engine>/<set>/<published, UTC>`. timeoutMs covers the whole exchange,
+ * not each wait for data.
+ */
+export function clamdVersion({ host, port, timeoutMs }: ClamdEndpoint): Promise<string> {
   return new Promise((resolve, reject) => {
-    const socket = connectClamd(endpoint);
+    const socket = net.connect({ host, port, signal: AbortSignal.timeout(timeoutMs) });
     const reply: Buffer[] = [];
     socket.on('data', (chunk: Buffer) => reply.push(chunk));
     socket.on('error', reject);
