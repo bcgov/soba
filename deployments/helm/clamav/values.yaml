@@ -52,11 +52,12 @@ clamav:
 
   resources:
     # clamav.resources -- The resource requests and limits for the clamav service
-    # clamav loads virus definitions into memory, so our memory request should be our max memory request.
-    # One set takes about 1Gi, and a reload holds two while scans carry on.
+    # One set of signatures takes about 1Gi, and the request covers that plus scans. A reload holds two
+    # sets while scans carry on, which is what the limit allows for. The request is kept lower because
+    # the namespace quota counts it for every replica, plus one more pod during a rollout.
     requests:
       cpu: 100m
-      memory: 3072Mi
+      memory: 2048Mi
     limits:
       cpu: 500m
       memory: 3072Mi
