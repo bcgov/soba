@@ -144,7 +144,6 @@ describe('parseUploadToTemp', () => {
         originalname: file.originalname,
         size: file.size,
         name: path.basename(file.staged.path),
-        content: fs.readFileSync(file.staged.path, 'utf8'),
         submissionId: req.body?.submissionId,
       });
     });
@@ -173,10 +172,10 @@ describe('parseUploadToTemp', () => {
       originalname: 'a.txt',
       size: 12,
       name: expect.stringMatching(/^upload-[0-9a-f-]{36}$/),
-      content: 'twelve bytes',
       submissionId: 'sub1',
     });
     expect(staged()).toEqual([res.body.name]);
+    expect(fs.readFileSync(path.join(base, staged()[0]), 'utf8')).toBe('twelve bytes');
   });
 
   it('returns 413 for a file over the size limit and leaves nothing', async () => {

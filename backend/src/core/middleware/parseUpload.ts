@@ -72,8 +72,9 @@ export async function removeStagedUploads(
   req: Request,
   temp: () => TempStorageAdapter,
 ): Promise<void> {
-  const files = (req as Request & { files?: Partial<StagedUpload>[] }).files ?? [];
-  await mapInOrder(files, async ({ staged }) => {
+  const { files } = req as Request & { files?: unknown };
+  if (!Array.isArray(files)) return;
+  await mapInOrder(files as Partial<StagedUpload>[], async ({ staged }) => {
     if (!staged) return;
     try {
       await temp().remove(staged);

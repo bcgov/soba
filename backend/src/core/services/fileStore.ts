@@ -99,8 +99,9 @@ async function storeBytes(
   }
 }
 
-/** Reached the adapter through its own listener or its pipeline. */
-function ignoreError(): void {}
+function ignoreError(): void {
+  // The adapter hears the error through its own listener or its pipeline.
+}
 
 /** Stored files for every feature. */
 export const fileStore = {
