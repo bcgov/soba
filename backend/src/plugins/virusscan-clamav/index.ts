@@ -5,15 +5,18 @@ import type {
   ScanResult,
   VirusScanAdapter,
   VirusScanPluginDefinition,
+  VirusScanReadinessResult,
 } from '../../core/integrations/virus-scan/VirusScanAdapter';
 import type { PluginConfigReader } from '../../core/config/pluginConfig';
 import { instreamScan } from './instream';
+import { clamdVersion, signatureAgeProblem } from './version';
 
 const CODE = 'virusscan-clamav';
 
 const DEFAULT_URL = 'localhost:3310';
 const DEFAULT_PORT = 3310;
 const DEFAULT_TIMEOUT_MS = 60000;
+const READINESS_TIMEOUT_MS = 5000;
 const MAX_REPLY_LENGTH = 200;
 
 interface ClamScanResponse {
@@ -154,6 +157,15 @@ function createClamavVirusScanAdapter(config: PluginConfigReader): VirusScanAdap
       } catch {
         return false;
       }
+    },
+
+    // Old signatures are reported, not failed: clamd still scans with them. The connection error is
+    // left out, as it names clamd's address and readiness is public.
+    async readinessCheck(): Promise<VirusScanReadinessResult> {
+      const timeoutMs = Math.min(timeout, READINESS_TIMEOUT_MS);
+      const version = await clamdVersion({ host, port, timeoutMs }).catch(() => '');
+      if (!version.startsWith('ClamAV ')) return { ok: false, message: 'ClamAV did not answer' };
+      return { ok: true, message: signatureAgeProblem(version, Date.now()) };
     },
   };
 }

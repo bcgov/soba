@@ -42,9 +42,10 @@ export async function readinessHandler(_req: Request, res: Response): Promise<vo
   const tempStorage = await reportReadiness(async () => ({
     ok: await getTempStorageAdapter().ping(),
   }));
-  const virusScanner = await reportReadiness(async () => ({
-    ok: await getVirusScanAdapter().ping(),
-  }));
+  const virusScanner = await reportReadiness(async () => {
+    const scanner = getVirusScanAdapter();
+    return (await scanner.readinessCheck?.()) ?? { ok: await scanner.ping() };
+  });
   const cache = await reportReadiness(() => getCacheAdapter().readinessCheck?.());
   const messageBus = await reportReadiness(() => getMessageBusAdapter().readinessCheck?.());
   const eventStream = await reportReadiness(() => getEventStreamAdapter().readinessCheck?.());

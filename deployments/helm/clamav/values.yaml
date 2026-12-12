@@ -17,7 +17,7 @@ clamav:
   image: ghcr.io/bcgov/chefs-clamav
   # clamav.tag -- The clamav image tag (ClamAV 1.4.6 on UBI 9). Pinned to a sha tag
   # so every pod runs the same build; freshclam pulls definitions when the pod
-  # starts, so the pin does not freeze virus signatures at build time.
+  # starts and while it runs, so the pin does not freeze virus signatures at build time.
   tag: sha-7855e41
   # clamav.imagePullPolicy -- IfNotPresent
   imagePullPolicy: IfNotPresent
@@ -27,6 +27,16 @@ clamav:
     # clamav.freshclam.mirrors -- A list of clamav mirrors to be used by the clamav service. By default, use the ClamAV Mirror provided in OCP4 Silver cluster
     mirrors:
       - https://clamav-mirror.apps.silver.devops.gov.bc.ca
+    # clamav.freshclam.checksPerDay -- How many times a day the updater looks for new signatures. The default mirror refreshes every 8 hours
+    checksPerDay: 12
+    # clamav.freshclam.resources -- The resource requests and limits for the updater container
+    resources:
+      requests:
+        cpu: 10m
+        memory: 256Mi
+      limits:
+        cpu: 250m
+        memory: 256Mi
 
   limits:
     # clamav.limits.fileSize -- The largest file size scanable by clamav, in MB
@@ -42,13 +52,14 @@ clamav:
 
   resources:
     # clamav.resources -- The resource requests and limits for the clamav service
-    # clamav loads virus definitions into memory, so our memory request should be our max memory request
+    # clamav loads virus definitions into memory, so our memory request should be our max memory request.
+    # One set takes about 1Gi, and a reload holds two while scans carry on.
     requests:
       cpu: 100m
-      memory: 2048Mi
+      memory: 3072Mi
     limits:
       cpu: 500m
-      memory: 2048Mi
+      memory: 3072Mi
 
 ## Pod Security Context
 ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-pod
