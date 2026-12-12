@@ -23,12 +23,21 @@ export interface ScanOptions {
   filename?: string;
 }
 
+/** Result of a scanner readiness check; exposes no config. */
+export interface VirusScanReadinessResult {
+  ok: boolean;
+  message?: string;
+}
+
 export interface VirusScanAdapter {
   scanStream(stream: Readable, opts?: ScanOptions): Promise<ScanResult>;
   scanBuffer(data: Buffer, opts?: ScanOptions): Promise<ScanResult>;
   scanFile(path: string, opts?: ScanOptions): Promise<ScanResult>;
-  /** Liveness check against the scanner backend. Used by readiness reporting. */
+  /** Liveness check against the scanner backend. Used by the startup check and self-test. */
   ping(): Promise<boolean>;
+  /** Optional: report reachability plus anything an operator should see. Without it, readiness
+   *  reports ping(). */
+  readinessCheck?(): Promise<VirusScanReadinessResult>;
 }
 
 export interface VirusScanPluginDefinition {
