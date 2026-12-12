@@ -1,7 +1,19 @@
+import fs from 'node:fs';
+import net, { type AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { once } from 'node:events';
 import express from 'express';
 import request from 'supertest';
-import { checkedFileName, parseUpload } from '../../../src/core/middleware/parseUpload';
+import {
+  checkedFileName,
+  getStagedUpload,
+  parseUpload,
+  parseUploadToTemp,
+} from '../../../src/core/middleware/parseUpload';
 import { coreErrorHandler } from '../../../src/core/middleware/errorHandler';
+import { createDiskTempStorageAdapter } from '../../../src/core/integrations/temp-storage/diskTempStorage';
+import type { TempStorageAdapter } from '../../../src/core/integrations/temp-storage/TempStorageAdapter';
 
 function uploadApp(): express.Express {
   const app = express();
@@ -105,5 +117,134 @@ describe('parseUpload', () => {
       .send('--XYZ\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\nab');
     expect(res.status).toBe(400);
     expect(res.body).toEqual(MALFORMED);
+  });
+});
+
+describe('parseUploadToTemp', () => {
+  let base: string;
+  let temp: TempStorageAdapter;
+  let reached: boolean;
+
+  const staged = (): string[] => (fs.existsSync(base) ? fs.readdirSync(base) : []);
+
+  async function waitFor(check: () => boolean): Promise<void> {
+    const deadline = Date.now() + 2000;
+    while (!check()) {
+      if (Date.now() > deadline) throw new Error('timed out');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+
+  function stagingApp(maxFileBytes: number, adapter: () => TempStorageAdapter = () => temp) {
+    const app = express();
+    app.post('/upload', parseUploadToTemp(maxFileBytes, adapter), (req, res) => {
+      reached = true;
+      const file = getStagedUpload(req);
+      res.json({
+        originalname: file.originalname,
+        size: file.size,
+        name: path.basename(file.staged.path),
+        submissionId: req.body?.submissionId,
+      });
+    });
+    app.use(coreErrorHandler);
+    return app;
+  }
+
+  beforeEach(() => {
+    base = path.join(os.tmpdir(), `soba-parse-upload-${process.pid}-${Date.now()}`);
+    temp = createDiskTempStorageAdapter(base);
+    reached = false;
+  });
+
+  afterEach(() => {
+    fs.rmSync(base, { recursive: true, force: true });
+  });
+
+  it('writes the file under the upload prefix with its size, and parses the fields', async () => {
+    const res = await request(stagingApp(16))
+      .post('/upload')
+      .field('submissionId', 'sub1')
+      .attach('file', Buffer.from('twelve bytes'), 'a.txt');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      originalname: 'a.txt',
+      size: 12,
+      name: expect.stringMatching(/^upload-[0-9a-f-]{36}$/),
+      submissionId: 'sub1',
+    });
+    expect(staged()).toEqual([res.body.name]);
+    expect(fs.readFileSync(path.join(base, staged()[0]), 'utf8')).toBe('twelve bytes');
+  });
+
+  it('returns 413 for a file over the size limit and leaves nothing', async () => {
+    const res = await request(stagingApp(4))
+      .post('/upload')
+      .attach('file', Buffer.from('too many bytes'), 'big.txt');
+
+    expect(res.status).toBe(413);
+    expect(res.body).toEqual({ error: 'File too large', code: 'file_too_large' });
+    expect(reached).toBe(false);
+    expect(staged()).toEqual([]);
+  });
+
+  it('leaves nothing when the client drops in the middle of the file', async () => {
+    const server = stagingApp(1024 * 1024).listen(0);
+    try {
+      await once(server, 'listening');
+      const socket = net.connect((server.address() as AddressInfo).port, '127.0.0.1');
+      await once(socket, 'connect');
+      socket.write(
+        [
+          'POST /upload HTTP/1.1',
+          'Host: localhost',
+          'Content-Type: multipart/form-data; boundary=XYZ',
+          'Content-Length: 100000',
+          '',
+          '--XYZ',
+          'Content-Disposition: form-data; name="file"; filename="a.txt"',
+          '',
+          'a'.repeat(1000),
+        ].join('\r\n'),
+      );
+      await waitFor(() => staged().length === 1);
+      socket.destroy();
+      await waitFor(() => staged().length === 0);
+      expect(reached).toBe(false);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('returns 500 rather than 400 when temp storage cannot write the file, and leaves nothing', async () => {
+    const unwritable: TempStorageAdapter = {
+      ...createDiskTempStorageAdapter(base),
+      reserve: () => ({ id: 'x', path: path.join(base, 'missing', 'upload-x') }),
+    };
+    fs.mkdirSync(base, { recursive: true });
+
+    const res = await request(stagingApp(16, () => unwritable))
+      .post('/upload')
+      .attach('file', Buffer.from('abc'), 'a.txt');
+
+    expect(res.status).toBe(500);
+    expect(res.body.code).toBe('internal_error');
+    expect(reached).toBe(false);
+    expect(staged()).toEqual([]);
+  });
+
+  it('returns 500 when temp storage is unavailable', async () => {
+    const res = await request(
+      stagingApp(16, () => {
+        throw new Error('no temp storage plugin');
+      }),
+    )
+      .post('/upload')
+      .attach('file', Buffer.from('abc'), 'a.txt');
+
+    expect(res.status).toBe(500);
+    expect(res.body.code).toBe('internal_error');
+    expect(reached).toBe(false);
   });
 });

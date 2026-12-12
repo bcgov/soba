@@ -2,12 +2,20 @@ import type { Logger } from 'pino';
 import type { JobSettings } from '../config/env';
 import { sweepJobResults, sweepJobs } from '../db/repos/jobRepo';
 import { mapInOrder } from '../inOrder';
+import { getTempStorageAdapter } from '../integrations/plugins/PluginRegistry';
+import { UPLOAD_TEMP_PREFIX } from '../middleware/parseUpload';
 import { fileStore } from '../services/fileStore';
 import { jitteredMs } from './timing';
 
+// A staged upload is written as its body arrives and removed once stored, far sooner than this; an
+// older one was left by a process that stopped or failed to remove it, here or, with a shared
+// mount, on another pod.
+const LEFTOVER_UPLOAD_AGE_MS = 60 * 60 * 1000;
+
 /**
  * Periodically requeues jobs whose worker died and deletes finished jobs past retention
- * (`sweepJobs`), and removes the result files no longer kept (`sweepJobResults`).
+ * (`sweepJobs`), removes the result files no longer kept (`sweepJobResults`), and removes uploads
+ * a stopped process left in temp storage.
  */
 export class JobSweeper {
   private timer?: NodeJS.Timeout;
@@ -44,7 +52,24 @@ export class JobSweeper {
     } catch (err) {
       this.log.error({ err }, 'Job sweep failed');
     }
+    await this.sweepUploads();
     if (!this.stopped) this.schedule();
+  }
+
+  private async sweepUploads(): Promise<void> {
+    if (this.stopped) return;
+    try {
+      const { removed, failed } = await getTempStorageAdapter().sweep(
+        UPLOAD_TEMP_PREFIX,
+        LEFTOVER_UPLOAD_AGE_MS,
+      );
+      removed.forEach((file) => this.log.info({ file }, 'Leftover upload removed'));
+      failed.forEach(({ name, code }) =>
+        this.log.warn({ file: name, code }, 'Leftover upload not removed'),
+      );
+    } catch (err) {
+      this.log.warn({ err }, 'Leftover uploads not swept');
+    }
   }
 
   /**

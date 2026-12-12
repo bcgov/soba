@@ -54,6 +54,26 @@ describe('storage-local adapter', () => {
     expect(after).toBeNull();
   });
 
+  it('stores a payload that opens afresh, reading it once', async () => {
+    let opens = 0;
+    const result = await adapter.uploadFile({
+      workspaceId: 'w3',
+      prefix: 'attachments',
+      filename: 'opened.txt',
+      open: () => {
+        opens += 1;
+        return Readable.from([Buffer.from('opened bytes')]);
+      },
+    });
+
+    expect(opens).toBe(1);
+    const [stored] = fs.readdirSync(path.join(tmp, 'attachments', 'w3'));
+    expect(fs.readFileSync(path.join(tmp, 'attachments', 'w3', stored), 'utf8')).toBe(
+      'opened bytes',
+    );
+    expect(result.engineFileRef).toBeDefined();
+  });
+
   it('rejects a stream that fails part way and leaves no partial file', async () => {
     const failing = new Readable({
       read() {

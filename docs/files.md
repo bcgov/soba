@@ -126,12 +126,12 @@ caller and refuses anonymous callers with 401 before looking up the file. Upload
 no `Content-Length` with 411 `length_required`, closing the connection, then authorizes against the
 query `submissionId`, checks the declared length, and takes a concurrency slot
 (`FILES_MAX_CONCURRENT_UPLOADS`, default 10 per pod) before parsing the multipart body; the slot is
-held until the file is stored. Access and the submission's state are checked again after parsing,
-and the state once more when the file is linked: an upload to a submission that stops taking
-uploads meanwhile gets 409 `upload_closed`, or 404 when the submission is deleted, and is not kept.
-A multipart `submissionId`, when sent, must match the query parameter (400 `upload_invalid`). A
-full pod returns 503 `upload_busy` with `Retry-After: 5`. A declared `Content-Length` over the file
-limit plus 2 MiB is 413 `file_too_large`. Browsers read no
+held until the file is stored and its temp copy removed. Access and the submission's state are
+checked again after parsing, and the state once more when the file is linked: an upload to a
+submission that stops taking uploads meanwhile gets 409 `upload_closed`, or 404 when the
+submission is deleted, and is not kept. A multipart `submissionId`, when sent, must match the
+query parameter (400 `upload_invalid`). A full pod returns 503 `upload_busy` with `Retry-After: 5`.
+A declared `Content-Length` over the file limit plus 2 MiB is 413 `file_too_large`. Browsers read no
 response until their upload ends, so the upload route's own refusals before parsing keep the
 connection for a body within that size and Node reads and discards it. A larger body gets
 `Connection: close` instead; behind the OpenShift router the browser then
@@ -142,6 +142,16 @@ never close the connection. Access comes from the owning submission
 signed-in caller with a read grant) to download, `write` to upload or delete while it is in
 progress, and `submission_update` on the form to delete from a submitted one. A file whose
 submission is deleted returns 404 and keeps its rows and bytes.
+
+The file is written to temp storage as it arrives, as `upload-<uuid>`, and streamed from there into
+the virus scan and then the store, each through streams of its own that are closed when the step
+ends. A file over the limit, or from a client that drops, is removed as the parse fails; any other
+upload's temp copy is removed before the answer. A file temp storage cannot write gets 500. The job
+sweeper removes `upload-*` files more than an hour old: those a process left when it stopped
+mid-upload or failed to remove, here or on another pod sharing the mount. `storage-s3` reads the
+staged file once for its length and checksums, then sends it in one request, which a 5xx fails
+rather than retries. The scan sends the file to clamd no faster than clamd reads it, so memory held
+stays small whatever the file's size. Template and print uploads are read into memory.
 
 Staff download an attachment through `GET /api/v1/design/submissions/:id/files/:fileId`, which
 needs sign-in, `design-mode`, the `files` feature and `submission_read` on the form. A file not

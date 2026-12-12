@@ -58,10 +58,11 @@ function createMemoryStorageAdapter(_config: PluginConfigReader): StorageEngineA
 
     async uploadFile(input: UploadFileInput): Promise<UploadFileResult> {
       let buffer: Buffer;
+      const stream = input.buffer ? undefined : (input.stream ?? input.open?.());
       if (input.buffer) {
         buffer = input.buffer;
-      } else if (input.stream) {
-        buffer = await streamToBuffer(input.stream);
+      } else if (stream) {
+        buffer = await streamToBuffer(stream);
       } else if (input.sourceUrl) {
         throw new Error('sourceUrl uploads are not supported by storage-memory adapter');
       } else {
