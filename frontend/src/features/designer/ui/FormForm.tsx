@@ -639,6 +639,8 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
             aria-label={dict.form.formVersion || 'Form Version'}
             selectedKey={selectedVersionId || 'current'}
             onSelectionChange={(key) => selectVersionFromDrop(String(key))}
+            // A new version would carry the form from before an undo that is still loading.
+            disabledKeys={designerHistory?.isLoading ? [CREATE_NEW_VERSION_KEY] : []}
             description={lookupTruncatedNote(dict.general.lookupTruncated, {
               truncated: versionsTruncated,
               limit: versionsLimit,
@@ -808,7 +810,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
             {canSaveEdits && (
               <Button
                 variant="primary"
-                isDisabled={isSaving}
+                isDisabled={isSaving || designerHistory?.isLoading}
                 onPress={() => void answerLeave('save')}
                 data-testid="pending-unsaved-save"
               >

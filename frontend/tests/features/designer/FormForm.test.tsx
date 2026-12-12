@@ -231,6 +231,7 @@ vi.mock('@bcgov/design-system-react-components', async (importOriginal) => {
       selectedKey,
       onSelectionChange,
       items,
+      disabledKeys,
       'aria-label': ariaLabel,
       description,
       'data-testid': testId,
@@ -238,6 +239,7 @@ vi.mock('@bcgov/design-system-react-components', async (importOriginal) => {
       selectedKey: string;
       onSelectionChange: (newVal: unknown) => void;
       items: { id: string; label: string }[];
+      disabledKeys?: string[];
       'aria-label': string;
       'data-testid': string;
       description: string;
@@ -259,7 +261,7 @@ vi.mock('@bcgov/design-system-react-components', async (importOriginal) => {
           >
             <option value="">Select...</option>
             {items?.map((item: { id: string; label: string }) => (
-              <option key={item.id} value={item.id}>
+              <option key={item.id} value={item.id} disabled={disabledKeys?.includes(item.id)}>
                 {item.label}
               </option>
             ))}
@@ -862,7 +864,7 @@ describe('FormForm', () => {
     });
 
     // Saving now would write the form from before the undo and then drop the undo.
-    it('does not save them while a designer undo is still loading', async () => {
+    it('disables saving them while a designer undo is still loading', async () => {
       await editAndPick('v1');
       const history = {
         canUndo: true,
@@ -873,8 +875,10 @@ describe('FormForm', () => {
       };
       act(() => builder.onHistoryChange?.(history));
 
-      await userEvent.click(await screen.findByTestId('pending-unsaved-save'));
-      expect(api.saveFormVersionSchema).not.toHaveBeenCalled();
+      expect(await screen.findByTestId('pending-unsaved-save')).toBeDisabled();
+
+      act(() => builder.onHistoryChange?.({ ...history, isLoading: false }));
+      expect(screen.getByTestId('pending-unsaved-save')).toBeEnabled();
     });
 
     // A failed save leaves the edits as the only copy, so nothing that would drop them goes ahead.
@@ -1017,7 +1021,7 @@ describe('FormForm', () => {
     expect(api.saveFormVersionSchema).toHaveBeenCalledTimes(1);
   });
 
-  it('does not create a new version while a designer undo is still loading', async () => {
+  it('disables New Version while a designer undo is still loading', async () => {
     mockWorkspaceState.versions = [{ id: 'v1', versionNo: 1, state: 'draft' }];
     mockWorkspaceState.schemas = { v1: { components: [{ key: 'original' }] } };
     await act(async () => {
@@ -1033,11 +1037,11 @@ describe('FormForm', () => {
     };
     act(() => builder.onHistoryChange?.(history));
 
-    const picker = screen
-      .getByTestId('form-version-select')
-      .querySelector('select') as HTMLSelectElement;
-    await userEvent.selectOptions(picker, 'create');
-    expect(api.createFormVersion).not.toHaveBeenCalled();
+    const newVersion = () => screen.getByRole('option', { name: 'New Version' });
+    expect(newVersion()).toBeDisabled();
+
+    act(() => builder.onHistoryChange?.({ ...history, isLoading: false }));
+    expect(newVersion()).toBeEnabled();
   });
 
   // Once the form is read again the new version is current, so the next save goes to it and not to
