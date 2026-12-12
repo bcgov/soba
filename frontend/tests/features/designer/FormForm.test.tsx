@@ -40,6 +40,8 @@ vi.mock('@/app/[lang]/Providers', () => ({
       unsavedChangesDiscard: en.form.unsavedChangesDiscard,
       unsavedChangesStay: en.form.unsavedChangesStay,
       permissionsTab: en.form.permissionsTab,
+      undo: en.form.undo,
+      redo: en.form.redo,
       settings: {
         formSettingsDrawerLabel: 'Form Settings',
         formKindList: { team: 'Team', public: 'Public' },
@@ -128,7 +130,10 @@ const { mockWorkspaceState, api, builder } = vi.hoisted(() => ({
     schemas: {} as Record<string, unknown>,
   },
   // Captured so a test can simulate the user editing in the builder.
-  builder: { onUpdateModel: null as ((model: unknown) => void) | null },
+  builder: {
+    onUpdateModel: null as ((model: unknown) => void) | null,
+    onHistoryChange: null as ((history: unknown) => void) | null,
+  },
   api: {
     saveFormVersionSchema: vi.fn(),
     publishSobaFormVersion: vi.fn(),
@@ -226,6 +231,7 @@ vi.mock('@bcgov/design-system-react-components', async (importOriginal) => {
       selectedKey,
       onSelectionChange,
       items,
+      disabledKeys,
       'aria-label': ariaLabel,
       description,
       'data-testid': testId,
@@ -233,6 +239,7 @@ vi.mock('@bcgov/design-system-react-components', async (importOriginal) => {
       selectedKey: string;
       onSelectionChange: (newVal: unknown) => void;
       items: { id: string; label: string }[];
+      disabledKeys?: string[];
       'aria-label': string;
       'data-testid': string;
       description: string;
@@ -254,7 +261,7 @@ vi.mock('@bcgov/design-system-react-components', async (importOriginal) => {
           >
             <option value="">Select...</option>
             {items?.map((item: { id: string; label: string }) => (
-              <option key={item.id} value={item.id}>
+              <option key={item.id} value={item.id} disabled={disabledKeys?.includes(item.id)}>
                 {item.label}
               </option>
             ))}
@@ -272,12 +279,15 @@ vi.mock('@/src/features/designer/ui/FormDesigner', () => {
   function FormDesignerStub({
     initialModel,
     onUpdateModel,
+    onHistoryChange,
   }: {
     initialModel: unknown;
     onUpdateModel: (model: unknown) => void;
+    onHistoryChange: (history: unknown) => void;
   }) {
     const [snapshot] = React.useState(() => JSON.stringify(initialModel));
     builder.onUpdateModel = onUpdateModel;
+    builder.onHistoryChange = onHistoryChange;
     return <div data-testid="form-designer">{snapshot}</div>;
   }
   return { __esModule: true, default: FormDesignerStub };
@@ -395,7 +405,68 @@ describe('FormForm', () => {
     api.saveFormVersionSchema.mockResolvedValue({});
     api.publishSobaFormVersion.mockResolvedValue({});
     builder.onUpdateModel = null;
+    builder.onHistoryChange = null;
     preview.form = null;
+  });
+
+  it('runs the designer undo and redo from the toolbar', async () => {
+    await act(async () => {
+      await renderForm({ formId: 'f1' });
+    });
+    const undoButton = await screen.findByTestId('designer-undo-button');
+    const redoButton = screen.getByTestId('designer-redo-button');
+    expect(undoButton).toBeDisabled();
+    expect(redoButton).toBeDisabled();
+
+    const undo = vi.fn();
+    const redo = vi.fn();
+    act(() =>
+      builder.onHistoryChange?.({ canUndo: true, canRedo: false, isLoading: false, undo, redo }),
+    );
+    expect(undoButton).toBeEnabled();
+    expect(redoButton).toBeDisabled();
+
+    await userEvent.click(undoButton);
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(redo).not.toHaveBeenCalled();
+  });
+
+  // An undo landing mid-save would be wiped by the save's discard, leaving the canvas unsaved but clean.
+  it('disables undo and redo while saving', async () => {
+    await act(async () => {
+      await renderForm({ formId: 'f1' });
+    });
+    const history = {
+      canUndo: true,
+      canRedo: true,
+      isLoading: false,
+      undo: vi.fn(),
+      redo: vi.fn(),
+    };
+    act(() => builder.onHistoryChange?.(history));
+    api.saveFormVersionSchema.mockReturnValueOnce(new Promise(() => {}));
+
+    await userEvent.click(screen.getByTestId('save-form-button'));
+    expect(screen.getByTestId('designer-undo-button')).toBeDisabled();
+    expect(screen.getByTestId('designer-redo-button')).toBeDisabled();
+  });
+
+  // Saving before the builder shows the undone form would save the form from before the undo.
+  it('disables save and publish while an undo loads', async () => {
+    await act(async () => {
+      await renderForm({ formId: 'f1' });
+    });
+    const history = {
+      canUndo: true,
+      canRedo: false,
+      isLoading: true,
+      undo: vi.fn(),
+      redo: vi.fn(),
+    };
+    act(() => builder.onHistoryChange?.(history));
+
+    expect(screen.getByTestId('save-form-button')).toBeDisabled();
+    expect(screen.getByTestId('publish-form-button')).toBeDisabled();
   });
 
   // A preview has no submission, so an upload there would be refused and left in the browser.
@@ -792,6 +863,24 @@ describe('FormForm', () => {
       await waitFor(() => expect(screen.getByTestId('form-designer')).toHaveTextContent('from-v1'));
     });
 
+    // Saving now would write the form from before the undo and then drop the undo.
+    it('disables saving them while a designer undo is still loading', async () => {
+      await editAndPick('v1');
+      const history = {
+        canUndo: true,
+        canRedo: false,
+        isLoading: true,
+        undo: vi.fn(),
+        redo: vi.fn(),
+      };
+      act(() => builder.onHistoryChange?.(history));
+
+      expect(await screen.findByTestId('pending-unsaved-save')).toBeDisabled();
+
+      act(() => builder.onHistoryChange?.({ ...history, isLoading: false }));
+      expect(screen.getByTestId('pending-unsaved-save')).toBeEnabled();
+    });
+
     // A failed save leaves the edits as the only copy, so nothing that would drop them goes ahead.
     it('stays when the save fails', async () => {
       api.saveFormVersionSchema.mockRejectedValue(new Error('boom'));
@@ -930,6 +1019,29 @@ describe('FormForm', () => {
       schema: { components: [{ key: 'edited' }] },
     });
     expect(api.saveFormVersionSchema).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables New Version while a designer undo is still loading', async () => {
+    mockWorkspaceState.versions = [{ id: 'v1', versionNo: 1, state: 'draft' }];
+    mockWorkspaceState.schemas = { v1: { components: [{ key: 'original' }] } };
+    await act(async () => {
+      await renderForm({ formId: 'f1' });
+    });
+    await waitFor(() => expect(screen.getByTestId('form-designer')).toHaveTextContent('original'));
+    const history = {
+      canUndo: true,
+      canRedo: false,
+      isLoading: true,
+      undo: vi.fn(),
+      redo: vi.fn(),
+    };
+    act(() => builder.onHistoryChange?.(history));
+
+    const newVersion = () => screen.getByRole('option', { name: 'New Version' });
+    expect(newVersion()).toBeDisabled();
+
+    act(() => builder.onHistoryChange?.({ ...history, isLoading: false }));
+    expect(newVersion()).toBeEnabled();
   });
 
   // Once the form is read again the new version is current, so the next save goes to it and not to

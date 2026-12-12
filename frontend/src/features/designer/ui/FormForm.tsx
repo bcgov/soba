@@ -13,7 +13,7 @@ import { newFormSchema } from '@soba/lib';
 
 import { useKeycloak } from '@/lib/hooks/useKeycloak';
 import { useDictionary } from '@/app/[lang]/Providers';
-import FormDesigner from '@/src/features/designer/ui/FormDesigner';
+import FormDesigner, { type DesignerHistory } from '@/src/features/designer/ui/FormDesigner';
 import { DynamicForm } from '@/src/features/formio-v5/ui/DynamicForm';
 import { withFilesReadOnly } from '@/src/features/formio-v5/filesReadOnly';
 import { usePageHeading, usePageNotices, type PageNotice } from '@/src/components/PageHeader';
@@ -206,6 +206,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
   const writing = useRef(false);
   const [showPreview, setShowPreview] = useState(false);
   const [previewSubmitAttempts, setPreviewSubmitAttempts] = useState(0);
+  const [designerHistory, setDesignerHistory] = useState<DesignerHistory | null>(null);
 
   const {
     form,
@@ -334,7 +335,8 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
   const applyNewVersion = async (
     run: () => ReturnType<typeof formWriter.createVersion>,
   ): Promise<boolean> => {
-    if (writing.current || draftUnavailable || !token) return false;
+    // A designer undo still loading would be overwritten by the schema from before it.
+    if (writing.current || designerHistory?.isLoading || draftUnavailable || !token) return false;
     writing.current = true;
     setIsSaving(true);
     try {
@@ -410,7 +412,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
 
   /** True once the edits are saved. */
   const saveForm = async (publish: boolean = false): Promise<boolean> => {
-    if (writing.current || draftUnavailable || !token) return false;
+    if (writing.current || designerHistory?.isLoading || draftUnavailable || !token) return false;
     writing.current = true;
     setIsSaving(true);
     try {
@@ -525,6 +527,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
         // produces no loading frame, so without this the previous version stays on screen.
         key={activeVersion?.id}
         onUpdateModel={setSchema}
+        onHistoryChange={setDesignerHistory}
         initialModel={formSchema}
         formName={formName}
         versionNo={currentVersion?.versionNo ?? null}
@@ -573,7 +576,14 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
             variant="secondary"
             onPress={saveFormDraft}
             data-testid="save-form-button"
-            isDisabled={isHistoryView || isCurrentPublished || editsStale || isSaving || loading}
+            isDisabled={
+              isHistoryView ||
+              isCurrentPublished ||
+              editsStale ||
+              isSaving ||
+              loading ||
+              designerHistory?.isLoading
+            }
           >
             {isSaving ? dict.form.saving || 'Saving...' : dict.form.save || 'Save'}
           </Button>
@@ -593,11 +603,34 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
               variant="primary"
               data-testid="publish-form-button"
               onPress={saveFormPublish}
-              isDisabled={isHistoryView || isCurrentPublished || isDirty || isSaving || loading}
+              isDisabled={
+                isHistoryView ||
+                isCurrentPublished ||
+                isDirty ||
+                isSaving ||
+                loading ||
+                designerHistory?.isLoading
+              }
             >
               {dict.form.publish || 'Publish'}
             </Button>
           </span>
+          <Button
+            variant="secondary"
+            data-testid="designer-undo-button"
+            onPress={designerHistory?.undo}
+            isDisabled={!designerHistory?.canUndo || isSaving}
+          >
+            {dict.form.undo}
+          </Button>
+          <Button
+            variant="secondary"
+            data-testid="designer-redo-button"
+            onPress={designerHistory?.redo}
+            isDisabled={!designerHistory?.canRedo || isSaving}
+          >
+            {dict.form.redo}
+          </Button>
           <div className="border-start border-secondary mx-2" style={{ borderWidth: '2px' }} />
         </div>
         <span className="d-inline-flex">
@@ -606,6 +639,8 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
             aria-label={dict.form.formVersion || 'Form Version'}
             selectedKey={selectedVersionId || 'current'}
             onSelectionChange={(key) => selectVersionFromDrop(String(key))}
+            // A new version would carry the form from before an undo that is still loading.
+            disabledKeys={designerHistory?.isLoading ? [CREATE_NEW_VERSION_KEY] : []}
             description={lookupTruncatedNote(dict.general.lookupTruncated, {
               truncated: versionsTruncated,
               limit: versionsLimit,
@@ -775,7 +810,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
             {canSaveEdits && (
               <Button
                 variant="primary"
-                isDisabled={isSaving}
+                isDisabled={isSaving || designerHistory?.isLoading}
                 onPress={() => void answerLeave('save')}
                 data-testid="pending-unsaved-save"
               >
