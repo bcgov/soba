@@ -448,6 +448,11 @@ data:
     ##
     ## Limits
     ##
+
+    # Report a file that goes past a limit as FOUND, Heuristics.Limits.Exceeded.*. When off, clamd
+    # stops scanning it there and answers OK.
+    # Default: no
+    AlertExceedsMax yes
     
     # The options below protect your system against Denial of Service attacks
     # using archive bombs.
@@ -458,8 +463,8 @@ data:
     # Value of 0 disables the limit
     # Note: disabling this limit or setting it too high may result in severe damage
     # to the system.
-    # Default: 100M
-    #MaxScanSize 150M
+    # Default: 400M
+    MaxScanSize {{.Values.clamav.limits.scanSize}}M
     
     # Files larger than this limit won't be scanned. Affects the input file itself
     # as well as files contained inside it (when the input file is an archive, a
@@ -467,8 +472,10 @@ data:
     # Value of 0 disables the limit.
     # Note: disabling this limit or setting it too high may result in severe damage
     # to the system.
-    # Default: 25M
-    MaxFileSize {{.Values.clamav.limits.fileSize}}M
+    # Default: 100M
+    # The same as MaxScanSize: clamd reads a larger zip entry only up to this limit, skips the rest
+    # and answers OK, even with AlertExceedsMax on.
+    MaxFileSize {{.Values.clamav.limits.scanSize}}M
     
     # Nested archives are scanned recursively, e.g. if a Zip archive contains a RAR
     # file, all files within it will also be scanned. This options specifies how
@@ -738,7 +745,7 @@ data:
 
     # Number of database checks per day.
     # Default: 12 (every two hours)
-    Checks {{ .Values.clamav.freshclam.checksPerDay }}
+    #Checks 24
 
     # Proxy settings
     # Default: disabled

@@ -64,6 +64,10 @@ spec:
             name: config-volume
             readOnly: true
             subPath: freshclam.conf
+      {{- $hours := join " " .Values.clamav.freshclam.updateHoursUtc }}
+      {{- if not (regexMatch "^((1?[0-9]|2[0-3])( |$))+$" $hours) }}
+      {{- fail "clamav.freshclam.updateHoursUtc must be a list of hours from 0 to 23" }}
+      {{- end }}
       # Keeps the signatures current. clamd's own start downloads the first set, so this waits for it.
       # clamd checks the shared volume every 10 minutes and reloads when a new set is there.
       - name: freshclam
@@ -78,11 +82,13 @@ spec:
           - |
             trap 'kill $!; wait $!; exit 0' TERM
             until /opt/app-root/clamdcheck.sh >/dev/null 2>&1; do sleep 10; done
-            # freshclam exits when the mirror answers 403, and a stopped container takes clamd out of
-            # service with it.
+            # A new set makes clamd reload, which doubles its memory, so look for one only in these hours.
+            # The loop goes on when freshclam fails: a stopped container takes clamd out of service with it.
             while true; do
-              freshclam --config-file=/etc/freshclam.conf --daemon & wait $!
-              sleep 600 & wait $!
+              case " {{ $hours }} " in
+                *" $(date -u +%-H) "*) freshclam --config-file=/etc/freshclam.conf & wait $! ;;
+              esac
+              sleep 1800 & wait $!
             done
         resources:
           {{- toYaml .Values.clamav.freshclam.resources | nindent 10 }}

@@ -27,22 +27,20 @@ clamav:
     # clamav.freshclam.mirrors -- A list of clamav mirrors to be used by the clamav service. By default, use the ClamAV Mirror provided in OCP4 Silver cluster
     mirrors:
       - https://clamav-mirror.apps.silver.devops.gov.bc.ca
-    # clamav.freshclam.checksPerDay -- How many times a day the updater looks for new signatures. The default mirror refreshes every 8 hours
-    checksPerDay: 12
+    # clamav.freshclam.updateHoursUtc -- The hours, in UTC, when the updater looks for new signatures, which clamd then loads. 10 to 12 is 3 to 6 am Pacific
+    updateHoursUtc: [10, 11, 12]
     # clamav.freshclam.resources -- The resource requests and limits for the updater container
     resources:
       requests:
         cpu: 10m
         memory: 256Mi
       limits:
-        cpu: 250m
+        cpu: 50m
         memory: 256Mi
 
   limits:
-    # clamav.limits.fileSize -- The largest file size scanable by clamav, in MB
-    fileSize: 30
-    # clamav.limits.scanSize -- The largest scan size permitted in clamav, in MB
-    scanSize: 150
+    # clamav.limits.scanSize -- The most clamd reads of one upload, unpacked, in MB. Keep above FILES_MAX_FILE_SIZE_MB and TEMPLATES_MAX_FILE_SIZE_MB
+    scanSize: 250
     # clamav.limits.connectionQueueLength -- Maximum length the queue of pending connections may grow to
     connectionQueueLength: 100
     # clamav.limits.maxThreads --Maximum number of threads running at the same time.
@@ -52,15 +50,15 @@ clamav:
 
   resources:
     # clamav.resources -- The resource requests and limits for the clamav service
-    # One set of signatures takes about 1Gi, and the request covers that plus scans. A reload holds two
-    # sets while scans carry on, which is what the limit allows for. The request is kept lower because
-    # the namespace quota counts it for every replica, plus one more pod during a rollout.
+    # The CPU is shared with the updater: 100m/500m for the pod. One set of signatures takes about 1Gi.
+    # A reload holds two, which leaves little for scans: several large files at that moment can get
+    # clamd OOM-killed. It starts again with the new set.
     requests:
-      cpu: 100m
+      cpu: 90m
       memory: 2048Mi
     limits:
-      cpu: 500m
-      memory: 3072Mi
+      cpu: 450m
+      memory: 2048Mi
 
 ## Pod Security Context
 ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-pod
