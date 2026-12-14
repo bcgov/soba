@@ -53,6 +53,9 @@ backend:
     limits:
       cpu: 250m
       memory: 256Mi
+  # NODE_OPTIONS for the backend and the Temporal worker, each sized by its own memory limit; see
+  # README.
+  nodeOptions: "--max-old-space-size-percentage=65"
   service:
     port: 4000
     # Integration API listener. The Route and router NetworkPolicy cover only `port`; from outside
