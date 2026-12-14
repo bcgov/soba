@@ -153,21 +153,22 @@ describe.each([
   });
 });
 
-// The bodies sent to admin and core fail those routes' own validation, which only runs once the body
-// has been read.
+// These bodies fail each route's own validation, which only runs once the body has been read.
 describe.each([
-  ['design', '/design/forms/normalize', 200],
-  ['admin', '/admin/soba-admins', 400],
-  ['core', '/workspaces', 400],
-])('a staff request to %s', (_label, path, readStatus) => {
+  ['design', '/design/forms/normalize'],
+  ['admin', '/admin/soba-admins'],
+  ['core', '/workspaces'],
+])('a staff request to %s', (_label, path) => {
   const sendBytes = (bytes: number) => {
-    const fit = (fill: string) => JSON.stringify({ schema: { components: [], fill } });
+    const fit = (fill: string) => JSON.stringify({ fill });
     return post(path, fit('x'.repeat(bytes - fit('').length)));
   };
   beforeEach(() => signIn({ isSobaAdmin: true }));
 
   it('is read up to the staff limit, past the submit limit', async () => {
-    expect((await sendBytes(STAFF_LIMIT)).status).toBe(readStatus);
+    const res = await sendBytes(STAFF_LIMIT);
+    expect(res.status).toBe(400);
+    expect(res.body.code).not.toBe('request_too_large');
   });
 
   it('is read past the number of values a submit may hold', async () => {
