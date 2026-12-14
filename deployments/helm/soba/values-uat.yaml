@@ -1,5 +1,12 @@
 # UAT environment — production-like sizing and external service topology.
 backend:
+  # Integration API v2 through the Gold APS gateway. The chart sets the audience to
+  # <release>-integrations-v2, the Kong service the gateway check publishes.
+  integrationGateway:
+    issuer: https://aps-jwks-upstream-jwt.api.gov.bc.ca
+    jwksUri: https://aps-jwks-upstream-jwt.api.gov.bc.ca/certs
+    clientIdClaim: consumername
+    publicUrl: https://soba-uat.api.gov.bc.ca/integrations/v2
   features:
     api-keys: "enabled"
     confirmation-email-copy: "enabled"
@@ -42,6 +49,7 @@ backend:
     apsCredentialIssuerV3:
       apiBaseUrl: https://api.gov.bc.ca/ds/api/v3
       gatewayId: "gw-7f49d"
+      environmentAppId: "ECCD2AD2"
       tokenUrl: https://authz.apps.gov.bc.ca/auth/realms/aps/protocol/openid-connect/token
   documentGeneration:
     cdogsV2:

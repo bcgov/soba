@@ -1,5 +1,12 @@
 # PR environment - minimal resources, single replica, the dev release's Form.io and MongoDB
 backend:
+  # Integration API v2 through the PR gateway, at /pr/<N>/ on the shared PR host. The chart sets the
+  # audience to <release>-integrations-v2, the Kong service the gateway check publishes.
+  integrationGateway:
+    issuer: https://aps-jwks-upstream-jwt.api.gov.bc.ca
+    jwksUri: https://aps-jwks-upstream-jwt.api.gov.bc.ca/certs
+    clientIdClaim: consumername
+    publicUrl: "https://soba-pr.api.gov.bc.ca/pr/{{ required \"global.prNumber is required\" .Values.global.prNumber }}/integrations/v2"
   # Development data generator: on for PR review environments. Notifications send through notify-v1.
   # API keys issue through the APS issuer below.
   features:
@@ -49,8 +56,9 @@ backend:
   credentialIssuer:
     apsCredentialIssuerV3:
       apiBaseUrl: https://api.gov.bc.ca/ds/api/v3
-      # PRs read dev's Vault secret, so they use its issuer account, gateway and product environment.
-      gatewayId: "gw-93f93"
+      # The PR gateway and its product environment. The PR Vault secret holds the issuer account.
+      gatewayId: "gw-d3969"
+      environmentAppId: "94521B49"
       tokenUrl: https://authz.apps.gov.bc.ca/auth/realms/aps/protocol/openid-connect/token
   documentGeneration:
     cdogsV2:
@@ -95,6 +103,7 @@ backend:
     enabled: false
 
 gatewayNetworkPolicy:
+  enabled: true
   namespaceName: "b8840c"
   environment: prod
 

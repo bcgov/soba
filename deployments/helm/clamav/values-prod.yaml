@@ -5,14 +5,15 @@
 clamav:
   replicaCount: 3
   resources:
-    # Loaded signatures take about 1Gi. All four scan threads unpacking compressed files
-    # (PDFs) at once push a pod past 2Gi, and clamd is OOM-killed.
+    # With the updater, a pod totals 250m/1 CPU and 3Gi/4Gi of memory. Loaded signatures take about
+    # 1Gi, or 2Gi while a new set loads. All four scan threads unpacking compressed files (PDFs) at
+    # once can add another 1.4Gi at limits.scanSize. Past the limit, clamd is OOM-killed.
     requests:
-      cpu: 250m
-      memory: 3Gi
+      cpu: 240m
+      memory: 2816Mi
     limits:
-      cpu: "1"
-      memory: 4Gi
+      cpu: 950m
+      memory: 3840Mi
 
 pdb:
   create: true

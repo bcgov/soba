@@ -362,13 +362,27 @@ export const WorkspaceGroupMembershipStatus = {
 export type WorkspaceGroupMembershipStatusCode =
   (typeof WorkspaceGroupMembershipStatus)[keyof typeof WorkspaceGroupMembershipStatus];
 
-/** Status of a form_group_override row; an active row replaces the group's membership for that form. */
+/**
+ * Status of a form_group_override row; an active row's members change the group's membership for
+ * that form.
+ */
 export const FormGroupOverrideStatus = {
   active: 'active',
   inactive: 'inactive',
 } as const;
 export type FormGroupOverrideStatusCode =
   (typeof FormGroupOverrideStatus)[keyof typeof FormGroupOverrideStatus];
+
+/**
+ * What a form_group_override_member row does to the group on its form: `add` puts a member in it
+ * there, `remove` takes a workspace member of the group out of it there.
+ */
+export const FormGroupOverrideEffect = {
+  add: 'add',
+  remove: 'remove',
+} as const;
+export type FormGroupOverrideEffectCode =
+  (typeof FormGroupOverrideEffect)[keyof typeof FormGroupOverrideEffect];
 
 /** Status of a submission_participant row. */
 export const SubmissionParticipantStatus = {

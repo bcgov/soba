@@ -43,6 +43,18 @@ describe('virusscan-clamav (clamd unreachable)', () => {
     expect(res.message).toBeTruthy();
   });
 
+  it.each(['0', '-5'])('refuses a TIMEOUT_MS of %s, which would wait on clamd forever', (value) => {
+    const source = {
+      PLUGIN_VIRUSSCAN_CLAMAV_URL: '127.0.0.1:1',
+      PLUGIN_VIRUSSCAN_CLAMAV_TIMEOUT_MS: value,
+    };
+    const config = createPluginConfigReaderFrom(createEnvReader(source), 'virusscan-clamav');
+
+    expect(() => virusScanPluginDefinition.createAdapter(config)).toThrow(
+      `PLUGIN_VIRUSSCAN_CLAMAV_TIMEOUT_MS must be a positive number of milliseconds, got ${value}`,
+    );
+  });
+
   it('ping resolves false when the scanner is unreachable', async () => {
     await expect(unreachableAdapter().ping()).resolves.toBe(false);
   });
@@ -52,8 +64,8 @@ describe('virusscan-clamav (clamd unreachable)', () => {
   // scanner that's briefly unreachable at boot would stay broken for the process lifetime.
   it('keeps returning a connection error across retries, not "no scanner"', async () => {
     const adapter = unreachableAdapter();
-    const first = await adapter.scanBuffer(Buffer.from('a'));
-    const second = await adapter.scanBuffer(Buffer.from('b'));
+    const first = await adapter.scanFile('/tmp/a');
+    const second = await adapter.scanFile('/tmp/b');
     expect(first.verdict).toBe('error');
     expect(second.verdict).toBe('error');
     expect(second.message ?? '').not.toMatch(/no socket\/port\/host/i);

@@ -95,8 +95,8 @@ describe('file and document failures carry a code', () => {
   it('refuses a blocked file type with file_type_blocked', async () => {
     mockRead.mockResolvedValue(storedSubmission());
     const res = await signedIn()
-      .post('/files')
-      .field('submissionId', 's1')
+      .post(`/files?submissionId=${submissionId}`)
+      .field('submissionId', submissionId)
       .attach('file', Buffer.from('x'), 'tool.exe');
     expect(res.status).toBe(415);
     expect(res.body.code).toBe('file_type_blocked');

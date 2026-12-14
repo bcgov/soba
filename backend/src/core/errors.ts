@@ -47,6 +47,12 @@ export class ConflictError extends AppError {
   }
 }
 
+export class LengthRequiredError extends AppError {
+  constructor(message: string = 'Length required', code?: ApiErrorCode) {
+    super(message, 411, code);
+  }
+}
+
 export class PayloadTooLargeError extends AppError {
   constructor(message: string = 'Payload too large', code?: ApiErrorCode) {
     super(message, 413, code);

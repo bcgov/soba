@@ -84,7 +84,7 @@ describe('workspaceRepo', () => {
     const { sql: whereSql, params } = renderWhere(whereMock);
     expect(whereSql).toContain('"kind" = $1');
     expect(whereSql).toContain('"org" = $2');
-    expect(whereSql).toContain('lower("soba"."workspace"."name") = lower($3)');
+    expect(whereSql).toContain('"soba"."workspace"."name" ilike $3');
     expect(params).toEqual([WorkspaceKind.team, 'HLTH', 'Health']);
   });
 
@@ -148,7 +148,7 @@ describe('workspaceRepo', () => {
 
     const { sql: whereSql, params } = renderWhere(whereMock);
     expect(whereSql).toContain('"org" = $2');
-    expect(whereSql).toContain('lower("soba"."workspace"."name") = lower($3)');
+    expect(whereSql).toContain('"soba"."workspace"."name" ilike $3');
     expect(whereSql).toContain('"id" <> $4');
     expect(params).toEqual([WorkspaceKind.team, 'HLTH', 'Taken Name', 'workspace-1']);
   });

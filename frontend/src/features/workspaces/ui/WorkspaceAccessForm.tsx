@@ -1,13 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import {
-  Button,
-  Checkbox,
-  CheckboxGroup,
-  Form,
-  InlineAlert,
-} from '@bcgov/design-system-react-components';
+import { Button, Checkbox, CheckboxGroup, Form } from '@bcgov/design-system-react-components';
 import { CenteredProgress } from '@/app/ui/base/CenteredProgress';
 import { SecondaryText } from '@/src/components/SecondaryText';
 import { useKeycloak } from '@/lib/hooks/useKeycloak';
@@ -15,10 +9,11 @@ import { useNotificationStore } from '@/lib/hooks/useNotificationStore';
 import { apiErrorMessage, messageForDataError } from '@/src/shared/api/dataError';
 import { useAuthErrorDefaults } from '@/src/shared/api/useDataErrorNotice';
 import { lookupTruncatedNote } from '@/src/shared/list/lookupOptions';
-import { useUserFromSearchWriter } from '@/src/features/user-search/data/useUserSearch';
+import { usePickedPeople } from '@/src/features/user-search/data/usePickedPeople';
+import { NotSignedInAlerts } from '@/src/features/user-search/ui/NotSignedInAlerts';
 import { UserSearchPicker } from '@/src/features/user-search/ui/UserSearchPicker';
 import type { Dictionary } from '@/src/types/dictionary';
-import type { UserSearchScope, UserSearchUser } from '@/src/types/userSearch';
+import type { UserSearchScope } from '@/src/types/userSearch';
 import type { WorkspaceAccessGroup, WorkspaceAccessMember } from '@/src/types/workspaceAccess';
 import type { WorkspaceGroup } from '@/src/types/workspaceGroups';
 import { useWorkspaceAccessMember } from '../data/useWorkspaceAccessMember';
@@ -26,6 +21,7 @@ import { useWorkspaceAccessWriter } from '../data/useWorkspaceAccessWriter';
 import { useWorkspaceGroups } from '../data/useWorkspaceGroups';
 import { TabFormSection, TabFormUnavailable } from './TabForm';
 import styles from './WorkspaceForm.module.css';
+import { fillTemplate } from '@/src/shared/util/stringUtils';
 
 /** The groups API's largest page; a workspace with more lists only these. */
 const GROUP_CHOICES_LIMIT = 100;
@@ -39,7 +35,7 @@ export interface WorkspaceAccessFormProps {
 }
 
 /**
- * Add a person to the workspace in the groups chosen, or change a member's groups. An edit reads
+ * Add people to the workspace in the groups chosen, or change a member's groups. An edit reads
  * the member on their own rather than taking the list's row, so the fields start from their groups
  * as they are now.
  */
@@ -145,9 +141,8 @@ function MemberFields({
   const { addNotification } = useNotificationStore();
   const writer = useWorkspaceAccessWriter(workspaceId);
   const scope: UserSearchScope = { kind: 'workspace', id: workspaceId };
-  const userWriter = useUserFromSearchWriter(scope);
-
-  const [picked, setPicked] = useState<UserSearchUser | null>(null);
+  const { picked, setPicked, withGuid, withoutGuid, tooManyPicked, severalPicked, addPicked } =
+    usePickedPeople(dict, scope);
   const [groupIds, setGroupIds] = useState<string[]>(
     () => member?.groups.map((group) => group.id) ?? [],
   );
@@ -157,49 +152,43 @@ function MemberFields({
   // A group deleted while the form is open drops out of the choices and of what is saved.
   const chosen = groupIds.filter((id) => choices.some((group) => group.id === id));
 
-  // Someone who has never signed in has no SOBA user; adding them makes one from the directory,
-  // which needs the directory's guid for them.
-  const userId = picked?.sobaUserId ?? null;
-  const notSignedIn = picked !== null && userId === null;
-  const directoryGuid = (notSignedIn && picked.guid) || null;
-  const hasPerson = member !== null || userId !== null || directoryGuid !== null;
-  const canSave = Boolean(token) && hasPerson && chosen.length > 0 && !saving;
-
-  /**
-   * The SOBA user to add: the picked person's own, or one made for them. A made user is kept on
-   * the pick, so trying again after the add fails goes straight to the add.
-   */
-  const userIdToAdd = async (activeToken: string): Promise<string> => {
-    if (userId) return userId;
-    if (!picked || !directoryGuid) throw new Error('No person to add');
-    const made = await userWriter.create(activeToken, {
-      identityProvider: picked.identityProvider,
-      guid: directoryGuid,
-    });
-    if (made.status !== 'applied') throw new Error('The SOBA user was not made');
-    setPicked({ ...picked, sobaUserId: made.value.userId });
-    return made.value.userId;
-  };
+  const hasPeople =
+    member !== null || (picked.length > 0 && withoutGuid.length === 0 && !tooManyPicked);
+  const canSave = Boolean(token) && hasPeople && chosen.length > 0 && !saving;
 
   const save = async () => {
     if (!token || !canSave) return;
     setSaving(true);
     try {
       if (member) {
-        await writer.setGroups(token, member.membershipId, chosen);
-      } else {
-        await writer.add(token, await userIdToAdd(token), chosen);
+        try {
+          await writer.setGroups(token, member.membershipId, chosen);
+          addNotification({ text: t.updateSuccess, type: 'success' });
+          onDone();
+        } catch (err: unknown) {
+          addNotification({
+            // A refusal's own reason, such as the last Form administrator; else generic.
+            text: apiErrorMessage(err, dict.apiErrors) ?? t.updateError,
+            type: 'error',
+            consoleError: err,
+          });
+        }
+      } else if (
+        await addPicked(
+          token,
+          chosen,
+          {
+            add: (activeToken, userId, nextGroups) =>
+              writer.add(activeToken, userId, nextGroups, { refresh: false }),
+            updateGroups: (activeToken, membershipId, _previousGroups, nextGroups) =>
+              writer.setGroups(activeToken, membershipId, nextGroups, { refresh: false }),
+            refresh: writer.refresh,
+          },
+          t,
+        )
+      ) {
+        onDone();
       }
-      addNotification({ text: member ? t.updateSuccess : t.addSuccess, type: 'success' });
-      onDone();
-    } catch (err: unknown) {
-      // A coded refusal, such as a person who already has access, says why; anything else is
-      // generic.
-      addNotification({
-        text: apiErrorMessage(err, dict.apiErrors) ?? (member ? t.updateError : t.addError),
-        type: 'error',
-        consoleError: err,
-      });
     } finally {
       setSaving(false);
     }
@@ -209,7 +198,11 @@ function MemberFields({
     truncated: groupsTruncated,
     limit: GROUP_CHOICES_LIMIT,
   });
-  let saveLabel = member ? t.save : t.add;
+  let saveLabel = t.save;
+  if (!member) {
+    saveLabel =
+      picked.length > 1 ? fillTemplate(t.addMany, { count: String(picked.length) }) : t.add;
+  }
   if (saving) saveLabel = t.saving;
 
   return (
@@ -223,7 +216,7 @@ function MemberFields({
         // Outside the form: Enter in the search box picks a person rather than submitting.
         <div className="mb-4">
           <p>{t.searchStep}</p>
-          <UserSearchPicker scope={scope} onSelect={setPicked} />
+          <UserSearchPicker scope={scope} disabled={saving} multi={true} onSelect={setPicked} />
         </div>
       )}
       <Form
@@ -233,14 +226,14 @@ function MemberFields({
           void save();
         }}
       >
-        {notSignedIn && (
-          <InlineAlert
-            title={t.notSignedInTitle}
-            description={directoryGuid ? t.notSignedIn : t.notSignedInNoId}
-            variant="info"
-            data-testid="member-not-signed-in"
-          />
-        )}
+        <NotSignedInAlerts
+          dict={dict}
+          withGuid={withGuid}
+          withoutGuid={withoutGuid}
+          severalPicked={severalPicked}
+          tooManyPicked={tooManyPicked}
+          testIdPrefix="member"
+        />
         <CheckboxGroup
           label={t.groups}
           description={truncatedNote ? `${t.groupsHelp} ${truncatedNote}` : t.groupsHelp}

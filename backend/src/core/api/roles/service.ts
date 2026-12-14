@@ -28,7 +28,10 @@ const toWorkspaceRoles = async (roles: RoleRow[]): Promise<WorkspaceRole[]> => {
   }));
 };
 
-/** Rejects a name already taken by one of the workspace's active roles. */
+/**
+ * Rejects a name already taken by one of the workspace's active roles or a fixed
+ * role. A rename checks the same inside its write (updateWorkspaceRole).
+ */
 async function assertNameFree(workspaceId: string, name: string): Promise<void> {
   if (await roleNameExistsInWorkspace(workspaceId, name)) {
     throw new ConflictError(ROLE_NAME_TAKEN, ApiErrorCodes.role_name_taken);
@@ -45,6 +48,11 @@ export class RolesApiService {
     const [role] = await toWorkspaceRoles(await listRolesForWorkspace(workspaceId, [roleCode]));
     if (!role) throw new NotFoundError(ROLE_NOT_FOUND);
     return role;
+  }
+
+  /** Whether a create or rename would take this name, for the live check as it is typed. */
+  async checkNameAvailable(workspaceId: string, name: string, exceptRoleCode?: string) {
+    return { available: !(await roleNameExistsInWorkspace(workspaceId, name, exceptRoleCode)) };
   }
 
   async create(ctx: RoleWriteContext, body: CreateWorkspaceRoleBody): Promise<WorkspaceRole> {

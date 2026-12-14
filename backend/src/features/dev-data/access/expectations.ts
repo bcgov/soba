@@ -51,7 +51,12 @@ export interface SubmissionExpectation {
   /** In My Submissions. */
   mine: PersonaKey[];
   read: PersonaKey[];
-  /** The write rule save and submit share. The request can still refuse or hold the write. */
+  /** Downloads an attached file: a signed-in caller with a read grant. */
+  download: PersonaKey[];
+  /**
+   * The write rule save and submit share. The request can still hold a signed-in caller's write as
+   * pending.
+   */
   write: PersonaKey[];
   /** Uploads a file: the write rule, before it is submitted. */
   upload: PersonaKey[];
@@ -76,6 +81,7 @@ export const WORKSPACE_CHECKS = ['peopleRead', 'formCreate'] as const;
 export const SUBMISSION_CHECKS = [
   'mine',
   'read',
+  'download',
   'write',
   'upload',
   'fileDelete',
@@ -301,6 +307,7 @@ export const WORKSPACE_EXPECTATIONS: Record<CoverageWorkspaceKey, WorkspaceExpec
 const NONE: SubmissionExpectation = {
   mine: [],
   read: [],
+  download: [],
   write: [],
   upload: [],
   fileDelete: [],
@@ -308,9 +315,13 @@ const NONE: SubmissionExpectation = {
   delete: [],
 };
 
-/** Every check but mine and delete for the caller who opened it, on an in-progress submission. */
+/**
+ * Every check but mine and delete for the caller who opened it, on an in-progress submission. An
+ * anonymous caller does not download.
+ */
 const inProgressFor = (persona: PersonaKey) => ({
   read: [persona],
+  download: persona === 'anonymous' ? [] : [persona],
   write: [persona],
   upload: [persona],
   fileDelete: [persona],
@@ -322,6 +333,7 @@ export const SUBMISSION_EXPECTATIONS: Record<CoverageSubmissionKey, SubmissionEx
   outsiderDraft: {
     mine: ['outsider', 'collaborator', 'bceidOutsider'],
     read: ['outsider', 'collaborator', 'bceidOutsider'],
+    download: ['outsider', 'collaborator', 'bceidOutsider'],
     write: ['outsider', 'collaborator'],
     upload: ['outsider', 'collaborator'],
     fileDelete: ['outsider', 'collaborator'],
@@ -332,6 +344,7 @@ export const SUBMISSION_EXPECTATIONS: Record<CoverageSubmissionKey, SubmissionEx
   outsiderSubmitted: {
     mine: ['outsider'],
     read: ['outsider'],
+    download: ['outsider'],
     write: ['outsider'],
     upload: [],
     fileDelete: ['owner', 'admin'],
@@ -353,11 +366,13 @@ export const SUBMISSION_EXPECTATIONS: Record<CoverageSubmissionKey, SubmissionEx
     ...inProgressFor('submitter'),
     delete: ['submitter'],
   },
-  // The public user owns every anonymous submission, so any anonymous caller holding the id passes.
+  // The public user owns every anonymous submission; any anonymous caller holding the id passes,
+  // except file download and a write once it is submitted.
   anonymousSubmitted: {
     mine: [],
     read: ['anonymous'],
-    write: ['anonymous'],
+    download: [],
+    write: [],
     upload: [],
     fileDelete: ['admin'],
     render: ['anonymous'],

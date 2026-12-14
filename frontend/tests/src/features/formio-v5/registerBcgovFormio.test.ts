@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 type ProviderConfig = {
   filesUrl: () => string | Promise<string>;
   getSubmissionId: () => string | Promise<string>;
+  submissionParam?: string;
   isAnonymous: () => boolean | Promise<boolean>;
 };
 
@@ -26,7 +27,7 @@ vi.mock('@/src/features/formio-v5/data/uploadToken', () => ({ uploadToken: vi.fn
 vi.mock('@formio/js', () => ({
   Formio: { use: vi.fn(), Providers: { addProvider: h.addProvider } },
 }));
-vi.mock('formio-components@0.0.3', () => ({
+vi.mock('formio-components@0.0.4', () => ({
   default: {},
   createChefsProvider: (config: ProviderConfig) => {
     h.config = config;
@@ -56,6 +57,7 @@ describe('ensureBcgovFormioRegistered', () => {
   it('registers the CHEFS provider on the files API', async () => {
     expect(h.addProvider).toHaveBeenCalledWith('storage', 'chefs', 'chefs-provider');
     expect(await provider().filesUrl()).toBe('https://soba.test/api/v1/files');
+    expect(provider().submissionParam).toBe('submissionId');
   });
 
   it('tags uploads with the active submission once it is open', async () => {

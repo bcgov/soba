@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { Button, InlineAlert, TextField } from '@bcgov/design-system-react-components';
 import { Modal } from '@/src/components/Modal';
 import type { Dictionary } from '@/src/types/dictionary';
+import styles from './ApiKeyModal.module.css';
+import { IntegrationApiDetails } from './IntegrationApiDetails';
 
 /** What the modal holds: a regenerate to confirm for the named key, or a key to show once. */
 export type ApiKeyModalStage = { kind: 'confirm'; label: string } | { kind: 'key'; apiKey: string };
@@ -15,6 +17,8 @@ export interface ApiKeyModalProps {
   stage: ApiKeyModalStage;
   /** A regenerate is in progress; the modal cannot be closed until it ends. */
   pending: boolean;
+  /** Where consumers call the integration API; shown with the key when configured. */
+  integrationApiUrl?: string;
   onConfirm: () => void;
   onClose: () => void;
 }
@@ -27,6 +31,7 @@ export function ApiKeyModal({
   dict,
   stage,
   pending,
+  integrationApiUrl,
   onConfirm,
   onClose,
 }: Readonly<ApiKeyModalProps>) {
@@ -69,17 +74,21 @@ export function ApiKeyModal({
       }
     >
       {stage.kind === 'confirm' ? (
-        <p className="m-0" data-testid="api-key-regenerate-message">
+        <p className={styles.paragraph} data-testid="api-key-regenerate-message">
           {t.regenerateConfirmMessage.replace('{label}', () => stage.label)}
         </p>
       ) : (
-        <ApiKeyShown dict={dict} apiKey={stage.apiKey} />
+        <ApiKeyShown dict={dict} apiKey={stage.apiKey} integrationApiUrl={integrationApiUrl} />
       )}
     </Modal>
   );
 }
 
-function ApiKeyShown({ dict, apiKey }: Readonly<{ dict: Dictionary; apiKey: string }>) {
+function ApiKeyShown({
+  dict,
+  apiKey,
+  integrationApiUrl,
+}: Readonly<{ dict: Dictionary; apiKey: string; integrationApiUrl?: string }>) {
   const t = dict.apiKeys;
   const [copyState, setCopyState] = useState<CopyState>('idle');
   const copy = async () => {
@@ -91,7 +100,7 @@ function ApiKeyShown({ dict, apiKey }: Readonly<{ dict: Dictionary; apiKey: stri
     }
   };
   return (
-    <div className="d-flex flex-column gap-3" data-testid="api-key-secret-panel">
+    <div className={styles.panel} data-testid="api-key-secret-panel">
       <InlineAlert
         variant="warning"
         title={t.onceTitle}
@@ -120,10 +129,11 @@ function ApiKeyShown({ dict, apiKey }: Readonly<{ dict: Dictionary; apiKey: stri
       {/* Kept in the page so a screen reader announces the text when it appears. */}
       <output data-testid="api-key-copied">{copyState === 'copied' ? t.copied : ''}</output>
       {copyState === 'failed' && (
-        <p role="alert" data-testid="api-key-copy-error">
+        <p role="alert" className={styles.paragraph} data-testid="api-key-copy-error">
           {t.copyError}
         </p>
       )}
+      {integrationApiUrl && <IntegrationApiDetails dict={dict} url={integrationApiUrl} />}
     </div>
   );
 }
