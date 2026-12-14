@@ -55,7 +55,7 @@ if (!['uploads', 'submits', 'both'].includes(options.mode)) {
   fail('--mode must be uploads, submits or both');
 }
 
-const api = `${options['base-url'].replace(/\/+$/, '')}/api/v1`;
+const api = `${options['base-url'].replace(/\/$/, '')}/api/v1`;
 const concurrency = positive('concurrency');
 const seconds = positive('seconds');
 // One byte under, as a file of exactly the limit is refused.
@@ -68,11 +68,14 @@ const uuidv7 = () => {
   return `${time.slice(0, 8)}-${time.slice(8)}-7${randomUUID().slice(15)}`;
 };
 
+/** The size of a value as a JSON body, in bytes. */
+const jsonBytes = (value) => Buffer.byteLength(JSON.stringify(value));
+
 /** The answers with the rows of their first list repeated until the JSON is about `bytes` long. */
 const growAnswers = (answers, bytes) => {
   const [key, rows] = Object.entries(answers).find(([, value]) => Array.isArray(value)) ?? [];
   if (!rows?.length) return answers;
-  const rowBytes = JSON.stringify(rows).length / rows.length;
+  const rowBytes = jsonBytes(rows) / rows.length;
   const count = Math.max(rows.length, Math.floor(bytes / rowBytes));
   return { ...answers, [key]: Array.from({ length: count }, (_, i) => rows[i % rows.length]) };
 };
@@ -145,18 +148,17 @@ const outcomeOf = async (error) => {
 /** Keep `concurrency` actions going until `end`; resolves with the count of each outcome. */
 const run = async (makeAction, end) => {
   const counts = {};
-  const worker = async () => {
-    const action = makeAction();
-    while (Date.now() < end) {
-      const outcome = await action().then(() => 'ok', outcomeOf);
-      counts[outcome] = (counts[outcome] ?? 0) + 1;
-    }
+  const repeat = async (action) => {
+    if (Date.now() >= end) return;
+    const outcome = await action().then(() => 'ok', outcomeOf);
+    counts[outcome] = (counts[outcome] ?? 0) + 1;
+    await repeat(action);
   };
-  await Promise.all(Array.from({ length: concurrency }, worker));
+  await Promise.all(Array.from({ length: concurrency }, () => repeat(makeAction())));
   return counts;
 };
 
-const answersMb = (JSON.stringify(answers).length / MB).toFixed(2);
+const answersMb = (jsonBytes(answers) / MB).toFixed(2);
 const actions = [
   { name: 'uploads', makeAction: makeUpload, size: `${options['file-mb']} MB files` },
   { name: 'submits', makeAction: makeSubmit, size: `${answersMb} MB of answers` },
@@ -166,11 +168,11 @@ for (const { name, size } of actions) {
 }
 const end = Date.now() + seconds * 1000;
 const results = await Promise.all(
-  actions.map(async ({ name, makeAction }) => [name, await run(makeAction, end)]),
+  actions.map(async ({ name, makeAction }) => ({ name, counts: await run(makeAction, end) })),
 );
 
 let failed = false;
-for (const [name, counts] of results) {
+for (const { name, counts } of results) {
   const { ok = 0, [BUSY]: busy = 0, ...others } = counts;
   if (ok === 0) failed = true;
   console.log(`${name}: ${ok} succeeded, ${busy} refused as busy`);

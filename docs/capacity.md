@@ -38,8 +38,9 @@ public. Each upload has its own submission and is deleted afterwards. The submis
 on a review environment or a local stack. A review environment shares dev's Form.io and ClamAV, so
 submits and uploads on dev are slow meanwhile.
 
-1. Publish a form with a data grid and open it to the public. The default answers fit the dev data
-   form described as "Generated nested form"; for another form, pass one row of its own as
+1. Publish a form with a data grid and open it to the public. Its id is in its address, after
+   `/build/` in the designer. The default answers fit the dev data form described as "Generated
+   nested form"; for another form, pass one row of its own as
    `--answers '{"<grid key>":[{"<field key>":"text"}]}'`.
 2. Run one backend pod at the size to measure, with its rate limits out of the way: every request
    comes from one address.
