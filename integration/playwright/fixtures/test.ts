@@ -3,11 +3,11 @@ import { setTimeout } from 'node:timers/promises';
 
 export { expect } from '@playwright/test';
 
-// Leave enough quota for the next test's page bootstrap and settings requests.
+// Leave enough quota for page bootstrap and settings requests.
 const REQUEST_RESERVE = 25;
 
-export const test = base.extend<{ rateLimitCooldown: void }>({
-  rateLimitCooldown: [
+export const test = base.extend<{ waitForApiQuota: () => Promise<void> }>({
+  waitForApiQuota: [
     async ({ context }, use) => {
       const windows = new Map<string, { remaining: number; resetsAt: number }>();
       const observeResponse = (response: Response) => {
@@ -27,11 +27,7 @@ export const test = base.extend<{ rateLimitCooldown: void }>({
         });
       };
 
-      context.on('response', observeResponse);
-      try {
-        await use();
-      } finally {
-        context.off('response', observeResponse);
+      const waitForApiQuota = async () => {
         const resetsAt = Math.max(
           0,
           ...[...windows.values()]
@@ -43,6 +39,14 @@ export const test = base.extend<{ rateLimitCooldown: void }>({
           console.info(`Waiting ${Math.ceil(delay / 1000)}s for the API rate limit to reset.`);
           await setTimeout(delay);
         }
+      };
+
+      context.on('response', observeResponse);
+      try {
+        await use(waitForApiQuota);
+      } finally {
+        context.off('response', observeResponse);
+        await waitForApiQuota();
       }
     },
     { auto: true, timeout: 75_000 },

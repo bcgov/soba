@@ -1,7 +1,19 @@
 import { randomUUID } from 'node:crypto';
+import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/form_setup';
 import dictionaries from '../../../frontend/dictionaries/en.json';
 import { openAuthenticatedPage } from '../support/open_authenticated_page';
+
+const settingsLabels = dictionaries.form.settings;
+
+async function openWorkspaceFormSettings(page: Page) {
+  const tab = page.getByTestId('workspace-form-settings-tab');
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('workspace-form-settings-intro')).toHaveText(
+    dictionaries.workspaces.formSettingsIntro,
+  );
+}
 
 test.describe.configure({ timeout: 60_000 });
 
@@ -28,7 +40,19 @@ test.beforeEach(async ({ page, baseURL, workspaceName }) => {
   await expect(page.getByTestId('workspace-name').getByRole('textbox')).toHaveValue(workspaceName);
 });
 
-test('User can find and manage the form workspace', async ({ page }) => {
+test('User can edit and save workspace settings', async ({ page, workspaceName }) => {
+  const settingsTab = page.getByRole('tab', {
+    name: dictionaries.workspaces.settingsTab,
+    exact: true,
+  });
+  await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
+
+  const name = page.getByTestId('workspace-name').getByRole('textbox');
+  const saveButton = page.getByTestId('workspace-save');
+  await name.fill('');
+  await expect(saveButton).toBeDisabled();
+  await name.fill(workspaceName);
+
   const organization = page.getByTestId('workspace-your-org');
   await organization.click();
   await page.getByRole('option', { name: 'BC Public Service Agency (PSA)', exact: true }).click();
@@ -56,12 +80,26 @@ test('User can find and manage the form workspace', async ({ page }) => {
     await disclaimerLabel.click();
   }
   await expect(disclaimerCheckbox).toBeChecked();
-  const saveButton = page.getByTestId('workspace-save');
   await expect(saveButton).toBeEnabled({ timeout: 15000 });
   await saveButton.click();
+  await expect(page).toHaveURL(/\/workspaces(?:\?|$)/);
 });
-test('User can find and manage the form settings for a workspace', async ({ page }) => {
-  await page.getByRole('tab', { name: 'Form Settings', exact: true }).click();
+
+test('User can cancel an unsaved workspace name change', async ({ page, workspaceName }) => {
+  const workspaceUrl = page.url();
+  const name = page.getByTestId('workspace-name').getByRole('textbox');
+  const editedName = `${workspaceName} ${randomUUID().slice(0, 8)}`;
+  await name.fill(editedName);
+  await expect(name).toHaveValue(editedName);
+  await page.getByTestId('workspace-cancel').click();
+  await expect(page).toHaveURL(/\/workspaces(?:\?|$)/);
+
+  await openAuthenticatedPage(page, workspaceUrl);
+  await expect(name).toHaveValue(workspaceName);
+});
+
+test('User can validate and save the workspace form audience', async ({ page }) => {
+  await openWorkspaceFormSettings(page);
 
   const audienceDrawer = page.getByTestId('accordion-workspace-audience');
   const audienceToggle = audienceDrawer.getByRole('button', { name: 'Form Audience', exact: true });
@@ -114,6 +152,14 @@ test('User can find and manage the form settings for a workspace', async ({ page
     name: 'BCeID Business',
     exact: true,
   });
+  const bceidWasSelected = await bceidBusinessCheckbox.isChecked();
+  const bceidLabel = allowedLogins.getByText('BCeID Business', { exact: true });
+  await bceidLabel.click();
+  await expect(bceidBusinessCheckbox).toBeChecked({ checked: !bceidWasSelected });
+  await audienceCancel.click();
+  await expect(bceidBusinessCheckbox).toBeChecked({ checked: bceidWasSelected });
+  await expect(audienceSave).toBeDisabled();
+
   // A previous run may have saved BCeID. Start this validation with only IDIR selected.
   if (!(await idirMfaCheckbox.isChecked())) {
     await allowedLogins.getByText('IDIR - MFA', { exact: true }).click();
@@ -144,6 +190,123 @@ test('User can find and manage the form settings for a workspace', async ({ page
   ).toBeVisible();
   await expect(audienceSave).toBeDisabled();
 });
+
+for (const { id, settingsKey, label, options } of [
+  {
+    id: 'workspace-submitter',
+    settingsKey: 'submitter',
+    label: settingsLabels.submitterSettingsDrawerLabel,
+    options: [settingsLabels.allowSubmitterDraftsLabel],
+  },
+  {
+    id: 'workspace-review',
+    settingsKey: 'review',
+    label: settingsLabels.reviewSettingsDrawerLabel,
+    options: [settingsLabels.allowStatusUpdatesLabel, settingsLabels.allowSubmitterRevisionLabel],
+  },
+]) {
+  test(`User can cancel and save workspace ${label.toLowerCase()}`, async ({ page }) => {
+    const drawer = page.getByTestId(`accordion-${id}`);
+    const toggle = drawer.getByRole('button', { name: label, exact: true });
+    const save = drawer.getByTestId(`form-settings-${id}-save`);
+    const cancel = drawer.getByTestId(`form-settings-${id}-cancel`);
+    const saved = page.getByText(settingsLabels.formSettingsDrawerSaveSuccessMessage, {
+      exact: true,
+    });
+    const controls = options.map((name) => ({
+      checkbox: drawer.getByRole('checkbox', { name, exact: true }),
+      label: drawer.getByText(name, { exact: true }),
+    }));
+    const workspaceId = new URL(page.url()).pathname.split('/').pop();
+    const settingsPath = `/workspaces/${workspaceId}/settings/${settingsKey}`;
+    const openDrawer = async (reload = false) => {
+      // A reload can start the GET before we click the tab if it was already selected.
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (res) =>
+            res.request().method() === 'GET' && new URL(res.url()).pathname.endsWith(settingsPath),
+          { timeout: 20_000 },
+        ),
+        (async () => {
+          if (reload) await page.reload();
+          await openWorkspaceFormSettings(page);
+        })(),
+      ]);
+      expect(response.ok(), `GET ${settingsPath} returned HTTP ${response.status()}`).toBe(true);
+
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      for (const { checkbox } of controls) await expect(checkbox).toBeEnabled();
+    };
+
+    await openDrawer();
+    await expect(save).toBeDisabled();
+    await expect(cancel).toBeEnabled();
+
+    const original = await Promise.all(
+      controls.map(async (control) => ({
+        ...control,
+        checked: await control.checkbox.isChecked(),
+      })),
+    );
+    const changeOptions = async () => {
+      for (const { checkbox, label, checked } of original) {
+        await label.click();
+        await expect(checkbox).toBeChecked({ checked: !checked });
+      }
+      await expect(save).toBeEnabled();
+    };
+
+    await changeOptions();
+    await cancel.click();
+    for (const { checkbox, checked } of original) await expect(checkbox).toBeChecked({ checked });
+    await expect(save).toBeDisabled();
+
+    await changeOptions();
+    let reopened = false;
+    try {
+      await save.click();
+      await expect(saved).toBeVisible();
+      await expect(save).toBeDisabled();
+      await openDrawer(true);
+      reopened = true;
+      for (const { checkbox, checked } of original) {
+        await expect(checkbox).toBeChecked({ checked: !checked });
+      }
+    } finally {
+      if (!reopened) await openDrawer(true);
+      for (const { checkbox, label, checked } of original) {
+        if ((await checkbox.isChecked()) !== checked) await label.click();
+      }
+      if (await save.isEnabled()) {
+        await save.click();
+        await expect(saved).toBeVisible();
+        await expect(save).toBeDisabled();
+      }
+    }
+  });
+}
+
+test('User sees the draft note for a public workspace audience', async ({ page }) => {
+  await page.route('**/workspaces/*/settings/audience', async (route) => {
+    if (route.request().method() !== 'GET') {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({ json: { values: { mode: 'public', idps: [] }, version: 1 } });
+  });
+  await openWorkspaceFormSettings(page);
+  const drawer = page.getByTestId('accordion-workspace-submitter');
+  await drawer.getByRole('button', { name: settingsLabels.submitterSettingsDrawerLabel }).click();
+  const publicNote = drawer.getByTestId('workspace-settings-allow-drafts-public-note');
+  await expect(
+    publicNote.getByText(settingsLabels.allowSubmitterDraftsPublicNote, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    drawer.getByRole('checkbox', { name: settingsLabels.allowSubmitterDraftsLabel, exact: true }),
+  ).toBeEnabled();
+});
+
 test('User can manage post submission settings for a workspace', async ({ page }) => {
   await page.getByTestId('workspace-post-submission-tab').click();
   const emailDrawer = page.getByTestId('accordion-post-submission-email-addresses');
@@ -439,6 +602,95 @@ test.describe('Workspace roles', () => {
         await roleRow.getByTestId(/^delete-role-button-/).click();
         await page.getByTestId('confirm-modal-confirm').click();
         await expect(roleRow).toHaveCount(0);
+      }
+    }
+  });
+});
+
+test.describe('Workspace groups', () => {
+  const groupLabels = dictionaries.workspaces.groups;
+
+  test.beforeEach(async ({ page }) => {
+    const permissionsTab = page.getByTestId('workspace-permissions-tab');
+    const groupsTab = permissionsTab.or(page.getByTestId('workspace-groups-tab'));
+    await groupsTab.click();
+    await expect(groupsTab).toHaveAttribute('aria-selected', 'true');
+
+    if (await permissionsTab.isVisible()) {
+      const groupsToggle = page
+        .getByTestId('accordion-workspace-groups')
+        .getByRole('button', { name: dictionaries.workspaces.groupsTab, exact: true });
+      if ((await groupsToggle.getAttribute('aria-expanded')) !== 'true') await groupsToggle.click();
+      await expect(groupsToggle).toHaveAttribute('aria-expanded', 'true');
+    }
+  });
+
+  test('User can verify the default workspace groups', async ({ page }) => {
+    const groupsContent = page
+      .getByTestId('workspace-groups-drawer-content')
+      .or(page.getByTestId('workspace-groups-tab-content'));
+    const defaultGroups = [
+      { name: 'Form administrators', role: groupLabels.roleNames.form_admin },
+      { name: 'Form submitters', role: groupLabels.roleNames.form_submitter },
+    ];
+
+    for (const { name, role } of defaultGroups) {
+      await groupsContent.getByRole('textbox', { name: /search/i }).fill(name);
+      await groupsContent.getByTestId('search-ws-groups-button').click();
+      const row = groupsContent.getByRole('row').filter({
+        has: page.getByRole('cell', { name, exact: true }),
+      });
+      await expect(row.getByTestId(/^group-role-/)).toHaveText([role]);
+      await expect(row.getByTestId(/^delete-group-button-/)).toHaveCount(0);
+      await row.getByTestId(/^edit-group-button-/).click();
+
+      const form = groupsContent.getByTestId('workspace-group-edit-form');
+      await expect(form.getByTestId('system-group-alert')).toBeVisible();
+      const nameInput = form.getByRole('textbox', { name: groupLabels.name });
+      await expect(nameInput).toHaveValue(name);
+      await expect(nameInput).toBeDisabled();
+      const assignedRole = form.getByRole('checkbox', { name: role, exact: true });
+      await expect(assignedRole).toBeChecked();
+      await expect(assignedRole).toBeDisabled();
+      await expect(form.getByTestId('group-submit-button')).toBeDisabled();
+      await form.getByTestId('group-cancel-button').click();
+      await expect(form).toBeHidden();
+    }
+  });
+
+  test('User can add a workspace group with a role', async ({ page }) => {
+    const groupName = `E2E Group ${randomUUID().slice(0, 8)}`;
+    const role = groupLabels.roleNames.form_designer;
+    const groupsContent = page
+      .getByTestId('workspace-groups-drawer-content')
+      .or(page.getByTestId('workspace-groups-tab-content'));
+    await groupsContent.getByRole('textbox', { name: /search/i }).fill(groupName);
+    await groupsContent.getByTestId('search-ws-groups-button').click();
+    await expect(page).toHaveURL((url) => url.searchParams.get('workspaceGroups.q') === groupName);
+    await expect(groupsContent.getByTestId('datatable-empty')).toHaveText(groupLabels.empty);
+    await groupsContent.getByTestId('create-ws-group-button').click();
+
+    const form = groupsContent.getByTestId('workspace-group-create-form');
+    const create = form.getByTestId('group-submit-button');
+    await expect(create).toBeDisabled();
+    await form.getByRole('textbox', { name: groupLabels.name }).fill(groupName);
+    await form.getByText(role, { exact: true }).click();
+    await expect(form.getByRole('checkbox', { name: role, exact: true })).toBeChecked();
+    await expect(create).toBeEnabled();
+
+    const row = groupsContent.getByRole('row').filter({
+      has: page.getByRole('cell', { name: groupName, exact: true }),
+    });
+    try {
+      await create.click();
+      await expect(row).toBeVisible();
+      await expect(row.getByTestId(/^group-role-/)).toHaveText([role]);
+      await expect(form).toBeHidden();
+    } finally {
+      if (await row.isVisible()) {
+        await row.getByTestId(/^delete-group-button-/).click();
+        await page.getByTestId('confirm-modal-confirm').click();
+        await expect(row).toHaveCount(0);
       }
     }
   });
