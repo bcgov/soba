@@ -21,6 +21,9 @@ data:
   {{- with .Values.backend.config.httpOutboundTimeoutMs }}
   HTTP_OUTBOUND_TIMEOUT_MS: {{ . | quote }}
   {{- end }}
+  {{- with include "soba.optionalSetting" .Values.backend.config.submitJsonBodyLimit }}
+  HTTP_SUBMIT_JSON_BODY_LIMIT: {{ . }}
+  {{- end }}
   {{- /* Always production in the cluster: development mode is for local runs only. */}}
   NODE_ENV: "production"
   {{- with .Values.backend.nodeOptions }}

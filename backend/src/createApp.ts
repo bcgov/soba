@@ -17,6 +17,7 @@ import { httpLogger, log } from './core/logging';
 import { resolveActor, resolveActorOrPublic } from './core/middleware/actor';
 import { requireFeature } from './core/middleware/requireFeature';
 import { requireSobaAdmin } from './core/middleware/requireSobaAdmin';
+import { limitJsonShape } from './core/middleware/jsonShape';
 import { coreErrorHandler, notFoundHandler } from './core/middleware/errorHandler';
 import { adminRouter } from './core/api/admin';
 import { globalRateLimit, apiRateLimit, publicRateLimit } from './core/middleware/rateLimit';
@@ -108,19 +109,21 @@ export const createApp = () => {
   app.use(apiPath('/api/v1/meta'), publicRateLimit, express.json(), metaRouter);
   app.use(apiPath('/api/v1/health'), publicRateLimit, healthRouter);
 
-  // Body limit for the body-carrying surfaces (see env.getJsonBodyLimit). meta stays at express's
-  // default: it is public and body-less.
-  const jsonBodyLimit = env.getJsonBodyLimit();
+  // Mounted last in each surface's stack, so a request its token, actor, feature or admin check
+  // refuses is never read into memory. meta stays at express's default: it is public and body-less.
+  const parseJson = express.json({ limit: env.getJsonBodyLimit() });
+  const parseSubmitJson = express.json({ limit: env.getSubmitJsonBodyLimit() });
 
   // Submit feature (public-capable): anonymous resolves to the public user; each submit route authorizes
   // itself. 404s when submit-mode is disabled.
   app.use(
     apiPath('/api/v1/submit'),
     apiRateLimit,
-    express.json({ limit: jsonBodyLimit }),
     checkJwt({ allowPublic: true }),
     resolveActorOrPublic,
     requireFeature(Features.submit_mode),
+    parseSubmitJson,
+    limitJsonShape,
     submitRouter,
   );
 
@@ -140,10 +143,10 @@ export const createApp = () => {
   app.use(
     apiPath('/api/v1/design'),
     apiRateLimit,
-    express.json({ limit: jsonBodyLimit }),
     checkJwt(),
     resolveActor,
     requireFeature(Features.design_mode),
+    parseJson,
     designRouter,
   );
 
@@ -151,23 +154,16 @@ export const createApp = () => {
   app.use(
     apiPath('/api/v1/admin'),
     apiRateLimit,
-    express.json({ limit: jsonBodyLimit }),
     checkJwt(),
     resolveActor,
     requireSobaAdmin,
+    parseJson,
     adminRouter,
   );
 
   // Core: workspace/account management and staff document templates (mandatory auth). Mounted last
   // so the more specific paths win.
-  app.use(
-    apiPath('/api/v1'),
-    apiRateLimit,
-    express.json({ limit: jsonBodyLimit }),
-    checkJwt(),
-    resolveActor,
-    coreRouter,
-  );
+  app.use(apiPath('/api/v1'), apiRateLimit, checkJwt(), resolveActor, parseJson, coreRouter);
 
   // Paths outside every surface, and errors raised by the surface middleware above (auth, feature
   // gates, body parsing), which run before a surface router's own error handler.

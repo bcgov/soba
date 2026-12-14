@@ -139,6 +139,8 @@ backend:
     # half of it; per-plugin TIMEOUT_MS overrides both.
     httpRouteTimeoutMs: ""
     httpOutboundTimeoutMs: ""
+    # Largest JSON body on submit, in whole kb or mb. "" uses the default in code (1mb).
+    submitJsonBodyLimit: ""
     # Allowed origin(s) for CORS (comma-separated). Defaults to the frontend host plus
     # frontend.externalHosts when unset.
     corsOrigin: ""

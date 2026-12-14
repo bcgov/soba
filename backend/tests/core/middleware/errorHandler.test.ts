@@ -78,13 +78,10 @@ describe('errorHandler', () => {
   );
 
   it('errorToHttpResponse keeps the status of an exposed http-errors 4xx (body-parser)', () => {
-    const parseError = Object.assign(new Error('Unexpected token } in JSON'), {
-      status: 400,
-      expose: true,
-    });
-    expect(errorToHttpResponse(parseError)).toEqual({
+    const aborted = Object.assign(new Error('request aborted'), { status: 400, expose: true });
+    expect(errorToHttpResponse(aborted)).toEqual({
       statusCode: 400,
-      body: { error: 'Unexpected token } in JSON', code: 'request_invalid' },
+      body: { error: 'request aborted', code: 'request_invalid' },
     });
     const tooLarge = Object.assign(new Error('request entity too large'), {
       status: 413,

@@ -15,6 +15,7 @@ const PG_INVALID_INPUT = ['22P02', '22021', '22P05'];
 // A deadlock, or a lock wait past lock_timeout: the same request can succeed when sent again.
 const PG_LOCK_CONTENTION = ['40P01', '55P03'];
 const INTERNAL_ERROR = 'Internal server error';
+const MALFORMED_JSON = 'The request body is not valid JSON';
 const TRY_AGAIN = 'Another change was in progress; try again';
 
 /** Codes for the statuses a request rejected before app code runs can carry. */
@@ -37,6 +38,10 @@ function clientErrorStatus(err: unknown): number | null {
   const trusted = expose === true || err.name === 'UnauthorizedError' || err instanceof URIError;
   return trusted ? status : null;
 }
+
+/** The message to send for a rejected request. A JSON parse error's own message quotes the body. */
+const clientErrorMessage = (err: Error & { type?: unknown }): string =>
+  err.type === 'entity.parse.failed' ? MALFORMED_JSON : err.message;
 
 export function errorToHttpResponse(err: unknown): ErrorHttpResponse {
   if (err instanceof AppError) {
@@ -62,7 +67,7 @@ export function errorToHttpResponse(err: unknown): ErrorHttpResponse {
   const clientStatus = clientErrorStatus(err);
   if (clientStatus !== null) {
     const code = CLIENT_ERROR_CODES[clientStatus];
-    const error = (err as Error).message;
+    const error = clientErrorMessage(err as Error);
     return { statusCode: clientStatus, body: code ? { error, code } : { error } };
   }
   // Unexpected errors can carry SQL or hostnames, so their detail goes to the log only.
