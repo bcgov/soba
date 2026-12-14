@@ -355,6 +355,22 @@ render:
 | `backend.config.submitterEmailCopyWorkspaceHourlyLimit`   | `SUBMITTER_EMAIL_COPY_WORKSPACE_HOURLY_LIMIT`   | 2000    |
 | `backend.config.submitterEmailCopyEnvironmentHourlyLimit` | `SUBMITTER_EMAIL_COPY_ENVIRONMENT_HOURLY_LIMIT` | 5000    |
 
+## Node Heap
+
+| Helm value            | Env var        | Default                              | Used by                       |
+| --------------------- | -------------- | ------------------------------------ | ----------------------------- |
+| `backend.nodeOptions` | `NODE_OPTIONS` | `--max-old-space-size-percentage=65` | backend pods, Temporal worker |
+| `formio.nodeOptions`  | `NODE_OPTIONS` | `--max-old-space-size=384`           | Form.io                       |
+
+`backend.nodeOptions` gives the heap a share of each pod's own memory limit, so it follows
+`backend.resources.limits.memory`. The rest of the limit is for what Node keeps outside the heap:
+file buffers, code and native memory. A process that fills its heap logs `heap out of memory` as it
+exits; a pod that passes its memory limit is killed with nothing logged. See
+[Backend capacity](../../../docs/capacity.md) for how the share was measured.
+
+`formio.nodeOptions` is a fixed number of MB. Change it when `formio.resources.limits.memory`
+changes.
+
 ## File Uploads
 
 File upload storage settings live in ConfigMap `<fullname>-backend-storage`:

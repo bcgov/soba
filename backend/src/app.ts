@@ -3,7 +3,7 @@ env.loadEnv();
 import { createApp } from './createApp';
 import { createIntegrationApp } from './integration/createIntegrationApp';
 import { pool } from './core/db/client';
-import { log } from './core/logging';
+import { log, startMemoryLog } from './core/logging';
 import { assertJobShutdownFits, getJobSettings, startJobs, stopJobs } from './core/jobs';
 import { assertAppLinkBases } from './core/appLinks';
 import { once } from 'node:events';
@@ -24,6 +24,7 @@ import {
 } from './core/api/health';
 import { getNotificationSettings } from './core/integrations/notification/settings';
 import { assertPostSubmissionActionsInstalled } from './core/integrations/post-submission-action/PostSubmissionActionRegistry';
+const stopMemoryLog = startMemoryLog(log);
 const port = Number(process.env.PORT) || 4000;
 const integrationPort = env.getIntegrationPort();
 // Read before listening, so an invalid value stops startup before the port opens.
@@ -92,6 +93,7 @@ const shutdown = (signal: NodeJS.Signals): void => {
   if (shuttingDown) process.exit(1);
   shuttingDown = true;
   log.info({ signal }, 'Shutting down');
+  stopMemoryLog();
   setTimeout(() => {
     log.error({ timeoutMs: shutdownSettings.timeoutMs }, 'Shutdown timed out');
     process.exit(1);

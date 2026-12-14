@@ -23,6 +23,9 @@ data:
   {{- end }}
   {{- /* Always production in the cluster: development mode is for local runs only. */}}
   NODE_ENV: "production"
+  {{- with .Values.backend.nodeOptions }}
+  NODE_OPTIONS: {{ . | quote }}
+  {{- end }}
   {{- $frontendOrigins := include "soba.frontendOrigins" . }}
   CORS_ORIGIN: {{ .Values.backend.config.corsOrigin | default $frontendOrigins | quote }}
   API_BASE_PATH: {{ include "soba.backendBasePath" . | quote }}
