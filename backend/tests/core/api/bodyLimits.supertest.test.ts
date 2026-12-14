@@ -67,12 +67,11 @@ const readSubmission = jest.mocked(findSubmitterSubmission);
 const signIn = ({ isSobaAdmin }: { isSobaAdmin: boolean }) =>
   jest.mocked(resolveSignedInActor).mockResolvedValue({ actorId: 'u1', isSobaAdmin });
 
-const post = (path: string, body: string) =>
-  request(app)
-    .post(`${API}${path}`)
-    .set('Authorization', 'Bearer test')
-    .set('Content-Type', 'application/json')
-    .send(body);
+const post = (path: string, body: string, token: string | null = 'test') => {
+  const call = request(app).post(`${API}${path}`).set('Content-Type', 'application/json');
+  if (token) call.set('Authorization', `Bearer ${token}`);
+  return call.send(body);
+};
 
 /** `body` as JSON of exactly `bytes`, filled out with text under `data.fill`. */
 const sized = (body: { data: object }, bytes: number) => {
@@ -181,6 +180,36 @@ describe.each([
     const res = await sendBytes(STAFF_LIMIT + 1);
     expect(res.status).toBe(413);
     expect(res.body.code).toBe('request_too_large');
+  });
+});
+
+// With the installed identity providers. A parser that ran first would answer 400 to the malformed
+// body and 413 to the large one.
+describe('a request refused by authentication', () => {
+  beforeEach(() =>
+    jest
+      .mocked(getIdpPlugins)
+      .mockImplementation(
+        jest.requireActual<typeof import('../../../src/core/auth/idpRegistry')>(
+          '../../../src/core/auth/idpRegistry',
+        ).getIdpPlugins,
+      ),
+  );
+
+  it.each([
+    ['submit', '/submit/submissions', 'a bad token', 'not-a-jwt'],
+    ['design', '/design/forms', 'no token', null],
+    ['design', '/design/forms', 'a bad token', 'not-a-jwt'],
+    ['admin', '/admin/soba-admins', 'no token', null],
+    ['core', '/workspaces', 'no token', null],
+  ])('gets 401 on %s %s with %s, its body unread', async (_surface, path, _label, token) => {
+    const malformed = await post(path, '{"name": call 250-555-0199', token);
+    expect(malformed.status).toBe(401);
+    expect(malformed.body.code).toBe('unauthenticated');
+    expect(malformed.text).not.toContain('250-555-0199');
+
+    const large = await post(path, sized({ data: {} }, STAFF_LIMIT + 1), token);
+    expect(large.status).toBe(401);
   });
 });
 

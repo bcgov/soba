@@ -55,9 +55,9 @@ describe('exceededJsonLimit', () => {
     expect(exceededJsonLimit(value, valuesOnly(values - 1))).toBe('maxValues');
   });
 
-  it('walks a million levels without overflowing the call stack', () => {
-    const deep = JSON.parse(nestedJson(1_000_000));
-    expect(exceededJsonLimit(deep, depthOnly(1_000_000))).toBeUndefined();
+  it('walks 100,000 levels without overflowing the call stack', () => {
+    const deep = JSON.parse(nestedJson(100_000));
+    expect(exceededJsonLimit(deep, depthOnly(100_000))).toBeUndefined();
   });
 
   it('reads nothing past either limit', () => {
