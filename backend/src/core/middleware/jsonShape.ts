@@ -30,8 +30,7 @@ export function exceededJsonLimit(
   // Starts above the value, so `open` is as long as the child being read is deep.
   const open = [{ children: [value], next: 0 }];
   let values = 0;
-  while (open.length > 0) {
-    const cursor = open[open.length - 1];
+  for (let cursor = open.at(-1); cursor; cursor = open.at(-1)) {
     if (cursor.next === cursor.children.length) {
       open.pop();
       continue;
