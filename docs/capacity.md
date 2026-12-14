@@ -35,8 +35,11 @@ oc logs -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=back
 
 `scripts/load/submit-load.mjs` sends anonymous uploads, submits, or both, to a form open to the
 public. Each upload has its own submission and is deleted afterwards. The submissions stay, so run it
-on a review environment or a local stack. A review environment shares dev's Form.io and ClamAV, so
-submits and uploads on dev are slow meanwhile.
+on a review environment or a local stack.
+
+A review environment shares dev's Form.io and ClamAV. Run only uploads there: 50 submits at once keep
+Form.io too busy to answer its liveness probe, and OpenShift restarts it for everyone on dev. Run
+submits on a local stack. Uploads on dev are slow during the test.
 
 1. Publish a form with a data grid and open it to the public. Its id is in its address, after
    `/build/` in the designer. The default answers fit the dev data form described as "Generated
@@ -58,7 +61,7 @@ submits and uploads on dev are slow meanwhile.
    oc run load-test --rm -i --restart=Never --image=mirror.gcr.io/library/node:24-alpine \
      --labels=app.kubernetes.io/name=soba,app.kubernetes.io/instance=<release> -- \
      node --input-type=module - --base-url http://<release>-backend:4000/chefs --form <form id> \
-     --mode both --seconds 180 < scripts/load/submit-load.mjs
+     --mode uploads --seconds 60 < scripts/load/submit-load.mjs
    ```
 
 4. Wait for the next `Memory` line, then read its `rssPeak` and the pod's restarts. Restart the pod
@@ -78,6 +81,20 @@ Form.io validates one submit at a time, so it sets the pace of submits. Large an
 held in the backend's memory, and fail once they wait past `PLUGIN_FORMIO_V5_TIMEOUT_MS`.
 
 ## Results
+
+### 2026-12-13, review environment
+
+PR 351's backend pod at 1 CPU and 1Gi, on `fddf333d` with the settings above, with dev's Form.io and
+ClamAV and `storage-local`. The load came from a pod in the same namespace, 50 at once, uploads of
+10 MB and submits of 0.1 MB. The two were not run together.
+
+| Load    | Length | Succeeded | Refused as busy | Failed | Peak `rss`           |
+| ------- | ------ | --------- | --------------- | ------ | -------------------- |
+| submits | 180 s  | 1088      |                 | 186    | 265 MB (26%)         |
+| uploads | 60 s   | 45        | 7736            | 0      | 265 MB (26%) or less |
+
+The backend did not restart. The submits failed as both of dev's Form.io pods missed their liveness
+probe, which allows one second, and were restarted.
 
 ### 2026-12-13, local containers
 
