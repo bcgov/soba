@@ -1,15 +1,31 @@
 # Backend capacity
 
 What one backend pod holds at its memory limit, and how to measure it again. Measure again when the
-pod's memory limit, its heap share or the upload cap changes.
+pod's memory limit, its heap share, the upload cap or the submit limits change.
 
 | Setting                                     | Value |
 | ------------------------------------------- | ----- |
 | `backend.nodeOptions`, the heap's share     | 65%   |
 | `backend.storage.filesMaxConcurrentUploads` | 10    |
 | `backend.storage.filesMaxFileSizeMb`        | 10    |
+| `backend.config.submitJsonBodyLimit`        | 1mb   |
 
 The target is a peak `rss` of at most 85% of the pod's memory limit: 870 MB of 1Gi.
+
+## Submit limits
+
+Anyone can submit to a public form, so a submit's JSON body has three limits. Only the size has a
+setting; the others are in `backend/src/core/middleware/jsonShape.ts`.
+
+| Limit  | Value     | What it bounds                                                       |
+| ------ | --------- | -------------------------------------------------------------------- |
+| size   | 1 MB      | what each submit in flight holds in memory                           |
+| values | 30,000    | heap that size does not show, and the time Form.io takes over a body |
+| depth  | 64 levels | recursion in the code that stores or prints the answers              |
+
+A value is one field or list item, at any level. The size and values are set from the submissions in
+CHEFS 1, and may change as forms here grow. A form with ten signatures and a 50-row, 5-column data grid
+is 0.35 MB and about 320 values.
 
 ## Memory log
 
@@ -77,10 +93,38 @@ submits on a local stack. Uploads on dev are slow during the test.
 A pass is a peak within the target, no restarts, and no failures other than uploads refused with
 `503 upload_busy`.
 
-Form.io validates one submit at a time, so it sets the pace of submits. Large answers queue there,
-held in the backend's memory, and fail once they wait past `PLUGIN_FORMIO_V5_TIMEOUT_MS`.
+Form.io validates one submit at a time, so it sets the pace of submits. Its time grows with the rows
+of a data grid more than with the size. Answers queue there, held in the backend's memory, and fail
+once they wait past `PLUGIN_FORMIO_V5_TIMEOUT_MS`.
+
+The script repeats one row up to `--answers-mb`. The default row reaches 30,000 values at 0.72 MB, so
+larger answers need a longer row in `--answers`.
 
 ## Results
+
+### 2026-12-14, local containers
+
+The same containers as on 2026-12-13, on the build that added the submit limits. 50 submits at once,
+alone or with 50 uploads of 10 MB, for three minutes each. Each answer is rows of 2 fields, one of
+them long text. No restarts.
+
+| Answers | Load    | Uploads stored | Submits | Failed | Peak `rss`   | Highest `heapUsed` | Highest `external` |
+| ------- | ------- | -------------- | ------- | ------ | ------------ | ------------------ | ------------------ |
+| 0.36 MB | submits |                | 1884    | 0      | 314 MB (31%) | 130 MB             | 20 MB              |
+| 0.36 MB | both    | 291            | 1534    | 0      | 347 MB (34%) | 144 MB             | 26 MB              |
+| 0.98 MB | submits |                | 1346    | 0      | 552 MB (54%) | 196 MB             | 38 MB              |
+| 0.98 MB | both    | 327            | 689     | 0      | 548 MB (54%) | 224 MB             | 67 MB              |
+
+Bodies at the limits, with the uploads, for 40 seconds each:
+
+| 50 submits at once          | Outcome                  |
+| --------------------------- | ------------------------ |
+| 1 MB of text in one field   | peak 755 MB, none failed |
+| 1 MB across 29,900 fields   | peak 779 MB, none failed |
+| 1 MB, over the values limit | peak 474 MB, all refused |
+
+A data grid of 2,950 rows and 9 columns, 0.8 MB, took 1.4 seconds to submit alone. Ten at once took a
+median of 3.8 seconds, and none failed.
 
 ### 2026-12-13, review environment
 
@@ -110,14 +154,6 @@ refused as busy.
 | both    | 339            | 29575           | 896     | 334 MB (33%) | 100 MB             | 59 MB              |
 
 `rssPeak` is exact; the heap and external figures are the highest of the lines logged once a minute.
-
-Larger answers, with both at once for 45 seconds:
-
-| Answers | Outcome                                              |
-| ------- | ---------------------------------------------------- |
-| 1 MB    | peak 760 MB; most submits failed waiting for Form.io |
-| 2 MB    | peak 877 MB; most submits failed waiting for Form.io |
-| 4 MB    | exited, logging `heap out of memory`                 |
 
 Overloaded with large JSON bodies alone, two or three runs each:
 

@@ -216,6 +216,27 @@ export function wholeNumberSetting(
   return value;
 }
 
+/**
+ * An express.json `limit`. The parser reads an unknown unit as bytes and a value with no leading
+ * number as no limit, so anything but whole kb or mb throws.
+ */
+function bodySizeSetting(source: EnvSource, key: string, fallback: string): string {
+  const raw = getOptionalEnvFrom(source, key);
+  if (raw === undefined) return fallback;
+  if (!/^[1-9]\d*(kb|mb)$/i.test(raw)) {
+    throw new Error(`${key} must be a whole number of kb or mb, such as 1mb, got '${raw}'`);
+  }
+  return raw;
+}
+
+/** Largest JSON body on design, admin and core, such as a form's design. */
+const resolveJsonBodyLimit = (source: EnvSource): string =>
+  bodySizeSetting(source, 'HTTP_JSON_BODY_LIMIT', '10mb');
+
+/** Largest JSON body on submit, which takes anonymous requests. See docs/capacity.md. */
+const resolveSubmitJsonBodyLimit = (source: EnvSource): string =>
+  bodySizeSetting(source, 'HTTP_SUBMIT_JSON_BODY_LIMIT', '1mb');
+
 const isJobPool = (value: string): value is JobPoolCode =>
   (Object.values(JobPool) as string[]).includes(value);
 
@@ -347,8 +368,8 @@ export function createEnvReader(source: EnvSource) {
     getNumberEnv: (key: string) => getNumberEnvFrom(source, key),
     getCsvEnv: (key: string) => getCsvEnvFrom(source, key),
     getDatabaseUrl: () => resolveDatabaseUrl(source),
-    /** express.json body limit for the API surfaces. */
-    getJsonBodyLimit: () => getOptionalEnvFrom(source, 'HTTP_JSON_BODY_LIMIT') ?? '10mb',
+    getJsonBodyLimit: () => resolveJsonBodyLimit(source),
+    getSubmitJsonBodyLimit: () => resolveSubmitJsonBodyLimit(source),
     getDbAdminDatabase: () => getOptionalEnvFrom(source, 'DB_ADMIN_DATABASE'),
     getDbRuntimeRole: () => getOptionalEnvFrom(source, 'DB_RUNTIME_ROLE'),
     // Pipeline performance fix: Revert if needed.
@@ -495,8 +516,8 @@ export const env = {
   getNumberEnv,
   getCsvEnv,
   getDatabaseUrl: () => resolveDatabaseUrl(process.env),
-  /** express.json body limit for the API surfaces. */
-  getJsonBodyLimit: () => getOptionalEnv('HTTP_JSON_BODY_LIMIT') ?? '10mb',
+  getJsonBodyLimit: () => resolveJsonBodyLimit(process.env),
+  getSubmitJsonBodyLimit: () => resolveSubmitJsonBodyLimit(process.env),
   getDbAdminDatabase: () => getOptionalEnv('DB_ADMIN_DATABASE'),
   getDbRuntimeRole: () => getOptionalEnv('DB_RUNTIME_ROLE'),
   // Pipeline performance fix: Revert if needed.

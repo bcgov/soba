@@ -262,6 +262,30 @@ describe('env', () => {
     expect(reader.getTrustProxySetting()).toBe(false);
   });
 
+  it('createEnvReader reads the JSON body limits, 1mb on submit and 10mb elsewhere when unset', () => {
+    const unset = createEnvReader({ HTTP_JSON_BODY_LIMIT: '' });
+    expect(unset.getSubmitJsonBodyLimit()).toBe('1mb');
+    expect(unset.getJsonBodyLimit()).toBe('10mb');
+    const set = createEnvReader({
+      HTTP_SUBMIT_JSON_BODY_LIMIT: '512kb',
+      HTTP_JSON_BODY_LIMIT: '20MB',
+    });
+    expect(set.getSubmitJsonBodyLimit()).toBe('512kb');
+    expect(set.getJsonBodyLimit()).toBe('20MB');
+  });
+
+  it.each(['two', 'mb2', '2Mi', '2megs', '2', '0mb', '-1mb', '1.5mb', '2 mb'])(
+    'createEnvReader throws for a JSON body limit of %p',
+    (value) => {
+      const reader = createEnvReader({
+        HTTP_SUBMIT_JSON_BODY_LIMIT: value,
+        HTTP_JSON_BODY_LIMIT: value,
+      });
+      expect(() => reader.getSubmitJsonBodyLimit()).toThrow(/^HTTP_SUBMIT_JSON_BODY_LIMIT must be/);
+      expect(() => reader.getJsonBodyLimit()).toThrow(/^HTTP_JSON_BODY_LIMIT must be/);
+    },
+  );
+
   it('createEnvReader getTenantEngineDefaultCode returns value when set', () => {
     const reader = createEnvReader({ TENANT_ENGINE_DEFAULT_CODE: 'test-code' });
     expect(reader.getTenantEngineDefaultCode()).toBe('test-code');

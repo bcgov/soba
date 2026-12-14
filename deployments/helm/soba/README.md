@@ -371,6 +371,21 @@ exits; a pod that passes its memory limit is killed with nothing logged. See
 `formio.nodeOptions` is a fixed number of MB. Change it when `formio.resources.limits.memory`
 changes.
 
+## Submit Body Limit
+
+| Helm value                           | Env var                       | Default |
+| ------------------------------------ | ----------------------------- | ------- |
+| `backend.config.submitJsonBodyLimit` | `HTTP_SUBMIT_JSON_BODY_LIMIT` | `1mb`   |
+
+The largest JSON body the submit API reads, which holds one submission's answers without its uploaded
+files. A larger one gets 413 `request_too_large`. The backend refuses to start on anything but a whole
+number of kb or mb.
+
+Two limits are fixed. A body holding more than 30,000 values gets 413 too; every field and list item
+counts as one, so a data grid of 2,700 rows and 10 columns fits. A body nested more than 64 levels deep
+gets 400 `request_invalid`. See [Backend capacity](../../../docs/capacity.md) for how the limits were
+measured.
+
 ## File Uploads
 
 File upload storage settings live in ConfigMap `<fullname>-backend-storage`:
