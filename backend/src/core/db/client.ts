@@ -1,7 +1,8 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { env } from '../config/env';
+import { log } from '../logging';
 import * as schema from './schema';
+import { createDb, watchPoolErrors } from './pool';
 import { drizzleQueryLogger } from './queryLogger';
 
 // Env is loaded by process entrypoints before db modules are imported.
@@ -28,10 +29,11 @@ const pool = new Pool({
   query_timeout: dbQueryTimeoutMs,
 });
 // Pipeline performance fix: Revert if needed.
+watchPoolErrors(pool, log);
 
-export const db = drizzle(pool, { schema, logger: drizzleQueryLogger });
+export const db = createDb(pool, { schema, logger: drizzleQueryLogger });
 /** Same pool without the query logger, for polling that would flood debug logs. */
-export const quietDb = drizzle(pool, { schema });
+export const quietDb = createDb(pool, { schema });
 export type Db = typeof db;
 /** Type of the argument passed to db.transaction callback; use for optional tx in repos. */
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
