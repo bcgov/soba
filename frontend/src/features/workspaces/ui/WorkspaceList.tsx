@@ -3,7 +3,12 @@
 import { useMemo, useCallback } from 'react';
 import { ButtonGroup, Button as DSButton } from '@bcgov/design-system-react-components';
 import { DataTable, type Column } from '@/src/components/DataTable';
-import { ListPageToolbar, ListPageAuthGate } from '@/src/components/ListPageLayout';
+import {
+  ListPageActions,
+  ListPageAuthGate,
+  ListPageToolbar,
+  ResetFiltersButton,
+} from '@/src/components/ListPageLayout';
 import { ListPageSearchField } from '@/src/components/ListPageSearchField';
 import { RowActionButton } from '@/src/components/RowActionButton';
 import { useKeycloak } from '@/lib/hooks/useKeycloak';
@@ -160,14 +165,17 @@ function WorkspaceList() {
           onSubmit={query.commitSearch}
           testIdPrefix="workspaces"
         />
+        <ResetFiltersButton onPress={query.clear} testId="workspaces-clear-filters" />
         {showCreateAction ? (
-          <DSButton
-            variant="primary"
-            data-testid="create-workspace-button"
-            onPress={() => router.push(`/${locale}/workspace`)}
-          >
-            {dictWorkspaces.createAction}
-          </DSButton>
+          <ListPageActions>
+            <DSButton
+              variant="primary"
+              data-testid="create-workspace-button"
+              onPress={() => router.push(`/${locale}/workspace`)}
+            >
+              {dictWorkspaces.createAction}
+            </DSButton>
+          </ListPageActions>
         ) : null}
       </ListPageToolbar>
 

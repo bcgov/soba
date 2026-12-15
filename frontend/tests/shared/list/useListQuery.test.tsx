@@ -12,7 +12,7 @@ vi.mock('next/navigation', async () => {
 });
 
 import { FORMS_LIST_QUERY, recallListQuery } from '@/src/shared/list/listQueryMemory';
-import { useListQuery } from '@/src/shared/list/useListQuery';
+import { SEARCH_PAUSE_MS, useListQuery } from '@/src/shared/list/useListQuery';
 
 /** The query string the hook last wrote to the URL. */
 const writtenQuery = (replaceState: ReturnType<typeof vi.spyOn>) => {
@@ -101,16 +101,51 @@ describe('useListQuery', () => {
     expect(replaceState.mock.calls.at(-1)?.[2]).toBe('/chefs/en/forms?forms.page=2');
   });
 
-  // Typing is not a search. Every term reaches the server only because the user asked for it.
-  it('leaves the URL alone while the user types', () => {
+  // Each keystroke would otherwise be a request; only a pause in typing is a search.
+  it('leaves the URL alone until typing pauses, then searches', () => {
+    vi.useFakeTimers();
     const replaceState = vi.spyOn(window.history, 'replaceState');
     const { result } = renderHook(() => useListQuery(FORMS_LIST_QUERY));
 
     act(() => result.current.setSearchInput('pay'));
-
-    expect(result.current.searchInput).toBe('pay');
-    expect(result.current.q).toBe('');
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_PAUSE_MS - 1);
+    });
     expect(replaceState).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(new URLSearchParams(writtenQuery(replaceState)).get('forms.q')).toBe('pay');
+    vi.useRealTimers();
+  });
+
+  it('does not search again when the pause follows Enter', () => {
+    vi.useFakeTimers();
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+    const { result } = renderHook(() => useListQuery(FORMS_LIST_QUERY));
+
+    act(() => result.current.setSearchInput('pay'));
+    act(() => result.current.commitSearch());
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_PAUSE_MS);
+    });
+
+    expect(replaceState).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  // A new search drops the page, so an added space must not count as one.
+  it('does not search again for a trailing space', () => {
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+    const { result } = renderHook(() => useListQuery(FORMS_LIST_QUERY));
+
+    act(() => result.current.setSearchInput('pay'));
+    act(() => result.current.commitSearch());
+    act(() => result.current.setSearchInput('pay '));
+    act(() => result.current.commitSearch());
+
+    expect(replaceState).toHaveBeenCalledTimes(1);
   });
 
   it('searches the typed term when the search is submitted', () => {

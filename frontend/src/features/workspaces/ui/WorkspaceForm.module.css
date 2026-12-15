@@ -29,8 +29,3 @@
 .searchStep {
   margin-bottom: var(--layout-margin-large);
 }
-
-.filterField {
-  width: 240px;
-  max-width: 100%;
-}

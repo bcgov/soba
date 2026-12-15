@@ -36,6 +36,7 @@ vi.mock('next/navigation', async () => {
 import makeStore from '@/lib/store';
 import { setAuthenticated, setToken } from '@/lib/slices/keycloakSlice';
 import { JobsPanel } from '@/src/features/admin/ui/JobsPanel';
+import { SEARCH_PAUSE_MS } from '@/src/shared/list/useListQuery';
 
 let store: ReturnType<typeof makeStore>;
 
@@ -95,6 +96,7 @@ describe('JobsPanel', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it('labels each type in the reader’s language, and the rest by the server’s name', async () => {
@@ -145,26 +147,40 @@ describe('JobsPanel', () => {
 
     const workspaceField = screen.getByLabelText(en.admin.jobs.workspaceIdLabel);
     await userEvent.type(workspaceField, 'abc');
-    expect(screen.getByTestId('jobs-search')).toBeDisabled();
+    expect(screen.getByText(en.admin.jobs.invalidId)).toBeInTheDocument();
     await userEvent.click(screen.getByTestId('jobs-clear-filters'));
 
     expect(workspaceField).toHaveValue('');
-    expect(screen.getByTestId('jobs-search')).toBeEnabled();
+    expect(screen.queryByText(en.admin.jobs.invalidId)).not.toBeInTheDocument();
   });
 
-  it('keeps the fields and focus when the URL catches up with a search', async () => {
+  it('keeps the fields and focus when the URL catches up with a typed id', async () => {
+    const replaceState = vi.spyOn(window.history, 'replaceState');
     stubJobsServer(listJobs([]));
     const rendered = await renderPanel();
 
     const workspaceField = screen.getByLabelText(en.admin.jobs.workspaceIdLabel);
     await userEvent.type(workspaceField, WORKSPACE_ID);
-    await userEvent.click(screen.getByTestId('jobs-search'));
-    const search = screen.getByTestId('jobs-search');
+    await waitFor(() =>
+      expect(String(replaceState.mock.calls.at(-1)?.[2])).toContain(
+        `jobs.workspaceId=${WORKSPACE_ID}`,
+      ),
+    );
     await arriveAt(rendered, `jobs.workspaceId=${WORKSPACE_ID}`);
 
-    expect(screen.getByTestId('jobs-search')).toBe(search);
-    expect(search).toHaveFocus();
+    expect(workspaceField).toHaveFocus();
     expect(workspaceField).toHaveValue(WORKSPACE_ID);
+  });
+
+  it('applies a select at once', async () => {
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+    stubJobsServer(listJobs([]));
+    await renderPanel();
+
+    await userEvent.click(within(screen.getByTestId('jobs-status-filter')).getByRole('button'));
+    await userEvent.click(screen.getByRole('option', { name: en.jobs.statuses.cancelled }));
+
+    expect(String(replaceState.mock.calls.at(-1)?.[2])).toContain('jobs.status=cancelled');
   });
 
   it('shows the filters of a URL reached from elsewhere, such as Back', async () => {
@@ -178,22 +194,45 @@ describe('JobsPanel', () => {
     expect(screen.getByLabelText(en.admin.jobs.formIdLabel)).toHaveValue('');
   });
 
-  it('holds Search off for a partial id, then puts the filters in the URL', async () => {
+  it('applies a select with a partial id left out', async () => {
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+    stubJobsServer(listJobs([]));
+    await renderPanel();
+
+    await userEvent.type(screen.getByLabelText(en.admin.jobs.workspaceIdLabel), 'abc');
+    await userEvent.click(within(screen.getByTestId('jobs-status-filter')).getByRole('button'));
+    await userEvent.click(screen.getByRole('option', { name: en.jobs.statuses.cancelled }));
+
+    const written = String(replaceState.mock.calls.at(-1)?.[2]);
+    expect(written).toContain('jobs.status=cancelled');
+    expect(written).not.toContain('jobs.workspaceId');
+  });
+
+  it('holds a partial id off, then puts a full one in the URL once typing pauses', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const replaceState = vi.spyOn(window.history, 'replaceState');
     stubJobsServer(listJobs([]));
     await renderPanel();
 
     const workspaceField = screen.getByLabelText(en.admin.jobs.workspaceIdLabel);
-    await userEvent.type(workspaceField, 'abc');
-    expect(screen.getByTestId('jobs-search')).toBeDisabled();
+    await user.type(workspaceField, 'abc');
     expect(screen.getByText(en.admin.jobs.invalidId)).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+    });
+    expect(String(replaceState.mock.calls.at(-1)?.[2] ?? '')).not.toContain('jobs.workspaceId');
 
-    await userEvent.clear(workspaceField);
-    await userEvent.type(workspaceField, WORKSPACE_ID);
-    await userEvent.click(screen.getByTestId('jobs-search'));
+    await user.clear(workspaceField);
+    await user.type(workspaceField, WORKSPACE_ID);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+    });
 
-    expect(String(replaceState.mock.calls.at(-1)?.[2])).toContain(
-      `jobs.workspaceId=${WORKSPACE_ID}`,
+    await waitFor(() =>
+      expect(String(replaceState.mock.calls.at(-1)?.[2])).toContain(
+        `jobs.workspaceId=${WORKSPACE_ID}`,
+      ),
     );
   });
 });

@@ -39,7 +39,7 @@ test('User can view, search, and override form-level group permissions', async (
     .getByTestId('search-form-permissions-text')
     .getByRole('textbox', { name: 'Search' });
   await searchInput.fill('Form administrators');
-  await tab.getByTestId('search-form-permissions-button').click();
+  await searchInput.press('Enter');
 
   const adminChip = tab.locator('[data-testid^="form-member-group-"][data-source="workspace"]', {
     hasText: 'Form administrators',

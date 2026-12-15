@@ -3,7 +3,11 @@
 import { useId, useMemo, useState } from 'react';
 import { Button, ButtonGroup, InlineAlert } from '@bcgov/design-system-react-components';
 import { DataTable, type Column } from '@/src/components/DataTable';
-import { ListPageToolbar } from '@/src/components/ListPageLayout';
+import {
+  ListPageActions,
+  ListPageToolbar,
+  ResetFiltersButton,
+} from '@/src/components/ListPageLayout';
 import { ListPageSearchField } from '@/src/components/ListPageSearchField';
 import { RowActionButton } from '@/src/components/RowActionButton';
 import { SecondaryText } from '@/src/components/SecondaryText';
@@ -127,14 +131,17 @@ export function FormPermissionsTab({ dict, formId }: Readonly<FormPermissionsTab
           aria-describedby={searchHelpId}
           testIdPrefix="form-permissions"
         />
+        <ResetFiltersButton onPress={query.clear} testId="form-permissions-clear-filters" />
         {searchAllowed && (
-          <Button
-            variant="primary"
-            data-testid="add-form-member-button"
-            onPress={() => setFormView((view) => (view === 'add' ? null : 'add'))}
-          >
-            {t.addPerson}
-          </Button>
+          <ListPageActions>
+            <Button
+              variant="primary"
+              data-testid="add-form-member-button"
+              onPress={() => setFormView((view) => (view === 'add' ? null : 'add'))}
+            >
+              {t.addPerson}
+            </Button>
+          </ListPageActions>
         )}
       </ListPageToolbar>
       {/* Below the toolbar rather than under the field, so the buttons stay level with the input. */}

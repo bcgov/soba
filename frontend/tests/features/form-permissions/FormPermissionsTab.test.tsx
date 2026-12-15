@@ -131,8 +131,7 @@ describe('FormPermissionsTab', () => {
     const view = renderTab();
     await screen.findByText('Rita Reviewer');
 
-    await user.type(screen.getByRole('textbox', { name: /search/i }), 'submission_read');
-    await user.click(screen.getByTestId('search-form-permissions-button'));
+    await user.type(screen.getByRole('textbox', { name: /search/i }), 'submission_read{Enter}');
     // The stand-in search params do not see the URL the list wrote until a render.
     await view.rerender();
 

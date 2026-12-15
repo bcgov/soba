@@ -326,7 +326,7 @@ describe('FormList', () => {
   });
 
   // Searching only the fetched page would hide every match past it, so the term goes to the server.
-  it('sends the search term to the server when the search is submitted', async () => {
+  it('sends the search term to the server on Enter', async () => {
     seed([{ id: WS1 }]);
     const view = await renderList();
     await waitFor(() => expect(screen.getByText('Form One')).toBeInTheDocument());
@@ -341,7 +341,7 @@ describe('FormList', () => {
     expect(replaceState).not.toHaveBeenCalled();
 
     await act(async () => {
-      fireEvent.click(screen.getByTestId('search-forms-button'));
+      fireEvent.keyDown(input, { key: 'Enter' });
     });
     await waitFor(() => expect(replaceState).toHaveBeenCalled());
     await syncUrl(view);

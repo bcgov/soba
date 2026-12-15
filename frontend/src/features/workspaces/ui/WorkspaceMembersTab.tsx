@@ -7,7 +7,11 @@ import {
   canRemoveWorkspaceMember,
   WorkspaceMembershipRole,
 } from '@soba/lib';
-import { ListPageToolbar } from '@/src/components/ListPageLayout';
+import {
+  ListPageActions,
+  ListPageToolbar,
+  ResetFiltersButton,
+} from '@/src/components/ListPageLayout';
 import { DataTable, type Column } from '@/src/components/DataTable';
 import { RowActionButton } from '@/src/components/RowActionButton';
 import { ConfirmModal } from '@/src/components/ConfirmModal';
@@ -189,14 +193,17 @@ export function WorkspaceMembersTab({
           onSubmit={query.commitSearch}
           testIdPrefix="ws-members"
         />
+        <ResetFiltersButton onPress={query.clear} testId="ws-members-clear-filters" />
         {searchAllowed && (
-          <Button
-            variant="primary"
-            data-testid="ws-members-add-button"
-            onPress={() => setFormView((view) => (view === 'add' ? null : 'add'))}
-          >
-            {t.addMember}
-          </Button>
+          <ListPageActions>
+            <Button
+              variant="primary"
+              data-testid="ws-members-add-button"
+              onPress={() => setFormView((view) => (view === 'add' ? null : 'add'))}
+            >
+              {t.addMember}
+            </Button>
+          </ListPageActions>
         )}
       </ListPageToolbar>
 
