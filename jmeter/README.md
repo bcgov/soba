@@ -5,10 +5,9 @@ Use [Chefs-Public.jmx](Chefs-Public.jmx) for published public forms and
 [Chefs-Submission.jmx](Chefs-Submission.jmx). Keep the three plans in the same
 folder.
 
-Install Apache JMeter and a compatible Java runtime. The PowerShell examples
-below run from the repository's `jmeter` folder and assume the JMeter 5.4.1
-distribution is extracted there. Use the path to your own `bin\jmeter.bat` if
-you installed it elsewhere.
+Install Apache JMeter and a compatible Java runtime. Add JMeter's `bin`
+directory to your `PATH` so PowerShell can find `jmeter.bat`. Run the examples
+from the repository's `jmeter` folder unless otherwise noted.
 
 ## Public forms
 
@@ -35,14 +34,14 @@ properties file.
 
 ```powershell
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-& '.\apache-jmeter-5.4.1\bin\jmeter.bat' -n -t '.\Chefs-Public.jmx' -q '.\.env.soba-jmeter-public.properties' '-Jdata_file=test-load-100.csv' -l ".\public-results-$stamp.jtl" -e -o ".\public-report-$stamp"
+jmeter.bat -n -t '.\Chefs-Public.jmx' -q '.\.env.soba-jmeter-public.properties' '-Jdata_file=test-load-100.csv' -l ".\public-results-$stamp.jtl" -e -o ".\public-report-$stamp"
 ```
 
 ### 100 submissions
 
 ```powershell
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-& '.\apache-jmeter-5.4.1\bin\jmeter.bat' -n -t '.\Chefs-Public.jmx' -q '.\.env.soba-jmeter-public.properties' '-Jdata_file=test-load-100.csv' -Jthreads=10 -Jloops=10 -l ".\public-results-$stamp.jtl" -e -o ".\public-report-$stamp"
+jmeter.bat -n -t '.\Chefs-Public.jmx' -q '.\.env.soba-jmeter-public.properties' '-Jdata_file=test-load-100.csv' -Jthreads=10 -Jloops=10 -l ".\public-results-$stamp.jtl" -e -o ".\public-report-$stamp"
 ```
 
 ## Protected forms
@@ -79,7 +78,7 @@ precedence when enabled. Keep credentials and tokens out of Git.
 
 ```powershell
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-& '.\apache-jmeter-5.4.1\bin\jmeter.bat' -n -t '.\Chefs.jmx' -q '.\.env.soba-jmeter-protected.properties' '-Jdata_file=test-load-100.csv' -Jthreads=10 -Jloops=10 -l ".\protected-results-$stamp.jtl" -e -o ".\protected-report-$stamp"
+jmeter.bat -n -t '.\Chefs.jmx' -q '.\.env.soba-jmeter-protected.properties' '-Jdata_file=test-load-100.csv' -Jthreads=10 -Jloops=10 -l ".\protected-results-$stamp.jtl" -e -o ".\protected-report-$stamp"
 ```
 
 For a smoke test, use `-Jthreads=1 -Jloops=1`.
@@ -87,20 +86,21 @@ For a smoke test, use `-Jthreads=1 -Jloops=1`.
 ### PR environment example
 
 For a PR deployment, supply its API host and corresponding frontend URL. This
-example uses the older PR 279 host names. Use the URLs for your deployment.
+example uses the older PR 279 host names. Use the URLs for your deployment and
+replace the answer file placeholder with an absolute path to your JSON file.
 
 ```properties
 api_host=soba-pr-279-api.apps.gold.devops.gov.bc.ca
 playwright_base_url=https://soba-dev.apps.gold.devops.gov.bc.ca/designer-279/en
 form_id=YOUR_PUBLISHED_FORM_UUID
-data_file=C:/private/soba-answers.json
+data_file=PATH_TO_ANSWERS_JSON
 ```
 
-With JMeter on `PATH`, you can run the protected smoke test from the repository
-root in PowerShell.
+Save the properties in `jmeter/.env.soba-jmeter-protected.properties` and run
+the smoke test from the repository root in PowerShell.
 
 ```powershell
-jmeter.bat -n -t '.\jmeter\Chefs.jmx' -q 'C:\private\soba.properties' -Jplaywright_login=true -Jthreads=1 -Jloops=1 -l '.\soba-results.jtl'
+jmeter.bat -n -t '.\jmeter\Chefs.jmx' -q '.\jmeter\.env.soba-jmeter-protected.properties' -Jplaywright_login=true -Jthreads=1 -Jloops=1 -l '.\soba-results.jtl'
 ```
 
 The older `soba-test-api.apps.gold.devops.gov.bc.ca` default in `Chefs.jmx`
@@ -131,6 +131,12 @@ pass `-Jname=value` flags.
 Use an absolute path to a JSON object to reuse the same answers in every
 submission. Use a CSV with an `answers_json` header and one JSON object per row
 to vary the answers. Relative CSV paths resolve from the plan folder.
+
+A CSV can also include an `upload_file` column after `answers_json`. Each
+nonempty value is a DOCX or PPTX fixture path relative to the plan folder.
+Use a published form with a `bcgov-file` component that accepts the fixture
+types. With the files feature enabled, JMeter opens the submission, uploads
+the fixture, and includes the returned attachment in the submitted answers.
 
 [test-load-100.csv](test-load-100.csv) contains 100 sample rows. Each iteration
 reads the next available row across all threads. Rows are used once per run.

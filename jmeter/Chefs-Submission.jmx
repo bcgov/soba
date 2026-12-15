@@ -31,6 +31,15 @@
           <stringProp name="HTTPSampler.response_timeout">60000</stringProp>
         </HTTPSamplerProxy>
         <hashTree>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="JSON request header" enabled="true">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">Content-Type</stringProp>
+                <stringProp name="Header.value">application/json</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>
           <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Prepare SOBA IDs and payload" enabled="true">
             <stringProp name="scriptLanguage">groovy</stringProp>
             <stringProp name="parameters"></stringProp>
@@ -52,6 +61,7 @@ def uuid7 = {
         random.substring(15, 18) + random.substring(18)
 }
 def dataFile = vars.get(&apos;data_file&apos;)?.trim()
+def uploadFile = &apos;&apos;
 def json = new JsonSlurper()
 def answers = [
     simpletextarea: &apos;some&apos;,
@@ -63,20 +73,37 @@ def answers = [
 if (dataFile?.toLowerCase(Locale.ROOT)?.endsWith(&apos;.csv&apos;)) {
     def files = FileServer.getFileServer()
     def alias = &apos;soba-answers:&apos; + dataFile
-    def header = files.reserveFile(dataFile, &apos;UTF-8&apos;, alias, true)
-    if (header?.replaceFirst(&apos;^\\uFEFF&apos;, &apos;&apos;) != &apos;answers_json&apos;) {
-        throw new JMeterStopThreadException(&apos;The CSV data_file must have one answers_json column.&apos;)
+    def header = files.reserveFile(dataFile, &apos;UTF-8&apos;, alias, true)?.replaceFirst(&apos;^\\uFEFF&apos;, &apos;&apos;)
+    if (!(header in [&apos;answers_json&apos;, &apos;answers_json,upload_file&apos;])) {
+        throw new JMeterStopThreadException(&apos;The CSV must have answers_json and an optional upload_file column.&apos;)
     }
+    def hasUploadColumn = header == &apos;answers_json,upload_file&apos;
     def row = files.getParsedLine(alias, false, true, &apos;,&apos; as char)
-    if (row.length != 1 || !row[0]?.trim()) {
+    if (row.length != (hasUploadColumn ? 2 : 1) || !row[0]?.trim()) {
         throw new JMeterStopThreadException(&apos;The CSV data_file has no usable row for this iteration.&apos;)
     }
     answers = json.parseText(row[0])
+    if (hasUploadColumn) uploadFile = row[1].trim()
 } else if (dataFile) {
     answers = json.parse(new File(dataFile), &apos;UTF-8&apos;)
 }
 if (!(answers instanceof Map)) {
     throw new JMeterStopThreadException(&apos;Each data_file payload must be a JSON object of form answers.&apos;)
+}
+vars.put(&apos;has_upload&apos;, Boolean.toString(!uploadFile.isEmpty()))
+if (uploadFile) {
+    def fixture = new File(FileServer.getFileServer().getBaseDir(), uploadFile).canonicalFile
+    def mimeTypes = [
+        docx: &apos;application/vnd.openxmlformats-officedocument.wordprocessingml.document&apos;,
+        pptx: &apos;application/vnd.openxmlformats-officedocument.presentationml.presentation&apos;
+    ]
+    def extension = fixture.name.substring(fixture.name.lastIndexOf(&apos;.&apos;) + 1).toLowerCase(Locale.ROOT)
+    def mimeType = mimeTypes[extension]
+    if (!fixture.isFile() || !mimeType) {
+        throw new JMeterStopThreadException(&apos;upload_file must point to a DOCX or PPTX fixture: &apos; + uploadFile)
+    }
+    vars.put(&apos;upload_path&apos;, fixture.path)
+    vars.put(&apos;upload_type&apos;, mimeType)
 }
 vars.put(&apos;submission_id&apos;, uuid7())
 vars.put(&apos;revision_id&apos;, uuid7())
@@ -118,6 +145,73 @@ assert body.headRevisionId instanceof String &amp;&amp; body.headRevisionId ==~ 
           </JSR223Assertion>
           <hashTree/>
         </hashTree>
+        <IfController guiclass="IfControllerPanel" testclass="IfController" testname="Upload a fixture when provided" enabled="true">
+          <stringProp name="IfController.condition">${has_upload}</stringProp>
+          <boolProp name="IfController.evaluateAll">false</boolProp>
+          <boolProp name="IfController.useExpression">true</boolProp>
+        </IfController>
+        <hashTree>
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="SOBA upload file" enabled="true">
+            <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+              <collectionProp name="Arguments.arguments">
+                <elementProp name="submissionId" elementType="HTTPArgument">
+                  <stringProp name="Argument.name">submissionId</stringProp>
+                  <stringProp name="Argument.value">${submission_id}</stringProp>
+                  <stringProp name="Argument.metadata">=</stringProp>
+                </elementProp>
+              </collectionProp>
+            </elementProp>
+            <elementProp name="HTTPsampler.Files" elementType="HTTPFileArgs">
+              <collectionProp name="HTTPFileArgs.files">
+                <elementProp name="" elementType="HTTPFileArg">
+                  <stringProp name="File.path">${upload_path}</stringProp>
+                  <stringProp name="File.paramname">file</stringProp>
+                  <stringProp name="File.mimetype">${upload_type}</stringProp>
+                </elementProp>
+              </collectionProp>
+            </elementProp>
+            <stringProp name="HTTPSampler.domain">${api_host}</stringProp>
+            <stringProp name="HTTPSampler.port">${api_port}</stringProp>
+            <stringProp name="HTTPSampler.protocol">${api_protocol}</stringProp>
+            <stringProp name="HTTPSampler.contentEncoding">UTF-8</stringProp>
+            <stringProp name="HTTPSampler.path">${api_base_path}/files</stringProp>
+            <stringProp name="HTTPSampler.method">POST</stringProp>
+            <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+            <boolProp name="HTTPSampler.DO_MULTIPART_POST">true</boolProp>
+            <stringProp name="HTTPSampler.connect_timeout">15000</stringProp>
+            <stringProp name="HTTPSampler.response_timeout">60000</stringProp>
+          </HTTPSamplerProxy>
+          <hashTree>
+            <JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="Add uploaded attachment to the answers" enabled="true">
+              <stringProp name="scriptLanguage">groovy</stringProp>
+              <stringProp name="cacheKey">true</stringProp>
+              <stringProp name="script">import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+if (!prev.isSuccessful()) return
+
+def json = new JsonSlurper()
+def file = json.parseText(prev.getResponseDataAsString())
+assert file.id instanceof String &amp;&amp; !file.id.isEmpty()
+assert file.name instanceof String &amp;&amp; !file.name.isEmpty()
+assert file.size == new File(vars.get(&apos;upload_path&apos;)).length()
+assert file.type == vars.get(&apos;upload_type&apos;)
+
+def answers = json.parseText(vars.get(&apos;answers_json&apos;))
+answers[&apos;bcgov-file&apos;] = [[
+    storage: &apos;chefs&apos;,
+    name: file.name,
+    originalName: file.originalName ?: file.name,
+    size: file.size,
+    type: file.type,
+    url: prev.getURL().toString() + &apos;/&apos; + file.id
+]]
+vars.put(&apos;answers_json&apos;, JsonOutput.toJson(answers))
+</stringProp>
+            </JSR223Assertion>
+            <hashTree/>
+          </hashTree>
+        </hashTree>
         <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="SOBA submit form answers" enabled="true">
           <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
           <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
@@ -144,6 +238,15 @@ assert body.headRevisionId instanceof String &amp;&amp; body.headRevisionId ==~ 
           <stringProp name="HTTPSampler.response_timeout">60000</stringProp>
         </HTTPSamplerProxy>
         <hashTree>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="JSON request header" enabled="true">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">Content-Type</stringProp>
+                <stringProp name="Header.value">application/json</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>
           <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Build submit payload from opened revision" enabled="true">
             <stringProp name="scriptLanguage">groovy</stringProp>
             <stringProp name="parameters"></stringProp>
