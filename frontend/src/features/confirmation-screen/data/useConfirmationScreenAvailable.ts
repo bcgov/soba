@@ -6,40 +6,29 @@ import {
   fetchFeatureAvailability,
   type FeatureScopeQuery,
 } from '@/src/shared/featureFlags/featureAvailability';
-import {
-  CONFIRMATION_SCREEN_FEATURE,
-  CONFIRMATION_SETTING_FEATURES,
-  CONFIRMATION_SETTINGS,
-  type ConfirmationSettingAvailability,
-} from '@/src/types/formSettings';
+import { CONFIRMATION_SCREEN_FEATURE } from '@/src/types/formSettings';
 
 /** What the Confirmation Screen card can show for a workspace or a form. */
 export interface ConfirmationScreenAvailability {
-  /** Each setting whose feature, and the group's, is available. */
-  settings: ConfirmationSettingAvailability;
+  enabled: boolean;
   /** Email copies are sent only while notifications are on. */
   notifications: boolean;
 }
 
 const NOTHING: ConfirmationScreenAvailability = {
-  settings: { allowSubmitterEmailCopy: false, showConfirmationId: false },
+  enabled: false,
   notifications: false,
 };
 
 const readAvailability = async (
   scope: FeatureScopeQuery,
 ): Promise<ConfirmationScreenAvailability> => {
-  const [group, notifications, ...settings] = await Promise.all([
+  const [enabled, notifications] = await Promise.all([
     fetchFeatureAvailability(CONFIRMATION_SCREEN_FEATURE, scope),
     fetchFeatureAvailability(FEATURE_CODES.NOTIFICATIONS, scope),
-    ...CONFIRMATION_SETTINGS.map((setting) =>
-      fetchFeatureAvailability(CONFIRMATION_SETTING_FEATURES[setting], scope),
-    ),
   ]);
   return {
-    settings: Object.fromEntries(
-      CONFIRMATION_SETTINGS.map((setting, index) => [setting, group && settings[index]]),
-    ) as ConfirmationSettingAvailability,
+    enabled,
     notifications,
   };
 };
@@ -47,8 +36,7 @@ const readAvailability = async (
 /** True when the card has a setting to show; undefined while that is not known. */
 export const hasConfirmationSettings = (
   availability: ConfirmationScreenAvailability | undefined,
-): boolean | undefined =>
-  availability && CONFIRMATION_SETTINGS.some((setting) => availability.settings[setting]);
+): boolean | undefined => availability?.enabled;
 
 /**
  * What the Confirmation Screen card can show for a workspace, or for a form, which names its
