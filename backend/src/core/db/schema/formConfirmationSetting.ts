@@ -17,6 +17,9 @@ export const workspaceConfirmationSettings = sobaSchema.table(
       .references(() => workspaces.id),
     allowSubmitterEmailCopy: boolean('allow_submitter_email_copy').notNull().default(true),
     showConfirmationId: boolean('show_confirmation_id').notNull().default(true),
+    showSubmissionAnswers: boolean('show_submission_answers').notNull().default(true),
+    allowSubmitterPrint: boolean('allow_submitter_print').notNull().default(true),
+    allowSubmissionUrlSharing: boolean('allow_submission_url_sharing').notNull().default(false),
     /** Moves on with every save; a save names the version it started from. */
     version: integer('version').notNull().default(1),
     ...auditColumns(),
@@ -46,6 +49,9 @@ export const formConfirmationSettings = sobaSchema.table(
     inherit: boolean('inherit').notNull().default(true),
     allowSubmitterEmailCopy: boolean('allow_submitter_email_copy'),
     showConfirmationId: boolean('show_confirmation_id'),
+    showSubmissionAnswers: boolean('show_submission_answers'),
+    allowSubmitterPrint: boolean('allow_submitter_print'),
+    allowSubmissionUrlSharing: boolean('allow_submission_url_sharing'),
     /** Moves on with every save; a save names the version it started from. */
     version: integer('version').notNull().default(1),
     ...auditColumns(),

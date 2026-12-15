@@ -176,10 +176,6 @@ export const Features = {
   post_submission_email_package: 'post-submission-email-package',
   /** The confirmation screen settings group; each of its settings has a feature of its own. */
   confirmation_screen: 'confirmation-screen',
-  /** Submitters emailing themselves a copy of their confirmation, from the confirmation screen. */
-  confirmation_email_copy: 'confirmation-email-copy',
-  /** Forms choosing whether the confirmation screen shows the Confirmation ID. */
-  confirmation_id_visibility: 'confirmation-id-visibility',
   /** Exporting a form's submissions to a file, run as a background job. */
   submission_export: 'submission-export',
   /** Generating and managing gateway API keys for a workspace and its forms. */
