@@ -7,7 +7,7 @@ import en from '@/dictionaries/en.json';
 import type { Dictionary } from '@/src/types/dictionary';
 import type { UserSearchUser } from '@/src/types/userSearch';
 import { ApiError } from '@/src/shared/api/sobaHelpers';
-import { WORKSPACE_ID, renderSignedIn } from './workspaceGroupsTestKit';
+import { RevalidateButton, WORKSPACE_ID, renderSignedIn } from './workspaceGroupsTestKit';
 import {
   OWNER,
   REVIEWER,
@@ -220,6 +220,38 @@ describe('WorkspaceMemberForm', () => {
       expect(mockAddNotification).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'success', text: t.roleSuccess }),
       );
+    });
+
+    it('will not save a member it found once a later read of the check fails, keeping the role', async () => {
+      const user = userEvent.setup();
+      mockAccessApi.listWorkspaceAccess.mockResolvedValue(accessPage([FOUND_MEMBER]));
+      renderSignedIn(
+        <>
+          <WorkspaceMemberForm
+            dict={dict}
+            workspaceId={WORKSPACE_ID}
+            actorId={SELF_USER_ID}
+            actorRole="owner"
+            onDone={onDone}
+          />
+          <RevalidateButton />
+        </>,
+      );
+
+      await pick(user, foundPerson());
+      await screen.findByTestId('ws-member-existing');
+      await chooseRole(user, t.roleNames.viewer);
+      expect(saveButton()).toBeEnabled();
+      mockAccessApi.listWorkspaceAccess.mockRejectedValue(
+        new ApiError('Request failed (500)', 500),
+      );
+      await user.click(screen.getByRole('button', { name: 'revalidate' }));
+
+      expect(await screen.findByTestId('ws-member-existing-error')).toHaveTextContent(
+        t.existingLoadError,
+      );
+      expect(saveButton()).toBeDisabled();
+      expect(roleButton()).toHaveTextContent(t.roleNames.viewer);
     });
 
     it("will not change an owner's role when an admin picks them, and says why", async () => {

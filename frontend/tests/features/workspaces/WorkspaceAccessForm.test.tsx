@@ -11,6 +11,7 @@ import { ApiError } from '@/src/shared/api/sobaHelpers';
 import {
   ADMINS,
   REVIEWERS,
+  RevalidateButton,
   WORKSPACE_ID,
   group,
   groupsPage,
@@ -788,6 +789,33 @@ describe('WorkspaceAccessForm', () => {
 
       await act(async () => answer(accessPage([])));
       await waitFor(() => expect(saveButton()).toBeEnabled());
+    });
+
+    it('will not save a member it found once a later read of the check fails, keeping the ticks', async () => {
+      const user = userEvent.setup();
+      mockAccessApi.listWorkspaceAccess.mockResolvedValue(accessPage([FOUND_MEMBER]));
+      renderSignedIn(
+        <>
+          {accessForm()}
+          <RevalidateButton />
+        </>,
+      );
+
+      await pick(user, foundPerson());
+      await screen.findByTestId('member-existing');
+      await user.click(groupBox(ADMINS.name));
+      expect(saveButton()).toBeEnabled();
+      mockAccessApi.listWorkspaceAccess.mockRejectedValue(
+        new ApiError('Request failed (500)', 500),
+      );
+      await user.click(screen.getByRole('button', { name: 'revalidate' }));
+
+      expect(await screen.findByTestId('member-existing-error')).toHaveTextContent(
+        t.existingLoadError,
+      );
+      expect(saveButton()).toBeDisabled();
+      expect(groupBox(ADMINS.name)).toBeChecked();
+      expect(groupBox(REVIEWERS.name)).toBeChecked();
     });
 
     it('says it could not check who is already a member, and will not save', async () => {

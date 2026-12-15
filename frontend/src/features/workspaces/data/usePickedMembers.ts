@@ -19,7 +19,7 @@ export interface PickedMembers {
   newPeople: UserSearchUser[];
   /** The member, when they are the only person picked. */
   found: WorkspaceAccessMember | null;
-  /** Whether the check is done without error, so the split above can be saved. */
+  /** Whether the latest read of the check is done without error; until it is, nothing is saved. */
   checked: boolean;
   error: DataError | null;
 }

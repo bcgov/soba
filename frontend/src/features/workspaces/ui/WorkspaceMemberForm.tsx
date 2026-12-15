@@ -181,11 +181,12 @@ function RoleFields({
   const chosenRole = isAssignable(role) && offered.includes(role) ? role : null;
   // Members picked with others keep their role, so only the others are added.
   const hasPeople =
-    target !== null ||
-    (newPeople.length > 0 && withoutGuid.length === 0 && !tooManyPicked && picks.checked);
+    target !== null || (newPeople.length > 0 && withoutGuid.length === 0 && !tooManyPicked);
   // An add has no role to compare with, so it always differs.
   const changed = role !== target?.role;
-  const canSave = Boolean(token) && hasPeople && chosenRole !== null && changed && !saving;
+  // Nothing saves until the check of who is already a member has passed, on every read of it.
+  const canSave =
+    Boolean(token) && picks.checked && hasPeople && chosenRole !== null && changed && !saving;
 
   const changeRole = async (activeToken: string, current: WorkspaceAccessMember) => {
     if (!chosenRole) return;

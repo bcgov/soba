@@ -166,9 +166,9 @@ function MemberFields({
   const chosen = groupIds.filter((id) => choices.some((group) => group.id === id));
 
   const hasPeople =
-    target !== null ||
-    (picked.length > 0 && withoutGuid.length === 0 && !tooManyPicked && picks.checked);
-  const canSave = Boolean(token) && hasPeople && chosen.length > 0 && !saving;
+    target !== null || (picked.length > 0 && withoutGuid.length === 0 && !tooManyPicked);
+  // Nothing saves until the check of who is already a member has passed, on every read of it.
+  const canSave = Boolean(token) && picks.checked && hasPeople && chosen.length > 0 && !saving;
 
   const replaceGroups = async (activeToken: string, current: WorkspaceAccessMember) => {
     try {
