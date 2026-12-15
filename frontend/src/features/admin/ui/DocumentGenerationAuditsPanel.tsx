@@ -82,7 +82,7 @@ export function DocumentGenerationAuditsPanel() {
         key: 'detail',
         label: dictAudits.columns.detail,
         render: (audit) => (
-          <span className="d-inline-flex flex-column">
+          <span className={styles.cellStack}>
             <span>{audit.errorDetail ?? '—'}</span>
             {audit.httpStatus !== null ? (
               <SecondaryText>HTTP {audit.httpStatus}</SecondaryText>
@@ -103,7 +103,7 @@ export function DocumentGenerationAuditsPanel() {
     <div className={styles.tabContent}>
       <p className={styles.panelIntro}>{dictAudits.intro}</p>
       <Form
-        className="d-flex align-items-end gap-3 flex-wrap mb-3"
+        className={styles.filterBar}
         onSubmit={(event) => {
           event.preventDefault();
           handleSearch();

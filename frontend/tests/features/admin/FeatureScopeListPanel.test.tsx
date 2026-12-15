@@ -55,8 +55,18 @@ vi.mock('@/app/[lang]/Providers', () => ({
         deleteConfirmMessage:
           '{featureCode} stops being available to this {scopeType} immediately.',
         heading: 'Feature access',
+        createHeading: 'Scope feature access',
         intro: 'Enable or disable a scoped feature for a single workspace or form.',
         featureCodeLabel: 'Feature',
+        scopeTypeLabel: 'Scope',
+        scopeIdLabel: 'Scope ID',
+        scopeIdHint: 'The workspace or form UUID the grant applies to.',
+        statusLabel: 'Status',
+        save: 'Save',
+        cancel: 'Cancel',
+        warningTitle: 'Applies immediately',
+        warning: 'Changes take effect on the next request for the selected workspace or form.',
+        statuses: { active: 'Enabled', inactive: 'Disabled' },
         create: 'Scope feature',
         manage: 'Manage',
         delete: 'Delete',
@@ -145,17 +155,81 @@ describe('FeatureScopeListPanel', () => {
     );
   });
 
-  it('routes to create and manage pages', async () => {
+  it('routes to the manage page', async () => {
     await act(async () => {
       renderPanel(['document-generation-v3']);
     });
     await screen.findByText('document-generation-v3');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Scope feature' }));
-    expect(mockPush).toHaveBeenCalledWith('/en/admin/feature-scopes/create');
-
     await userEvent.click(screen.getByTestId(`manage-feature-scope-${FEATURE_SCOPE.id}`));
     expect(mockPush).toHaveBeenCalledWith(`/en/admin/feature-scopes/${FEATURE_SCOPE.id}`);
+  });
+
+  it('opens the create form under the table and re-reads the table after a save', async () => {
+    await act(async () => {
+      renderPanel(['document-generation-v3']);
+    });
+    await screen.findByText('document-generation-v3');
+    expect(screen.queryByTestId('feature-scope-add-form')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId('create-feature-scope-button'));
+
+    const form = screen.getByTestId('feature-scope-add-form');
+    expect(
+      screen.getByRole('table').compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Scope feature access' })).toBeInTheDocument();
+
+    await userEvent.type(screen.getByRole('textbox', { name: /Scope ID/ }), FEATURE_SCOPE.scopeId);
+    await userEvent.click(screen.getByTestId('feature-scope-save'));
+
+    await waitFor(() => {
+      expect(mockUpsertFeatureScope).toHaveBeenCalledWith('token', {
+        featureCode: 'document-generation-v3',
+        scopeType: 'workspace',
+        scopeId: FEATURE_SCOPE.scopeId,
+        status: 'active',
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('feature-scope-add-form')).not.toBeInTheDocument();
+    });
+    expect(mockFetchFeatureScopes).toHaveBeenCalledTimes(2);
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('keeps the create form and its input when the save fails', async () => {
+    mockUpsertFeatureScope.mockRejectedValue(new Error('boom'));
+    await act(async () => {
+      renderPanel(['document-generation-v3']);
+    });
+    await screen.findByText('document-generation-v3');
+
+    await userEvent.click(screen.getByTestId('create-feature-scope-button'));
+    await userEvent.type(screen.getByRole('textbox', { name: /Scope ID/ }), FEATURE_SCOPE.scopeId);
+    await userEvent.click(screen.getByTestId('feature-scope-save'));
+
+    await waitFor(() => {
+      expect(mockAddNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ text: 'Failed to update feature access.', type: 'error' }),
+      );
+    });
+    expect(screen.getByTestId('feature-scope-add-form')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /Scope ID/ })).toHaveValue(FEATURE_SCOPE.scopeId);
+  });
+
+  it('closes the create form on cancel without saving', async () => {
+    await act(async () => {
+      renderPanel(['document-generation-v3']);
+    });
+    await screen.findByText('document-generation-v3');
+
+    await userEvent.click(screen.getByTestId('create-feature-scope-button'));
+    await userEvent.click(screen.getByTestId('feature-scope-cancel'));
+
+    expect(screen.queryByTestId('feature-scope-add-form')).not.toBeInTheDocument();
+    expect(mockUpsertFeatureScope).not.toHaveBeenCalled();
+    expect(mockFetchFeatureScopes).toHaveBeenCalledTimes(1);
   });
 
   it('toggles feature-scope status in place', async () => {

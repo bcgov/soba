@@ -108,7 +108,7 @@ function JobFilterForm({ filters, typeOptions, onSearch, onClear }: JobFilterFor
 
   return (
     <Form
-      className="d-flex align-items-start gap-3 flex-wrap mb-3"
+      className={styles.filterBarTop}
       onSubmit={(event) => {
         event.preventDefault();
         if (!valid) return;
@@ -150,7 +150,7 @@ function JobFilterForm({ filters, typeOptions, onSearch, onClear }: JobFilterFor
           data-testid={`jobs-${field}-filter`}
         />
       ))}
-      <div className="d-flex gap-2 align-self-end">
+      <div className={styles.buttonRow}>
         <Button type="submit" variant="primary" isDisabled={!valid} data-testid="jobs-search">
           {dict.general.search}
         </Button>

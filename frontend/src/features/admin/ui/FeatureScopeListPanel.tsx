@@ -12,11 +12,13 @@ import { useKeycloak } from '@/lib/hooks/useKeycloak';
 import { useDictionary } from '@/app/[lang]/Providers';
 import { useNotificationStore } from '@/lib/hooks/useNotificationStore';
 import { getLocaleFromPath } from '@/src/shared/util/locale';
+import { TabFormSection } from '@/src/features/workspaces/ui/TabForm';
 import { useFeatureScopes, useFeatureScopeWriter } from '../data/useAdminData';
 import { FEATURE_SCOPES_LIST_QUERY } from '@/src/shared/list/listQueryMemory';
 import { useListQuery } from '@/src/shared/list/useListQuery';
 import { useDataTable } from '@/src/shared/list/useDataTable';
 import type { FeatureScopeItem, FeatureScopeStatus } from '@/src/types/admin';
+import { FeatureScopeForm } from './FeatureScopePanel';
 import styles from './AdminPanel.module.css';
 
 type FeatureScopeListPanelProps = {
@@ -37,6 +39,7 @@ export function FeatureScopeListPanel({
 
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<FeatureScopeItem | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const query = useListQuery(FEATURE_SCOPES_LIST_QUERY);
   const scopes = useFeatureScopes(scopedFeatureCodes, {
@@ -119,7 +122,7 @@ export function FeatureScopeListPanel({
         sortField: 'featureCode',
         width: '40%',
         render: (featureScope) => (
-          <span className="d-inline-flex flex-column">
+          <span className={styles.cellStack}>
             <span>{featureScope.featureCode}</span>
             <SecondaryText>{featureScope.id}</SecondaryText>
           </span>
@@ -192,7 +195,7 @@ export function FeatureScopeListPanel({
           variant="primary"
           isDisabled={scopedFeatureCodes.length === 0}
           data-testid="create-feature-scope-button"
-          onPress={() => router.push(`/${locale}/admin/feature-scopes/create`)}
+          onPress={() => setCreating((open) => !open)}
         >
           {dictScopes.create}
         </Button>
@@ -213,6 +216,15 @@ export function FeatureScopeListPanel({
           caption={dictScopes.heading}
           keyExtractor={(featureScope) => featureScope.id}
         />
+      )}
+      {creating && scopedFeatureCodes.length > 0 && (
+        <TabFormSection heading={dictScopes.createHeading} testId="feature-scope-add-form">
+          <FeatureScopeForm
+            scopedFeatureCodes={scopedFeatureCodes}
+            featureScope={null}
+            onDone={() => setCreating(false)}
+          />
+        </TabFormSection>
       )}
       <ConfirmModal
         show={confirmDelete !== null}

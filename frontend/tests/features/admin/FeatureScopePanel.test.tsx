@@ -35,7 +35,7 @@ vi.mock('next/navigation', async () => {
   return {
     ...(actual as Record<string, unknown>),
     useRouter: () => ({ push: mockPush }),
-    usePathname: () => '/en/admin/feature-scopes/create',
+    usePathname: () => '/en/admin/feature-scopes/11111111-1111-4111-8111-111111111111',
     useSearchParams: () => new URLSearchParams(''),
   };
 });
@@ -124,25 +124,6 @@ describe('FeatureScopePanel', () => {
     mockUpsertFeatureScope.mockResolvedValue(undefined);
   });
 
-  it('creates a feature scope and returns to the feature access table', async () => {
-    await renderPanel({ scopedFeatureCodes: ['document-generation-v3'] });
-    // The page heading belongs to PageLayout.
-    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
-
-    await userEvent.type(screen.getByRole('textbox'), SCOPE_ID);
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => {
-      expect(mockUpsertFeatureScope).toHaveBeenCalledWith('token', {
-        featureCode: 'document-generation-v3',
-        scopeType: 'workspace',
-        scopeId: SCOPE_ID,
-        status: 'active',
-      });
-    });
-    expect(mockPush).toHaveBeenCalledWith('/en/admin/feature-scopes?from=nav');
-  });
-
   it('loads an existing feature scope for manage mode', async () => {
     await renderPanel({
       scopedFeatureCodes: ['document-generation-v3'],
@@ -207,6 +188,7 @@ describe('FeatureScopePanel', () => {
         status: 'inactive',
       });
     });
+    expect(mockPush).toHaveBeenCalledWith('/en/admin/feature-scopes?from=nav');
   });
 
   // Without the record the form would post its defaults, scoping a feature nobody asked for.
@@ -279,7 +261,11 @@ describe('FeatureScopePanel', () => {
   });
 
   it('returns to the table when cancelled', async () => {
-    await renderPanel({ scopedFeatureCodes: ['document-generation-v3'] });
+    await renderPanel({
+      scopedFeatureCodes: ['document-generation-v3'],
+      featureScopeId: FEATURE_SCOPE_ID,
+    });
+    await screen.findByDisplayValue(SCOPE_ID);
 
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
@@ -287,10 +273,11 @@ describe('FeatureScopePanel', () => {
   });
 
   it('does not call the API when no scoped features are available', async () => {
-    await renderPanel({ scopedFeatureCodes: [] });
+    await renderPanel({ scopedFeatureCodes: [], featureScopeId: FEATURE_SCOPE_ID });
 
     expect(screen.getByTestId('feature-scope-none')).toBeInTheDocument();
     expect(mockFetchFeatureScope).not.toHaveBeenCalled();
     expect(mockUpsertFeatureScope).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('feature-scope-load-error')).not.toBeInTheDocument();
   });
 });

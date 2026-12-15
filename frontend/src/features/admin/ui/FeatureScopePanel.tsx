@@ -27,18 +27,21 @@ type FeatureScopeFormProps = {
   scopedFeatureCodes: string[];
   /** The record being edited, or null to create one. Seeds the fields on mount. */
   featureScope: FeatureScopeItem | null;
+  /** Called on cancel or after a successful save. */
+  onDone: () => void;
 };
 
-function FeatureScopeForm({ scopedFeatureCodes, featureScope }: Readonly<FeatureScopeFormProps>) {
+export function FeatureScopeForm({
+  scopedFeatureCodes,
+  featureScope,
+  onDone,
+}: Readonly<FeatureScopeFormProps>) {
   const isEdit = featureScope !== null;
   const dict = useDictionary();
   const dictScopes = dict.admin.featureScopes;
   const { token } = useKeycloak();
   const { addNotification } = useNotificationStore();
   const scopeWriter = useFeatureScopeWriter();
-  const router = useRouter();
-  const pathname = usePathname();
-  const locale = getLocaleFromPath(pathname);
 
   const [featureCode, setFeatureCode] = useState(
     featureScope?.featureCode ?? scopedFeatureCodes[0] ?? '',
@@ -52,10 +55,6 @@ function FeatureScopeForm({ scopedFeatureCodes, featureScope }: Readonly<Feature
 
   const valid = UUID_PATTERN.test(scopeId.trim()) && featureCode.trim() !== '';
 
-  const handleCancel = useCallback(() => {
-    router.push(navLink(`/${locale}/admin/feature-scopes`));
-  }, [router, locale]);
-
   const handleSubmit = useCallback(async () => {
     if (!token || !valid) return;
     setSaving(true);
@@ -67,7 +66,7 @@ function FeatureScopeForm({ scopedFeatureCodes, featureScope }: Readonly<Feature
         status,
       });
       addNotification({ text: dictScopes.saveSuccess, type: 'success' });
-      router.push(navLink(`/${locale}/admin/feature-scopes`));
+      onDone();
     } catch (cause) {
       addNotification({ text: dictScopes.saveError, type: 'error', consoleError: cause });
     } finally {
@@ -81,8 +80,7 @@ function FeatureScopeForm({ scopedFeatureCodes, featureScope }: Readonly<Feature
     scopeId,
     status,
     scopeWriter,
-    router,
-    locale,
+    onDone,
     addNotification,
     dictScopes.saveSuccess,
     dictScopes.saveError,
@@ -167,7 +165,7 @@ function FeatureScopeForm({ scopedFeatureCodes, featureScope }: Readonly<Feature
           variant="secondary"
           isDisabled={saving}
           data-testid="feature-scope-cancel"
-          onPress={handleCancel}
+          onPress={onDone}
         >
           {dictScopes.cancel}
         </Button>
@@ -179,19 +177,22 @@ function FeatureScopeForm({ scopedFeatureCodes, featureScope }: Readonly<Feature
 type FeatureScopePanelProps = {
   /** Feature codes with `scoped` availability, resolved server-side from `/meta/features`. */
   scopedFeatureCodes: string[];
-  featureScopeId?: string;
+  featureScopeId: string;
 };
 
+/** The Manage page for one feature scope. New scopes are created under the list instead. */
 export function FeatureScopePanel({
   scopedFeatureCodes,
   featureScopeId,
 }: Readonly<FeatureScopePanelProps>) {
-  const isEdit = featureScopeId !== undefined;
   const dict = useDictionary();
   const dictScopes = dict.admin.featureScopes;
   const { authenticated } = useKeycloak();
   const { isSobaAdmin, initializing } = useIsSobaAdmin();
   const { addNotification } = useNotificationStore();
+  const router = useRouter();
+  const pathname = usePathname();
+  const locale = getLocaleFromPath(pathname);
 
   const reportLoadError = useCallback(
     (cause: unknown) => {
@@ -238,7 +239,7 @@ export function FeatureScopePanel({
         />
       ) : null}
       {/* Editing without the record would post the empty form as a new scope. */}
-      {!unavailable && isEdit && featureScope === null ? (
+      {!unavailable && featureScope === null ? (
         <InlineAlert
           description={dictScopes.loadError}
           title={dictScopes.manageHeading}
@@ -246,11 +247,11 @@ export function FeatureScopePanel({
           data-testid="feature-scope-load-error"
         />
       ) : null}
-      {!unavailable && (!isEdit || featureScope !== null) ? (
+      {!unavailable && featureScope !== null ? (
         <FeatureScopeForm
-          key={featureScope?.id ?? 'create'}
           scopedFeatureCodes={scopedFeatureCodes}
           featureScope={featureScope}
+          onDone={() => router.push(navLink(`/${locale}/admin/feature-scopes`))}
         />
       ) : null}
     </div>

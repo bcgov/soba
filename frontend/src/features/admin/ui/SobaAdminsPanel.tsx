@@ -108,7 +108,7 @@ export function SobaAdminsPanel() {
         sortField: 'displayLabel',
         width: '40%',
         render: (admin) => (
-          <span className="d-inline-flex flex-column">
+          <span className={styles.cellStack}>
             <span>{admin.displayLabel ?? dictAdmin.admins.unknownUser}</span>
             <SecondaryText>{admin.userId}</SecondaryText>
           </span>
@@ -155,7 +155,7 @@ export function SobaAdminsPanel() {
           testIdPrefix="admins"
         />
         <Form
-          className="d-flex align-items-end gap-3"
+          className={styles.inlineForm}
           onSubmit={(event) => {
             event.preventDefault();
             handleAdd().catch(() => undefined);
