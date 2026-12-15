@@ -40,9 +40,9 @@ export function createDb<TSchema extends Record<string, unknown>>(
   db.transaction = async (run, options) => {
     const client = await pool.connect();
     let runError: unknown;
-    let reusable = false;
+    let failure: Error | true | undefined;
     try {
-      const result = await drizzle(client, config).transaction(async (tx) => {
+      return await drizzle(client, config).transaction(async (tx) => {
         try {
           return await run(tx);
         } catch (err) {
@@ -50,15 +50,17 @@ export function createDb<TSchema extends Record<string, unknown>>(
           throw err;
         }
       }, options);
-      reusable = true;
-      return result;
     } catch (err) {
       // drizzle rethrows the callback's error only after `rollback` succeeds. Any other error is from
-      // `begin`, `commit` or `rollback`, and can leave a transaction open on the connection.
-      reusable = err === runError;
+      // `begin`, `commit` or `rollback`, and can leave a transaction open on the connection, so the
+      // connection is closed. The driver's error goes with it, to say whether the connection was lost.
+      if (err !== runError) {
+        const cause = (err as { cause?: unknown } | undefined)?.cause;
+        failure = cause instanceof Error ? cause : true;
+      }
       throw err;
     } finally {
-      client.release(!reusable);
+      client.release(failure);
     }
   };
   return db;

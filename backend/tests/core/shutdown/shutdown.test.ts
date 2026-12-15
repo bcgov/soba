@@ -19,6 +19,9 @@ const status = (url: string, agent: http.Agent | false = false) =>
       .on('error', reject);
   });
 
+// Refused once the server has closed, or reset when it closes as the connection arrives.
+const NOT_SERVED = /ECONNREFUSED|ECONNRESET/;
+
 interface Line {
   msg: string;
   level: number;
@@ -101,7 +104,7 @@ describe('handleProcessEnd', () => {
       await until('slow request started');
       await status(urls.main + route);
       await until('Shutting down');
-      await expect(status(urls.main)).rejects.toThrow('ECONNREFUSED');
+      await expect(status(urls.main)).rejects.toThrow(NOT_SERVED);
       child.stdin!.write('finish');
       await expect(slow).resolves.toBe(200);
 
@@ -127,8 +130,21 @@ describe('handleProcessEnd', () => {
     await until('Shutting down');
     child.stdin!.write('finish');
     await expect(slow).resolves.toBe(200);
-    await expect(busy).rejects.toThrow('ECONNREFUSED');
+    await expect(busy).rejects.toThrow(NOT_SERVED);
     await expect(exit).resolves.toBe(1);
+    expect(messages()).toContain('pool ended');
+  });
+
+  // Node keeps a finished request's connection open for its keep-alive timeout, 5 seconds.
+  it('closes a connection kept open once the request on it ends', async () => {
+    await start({ timeoutMs: 2000 });
+    const slow = status(`${urls.main}/slow`, new http.Agent({ keepAlive: true }));
+    await until('slow request started');
+    child.kill('SIGINT');
+    await until('Shutting down');
+    child.stdin!.write('finish');
+    await expect(slow).resolves.toBe(200);
+    await expect(exit).resolves.toBe(0);
     expect(messages()).toContain('pool ended');
   });
 

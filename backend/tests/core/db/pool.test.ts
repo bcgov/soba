@@ -121,6 +121,7 @@ describe('a database pool', () => {
   // A connection that is not given back holds its place in the pool for good.
   it.each([
     ['begin', 'drop', 'resolve'],
+    ['begin', 'terminate', 'resolve'],
     ['begin', 'ignore', 'resolve'],
     ['commit', 'ignore', 'resolve'],
     ['rollback', 'ignore', 'reject'],
@@ -134,5 +135,7 @@ describe('a database pool', () => {
     }
     await db.execute(sql`select 1`);
     expect(postgres.connections()).toBe(failures + 1);
+    // A statement that timed out is not a lost connection.
+    expect(log.warn).toHaveBeenCalledTimes(reply === 'ignore' ? 0 : failures);
   });
 });

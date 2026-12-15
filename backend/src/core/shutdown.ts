@@ -12,14 +12,20 @@ interface ShutdownParts {
   log: Logger;
 }
 
+const IDLE_SWEEP_MS = 100;
+
 /**
- * Take no new connections, and close each open one after its next response. `close` alone ends only
- * the connections idle at that moment, so a busy one would keep the server open.
+ * Take no new connections, and close each open one once its requests are answered. `close` alone ends
+ * only the connections idle at that moment, and a connection kept open is idle only between requests.
  */
 const closeServer = (server: Server) =>
   new Promise<void>((resolve) => {
     server.prependListener('request', (_req, res) => res.setHeader('Connection', 'close'));
-    server.close(() => resolve());
+    const sweep = setInterval(() => server.closeIdleConnections(), IDLE_SWEEP_MS);
+    server.close(() => {
+      clearInterval(sweep);
+      resolve();
+    });
   });
 
 /**

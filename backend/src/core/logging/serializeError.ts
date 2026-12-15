@@ -9,14 +9,16 @@ export function serializeError(err: Error): SerializedError {
   const logged = pino.stdSerializers.err(err);
   // pino hands back a value that is not an error as it is.
   if ((logged as unknown) === err) return logged;
-  for (let e: unknown = err, depth = 0; e != null && depth < 5; depth++) {
+  // pino follows the whole chain of causes, stopping only at one it has seen.
+  const seen = new Set<unknown>();
+  for (let e: unknown = err; e != null && !seen.has(e); e = (e as { cause?: unknown }).cause) {
+    seen.add(e);
     if (e instanceof DrizzleQueryError) {
       const params = `\nparams: ${e.params}`;
       logged.message = logged.message.replaceAll(params, '');
       logged.stack = logged.stack.replaceAll(params, '');
       delete logged.params;
     }
-    e = (e as { cause?: unknown }).cause;
   }
   return logged;
 }
