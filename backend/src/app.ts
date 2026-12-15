@@ -6,8 +6,8 @@ import { pool } from './core/db/client';
 import { log, startMemoryLog } from './core/logging';
 import { assertJobShutdownFits, getJobSettings, startJobs, stopJobs } from './core/jobs';
 import { assertAppLinkBases } from './core/appLinks';
+import { handleProcessEnd } from './core/shutdown';
 import { once } from 'node:events';
-import { setTimeout as delay } from 'node:timers/promises';
 import {
   logStartupHealth,
   logTempStorageSelfTest,
@@ -79,34 +79,11 @@ Promise.all([once(server, 'listening'), once(integrationServer, 'listening')]).t
   },
 );
 
-const closeServer = (target: typeof server) =>
-  new Promise<void>((resolve) => target.close(() => resolve()));
-
-let shuttingDown = false;
-
-/**
- * Node is PID 1 in the pod, so SIGTERM is ignored unless handled. On SIGTERM, keep serving for the
- * shutdown delay while routing moves off the pod, and drain jobs alongside; then stop serving, close
- * the pool and exit. SIGINT skips the delay. A second signal, or the shutdown timeout, exits at once.
- */
-const shutdown = (signal: NodeJS.Signals): void => {
-  if (shuttingDown) process.exit(1);
-  shuttingDown = true;
-  log.info({ signal }, 'Shutting down');
-  stopMemoryLog();
-  setTimeout(() => {
-    log.error({ timeoutMs: shutdownSettings.timeoutMs }, 'Shutdown timed out');
-    process.exit(1);
-  }, shutdownSettings.timeoutMs).unref();
-  const serveMs = signal === 'SIGTERM' ? shutdownSettings.delayMs : 0;
-  Promise.all([stopJobs(), delay(serveMs)])
-    .then(() => Promise.all([closeServer(server), closeServer(integrationServer)]))
-    .then(() => pool.end())
-    .then(() => process.exit(0))
-    .catch((err: unknown) => {
-      log.error({ err }, 'Shutdown failed');
-      process.exit(1);
-    });
-};
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
+handleProcessEnd({
+  servers: [server, integrationServer],
+  stopJobs,
+  stopMemoryLog,
+  pool,
+  settings: shutdownSettings,
+  log,
+});

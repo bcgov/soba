@@ -202,8 +202,9 @@ backend:
     sobaSystemSubject: soba-system
     # On SIGTERM the backend keeps serving for shutdownDelayMs, or until running jobs drain if that
     # takes longer (see jobs.drainMs), then closes the server and exits by shutdownTimeoutMs; keep
-    # that under the pod's 30 s grace period. "" uses the defaults in code (5000 and 28000).
-    shutdownDelayMs: ""
+    # that under the pod's 30 s grace period. OpenShift's router keeps sending requests to a
+    # stopping pod for about 12 s, so the delay is 15 s. "" uses the default in code (28000).
+    shutdownDelayMs: "15000"
     shutdownTimeoutMs: ""
     # Queued or running submission exports one form may have (default 2).
     submissionExportActiveLimit: ""

@@ -101,11 +101,11 @@ const run = async () => {
 // Pipeline performance fix: Revert if needed.
 
 // Exit explicitly: a handle left open, such as a log transport worker, would otherwise keep the
-// deploy hook running until its deadline.
+// deploy hook running until its deadline. A failure does not wait for the pool to end: drizzle's
+// migrator keeps its connection when `begin` fails, so the pool never would.
 run()
   .then(() => process.exit(0))
-  .catch(async (error) => {
+  .catch((error: unknown) => {
     console.error('Migration failed', error);
-    await pool.end();
     process.exit(1);
   });

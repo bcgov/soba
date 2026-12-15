@@ -1,5 +1,6 @@
 import pino from 'pino';
 import rTracer from 'cls-rtracer';
+import { serializeError } from './serializeError';
 
 /**
  * Correlation ID (request id) from CLS. Use this when building log payloads
@@ -25,6 +26,7 @@ const pinoOptions: pino.LoggerOptions = {
     ],
     censor: '[REDACTED]',
   },
+  serializers: { err: serializeError },
   mixin() {
     const requestId = getCorrelationId();
     return requestId != null ? { requestId } : {};
