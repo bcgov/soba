@@ -6,13 +6,11 @@ backend:
     issuer: https://aps-jwks-upstream-jwt.api.gov.bc.ca
     jwksUri: https://aps-jwks-upstream-jwt.api.gov.bc.ca/certs
     clientIdClaim: consumername
-    publicUrl: "https://soba-pr.api.gov.bc.ca/pr/{{ required \"global.prNumber is required\" .Values.global.prNumber }}/integrations/v2"
+    publicUrl: 'https://soba-pr.api.gov.bc.ca/pr/{{ required "global.prNumber is required" .Values.global.prNumber }}/integrations/v2'
   # Development data generator: on for PR review environments. Notifications send through notify-v1.
   # API keys issue through the APS issuer below.
   features:
     api-keys: "enabled"
-    confirmation-email-copy: "enabled"
-    confirmation-id-visibility: "enabled"
     confirmation-screen: "enabled"
     dev-data: "enabled"
     notifications: "enabled"

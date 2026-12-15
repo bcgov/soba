@@ -64,7 +64,7 @@ purge clears its tables itself.
 
 | file                                                 | role                                                                                                                                                                                                           |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `types.ts`                                           | `FormSettingsSection`: `id`, `weight`, optional `featureCode`, `scoped`, `Drawer`; `WorkspaceSettingsSection`: `id`, `weight`, optional `featureCode` (fixed only), `Drawer`                                    |
+| `types.ts`                                           | `FormSettingsSection`: `id`, `weight`, optional `featureCode`, `scoped`, `Drawer`; `WorkspaceSettingsSection`: `id`, `weight`, optional `featureCode` (fixed only), `Drawer`                                   |
 | `data/api.ts`, `data/useFormSettings.ts`             | generic read and save of a form's group by key                                                                                                                                                                 |
 | `data/useWorkspaceSettings.ts`                       | the same for a workspace's group; a save, or one refused with a 409, drops that group's cached form views. `useFreshWorkspaceSettings` reads the group anew for each caller that mounts, for the create dialog |
 | `data/useInheritingFormCount.ts`                     | how many forms use a group's workspace values, read anew for each confirmation before a workspace goes Public                                                                                                  |
@@ -119,24 +119,31 @@ Each action reads and saves under the key `post-submission/<code>` through `useF
 
 ### Confirmation Screen card: `frontend/src/features/confirmation-screen/`
 
-The tab also holds a Confirmation Screen card: whether the confirmation screen shows the
-Confirmation ID, and whether submitters can email themselves a copy of their confirmation. Both are
-on by default. It is not a post-submission action: it is the `confirmation` settings group, read and
-saved through `useFormSettings` and `useWorkspaceSettings` like any other. The group has a feature,
-`confirmation-screen`, and each setting has its own on top of it, `confirmation-id-visibility` and
-`confirmation-email-copy`; `CONFIRMATION_SETTING_FEATURES` in lib names them. The card shows where at
-least one setting is available, with only those settings, and notes when notifications are off,
-since copies are not sent without them. A setting whose feature is off has its default effect, and a
-save keeps its stored value. The tabs pass the card to `PostSubmissionActions` as an extra drawer, so
-it shows even when the actions are off.
+The tab also holds a Confirmation Screen card with five settings:
 
-| file                                     | role                                                                        |
-| ---------------------------------------- | --------------------------------------------------------------------------- |
-| `data/useConfirmationScreenAvailable.ts` | which settings the card can show for a workspace or form, and notifications |
-| `ui/ConfirmationSettingControls.tsx`     | the checkboxes, one per available setting, with help text                   |
-| `ui/FormConfirmationDrawer.tsx`          | a form's drawer: inherit the workspace's settings or set its own            |
-| `ui/WorkspaceConfirmationDrawer.tsx`     | a workspace's drawer, the default for its forms                             |
-| `ui/confirmationDrawers.ts`              | the card as the tab's extra drawer, or none                                 |
+- `showConfirmationId`: Show the Confirmation ID on the confirmation screen.
+- `showSubmissionAnswers`: Show submitted answers on the confirmation screen.
+- `allowSubmitterEmailCopy`: Allow submitters to request an email containing their Confirmation ID and applicable submission links, but never their answers.
+- `allowSubmitterPrint`: Allow submitters to print their submission.
+- `allowSubmissionUrlSharing`: On public forms, allow anyone with the URL to view a completed submission.
+
+The card is not a post-submission action: it is the confirmation settings group, read and saved through `useFormSettings` and `useWorkspaceSettings` like any other.
+
+All five settings are controlled by the single `confirmation-screen` feature flag. The individual `confirmation-id-visibility` and `confirmation-email-copy` feature flags have been removed. The card is available when `confirmation-screen` is enabled, and all five checkboxes are displayed together.
+
+The email copy setting displays a notice when notifications are disabled, since copies are sent only while the `notifications` feature is enabled.
+
+A signed-in requester receives a submission link in their email copy and, on a non-public form, a link to their past submissions. An anonymous requester on a public form receives a submission link only when `allowSubmissionUrlSharing` is enabled. Submission answers are never included in email copies.
+
+The tabs pass the card to `PostSubmissionActions` as an extra drawer, so it shows even when post-submission actions are disabled.
+
+| file                                     | role                                                                                           |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `data/useConfirmationScreenAvailable.ts` | checks whether `confirmation-screen` and `notifications` are available for a workspace or form |
+| `ui/ConfirmationSettingControls.tsx`     | renders all five confirmation settings with labels, help text and a notifications-off notice   |
+| `ui/FormConfirmationDrawer.tsx`          | a form's drawer: inherit the workspace's settings or set its own                               |
+| `ui/WorkspaceConfirmationDrawer.tsx`     | a workspace's drawer, the default for its forms                                                |
+| `ui/confirmationDrawers.ts`              | the card as the tab's extra drawer, or none                                                    |
 
 Its text lives under `postSubmission.confirmationScreen`. The send itself is described in
 [notifications.md](notifications.md).
