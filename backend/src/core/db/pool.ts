@@ -5,6 +5,19 @@ import type { Logger } from 'pino';
 
 type PgError = Error & { code?: string; severity?: string };
 
+/** How each watched pool logs a lost connection, once. */
+const logLostOn = new WeakMap<Pool, (client: PoolClient, err: PgError) => void>();
+
+/** The fatal database error in `err` or its causes. A fatal error always closes the connection. */
+function fatalIn(err: unknown): PgError | undefined {
+  const seen = new Set<unknown>();
+  for (let e: unknown = err; e instanceof Error && !seen.has(e); e = e.cause) {
+    seen.add(e);
+    if ((e as PgError).severity === 'FATAL') return e;
+  }
+  return undefined;
+}
+
 /**
  * Logs each connection the database side closes. Node exits on an `error` event nobody listens for,
  * and pg-pool listens only while a client is idle. node-pg has failed the client's queries by then,
@@ -18,11 +31,13 @@ export function watchPoolErrors(pool: Pool, log: Pick<Logger, 'warn'>): void {
     lost.add(client);
     log.warn({ error: err.message, code: err.code }, 'Database connection lost');
   };
+  logLostOn.set(pool, logLost);
   pool.on('connect', (client) => client.on('error', (err: PgError) => logLost(client, err)));
   // A query running when the server closes the connection gets the server's message in place of an
-  // `error` event, and releases the client with it. A fatal error always closes the connection.
-  pool.on('release', (err: PgError | undefined, client) => {
-    if (err?.severity === 'FATAL') logLost(client, err);
+  // `error` event, and releases the client with it.
+  pool.on('release', (err: unknown, client) => {
+    const fatal = fatalIn(err);
+    if (fatal) logLost(client, fatal);
   });
   // pg-pool emits an idle client's error here as well, once the listener above has logged it.
   pool.on('error', () => undefined);
@@ -39,28 +54,34 @@ export function createDb<TSchema extends Record<string, unknown>>(
   const db = drizzle(pool, config);
   db.transaction = async (run, options) => {
     const client = await pool.connect();
+    // Log a lost connection with the database's message as soon as it arrives. The closed socket
+    // follows, and the `rollback` drizzle sends fails with that.
+    const noteLost = (err: unknown) => {
+      const fatal = fatalIn(err);
+      if (fatal) logLostOn.get(pool)?.(client, fatal);
+    };
     let runError: unknown;
-    let failure: Error | true | undefined;
+    let reusable = false;
     try {
-      return await drizzle(client, config).transaction(async (tx) => {
+      const result = await drizzle(client, config).transaction(async (tx) => {
         try {
           return await run(tx);
         } catch (err) {
           runError = err;
+          noteLost(err);
           throw err;
         }
       }, options);
+      reusable = true;
+      return result;
     } catch (err) {
       // drizzle rethrows the callback's error only after `rollback` succeeds. Any other error is from
-      // `begin`, `commit` or `rollback`, and can leave a transaction open on the connection, so the
-      // connection is closed. The driver's error goes with it, to say whether the connection was lost.
-      if (err !== runError) {
-        const cause = (err as { cause?: unknown } | undefined)?.cause;
-        failure = cause instanceof Error ? cause : true;
-      }
+      // `begin`, `commit` or `rollback`, and can leave a transaction open on the connection.
+      reusable = err === runError;
+      noteLost(err);
       throw err;
     } finally {
-      client.release(failure);
+      client.release(!reusable);
     }
   };
   return db;

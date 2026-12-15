@@ -4,6 +4,8 @@ import { createDb, watchPoolErrors } from '../../../src/core/db/pool';
 import { startFakePostgres } from './fakePostgres';
 
 const MAX = 2;
+const TERMINATED = { error: 'terminating connection due to administrator command', code: '57P01' };
+const DROPPED = { error: 'Connection terminated unexpectedly', code: undefined };
 
 // node-pg, pg-pool and drizzle are real; only the server they talk to is not Postgres.
 describe('a database pool', () => {
@@ -35,16 +37,8 @@ describe('a database pool', () => {
   });
 
   describe.each([
-    [
-      'terminated by the server',
-      () => postgres.terminateAll(),
-      { error: 'terminating connection due to administrator command', code: '57P01' },
-    ],
-    [
-      'dropped without a message',
-      () => postgres.dropAll(),
-      { error: 'Connection terminated unexpectedly', code: undefined },
-    ],
+    ['terminated by the server', () => postgres.terminateAll(), TERMINATED],
+    ['dropped without a message', () => postgres.dropAll(), DROPPED],
   ])('when a connection is %s', (_label, close, logged) => {
     const loseConnection = async () => {
       // Not `events.once`, which rejects on the `error` that comes first.
@@ -76,14 +70,23 @@ describe('a database pool', () => {
     });
   });
 
-  it.each(['drop', 'terminate'] as const)(
-    'fails the query running on a lost connection, and logs one line (%s)',
-    async (reply) => {
+  it.each([
+    ['on its own', 'drop', DROPPED],
+    ['on its own', 'terminate', TERMINATED],
+    ['in a transaction', 'drop', DROPPED],
+    ['in a transaction', 'terminate', TERMINATED],
+  ] as const)(
+    'fails a statement %s whose connection is lost, and logs one line (%s)',
+    async (where, reply, logged) => {
       const db = open();
       postgres.replyTo('select 1', reply);
-      await expect(db.execute(sql`select 1`)).rejects.toThrow();
+      const statement =
+        where === 'on its own'
+          ? db.execute(sql`select 1`)
+          : db.transaction((tx) => tx.execute(sql`select 1`));
+      await expect(statement).rejects.toThrow();
       await db.execute(sql`select 2`);
-      expect(log.warn).toHaveBeenCalledTimes(1);
+      expect(log.warn.mock.calls).toEqual([[logged, 'Database connection lost']]);
       expect(postgres.connections()).toBe(2);
     },
   );
@@ -120,22 +123,28 @@ describe('a database pool', () => {
 
   // A connection that is not given back holds its place in the pool for good.
   it.each([
-    ['begin', 'drop', 'resolve'],
-    ['begin', 'terminate', 'resolve'],
-    ['begin', 'ignore', 'resolve'],
-    ['commit', 'ignore', 'resolve'],
-    ['rollback', 'ignore', 'reject'],
-  ] as const)('closes the connection when %s fails (%s)', async (statement, reply, outcome) => {
-    const db = open({ query_timeout: 50 });
-    postgres.replyTo(statement, reply);
-    const failures = MAX + 1;
-    for (let i = 0; i < failures; i++) {
-      const run = () => (outcome === 'reject' ? Promise.reject(new Error('refused')) : undefined);
-      await expect(db.transaction(async () => run())).rejects.toThrow();
-    }
-    await db.execute(sql`select 1`);
-    expect(postgres.connections()).toBe(failures + 1);
+    ['begin', 'drop', 'resolve', DROPPED],
+    ['begin', 'terminate', 'resolve', TERMINATED],
     // A statement that timed out is not a lost connection.
-    expect(log.warn).toHaveBeenCalledTimes(reply === 'ignore' ? 0 : failures);
-  });
+    ['begin', 'ignore', 'resolve', undefined],
+    ['commit', 'ignore', 'resolve', undefined],
+    ['rollback', 'ignore', 'reject', undefined],
+  ] as const)(
+    'closes the connection when %s fails (%s)',
+    async (statement, reply, outcome, logged) => {
+      const db = open({ query_timeout: 50 });
+      postgres.replyTo(statement, reply);
+      const failures = MAX + 1;
+      for (let i = 0; i < failures; i++) {
+        const run = () => (outcome === 'reject' ? Promise.reject(new Error('refused')) : undefined);
+        await expect(db.transaction(async () => run())).rejects.toThrow();
+      }
+      await db.execute(sql`select 1`);
+      expect(postgres.connections()).toBe(failures + 1);
+      const lines = logged
+        ? Array.from({ length: failures }, () => [logged, 'Database connection lost'])
+        : [];
+      expect(log.warn.mock.calls).toEqual(lines);
+    },
+  );
 });

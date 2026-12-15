@@ -41,7 +41,15 @@ describe('serializeError', () => {
     ['a failed query', failedQuery()],
     ['an error caused by one', new Error('Could not save', { cause: failedQuery() })],
     ['an error eight causes above one', wrapped(failedQuery(), 8)],
-  ])('logs %s without its parameters', (_label, err) => {
+    [
+      'a failed query with none, caused by one with some',
+      new DrizzleQueryError('commit', [], failedQuery()),
+    ],
+    [
+      'a failed query caused by one whose parameters begin with its own',
+      new DrizzleQueryError(QUERY, [VALUE], failedQuery()),
+    ],
+  ])('leaves query parameters out of %s', (_label, err) => {
     const line = logged(err);
     expect(JSON.stringify(line)).not.toContain(VALUE);
     expect(JSON.stringify(line)).not.toContain('two');
