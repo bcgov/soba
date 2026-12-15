@@ -123,9 +123,11 @@ it('reads the request and the submission as the requester, and sends one email t
     actorId: 'public-user',
     idpCode: 'public',
   });
-  for (const code of ['confirmation-screen', 'confirmation-email-copy']) {
-    expect(mockFeature).toHaveBeenCalledWith(code, { workspaceId: 'ws1', formId: 'f1' });
-  }
+  expect(mockFeature).toHaveBeenCalledWith('confirmation-screen', {
+    workspaceId: 'ws1',
+    formId: 'f1',
+  });
+  expect(mockFeature).toHaveBeenCalledTimes(1);
   expect(emails.map((email) => email.recipients.to)).toEqual([[ADDRESS]]);
   expect(emails[0].content.subject).toContain('Permit application');
   expect(emails[0].content.body).toContain('<strong>K7M2Q9XA</strong>');
@@ -139,21 +141,49 @@ it('attributes a re-run to whoever ran the job again', async () => {
   await expect(actor()).resolves.toBe('admin-1');
 });
 
-// Anyone with the link can open the public user's submission, so only a signed-in requester gets
-// links; past submissions only on a form that is not public.
 it.each([
-  ['the public user on a public form', 'public', 'public', false, false],
-  ['a requester with no provider', null, 'public', false, false],
-  ['a signed-in requester on a public form', 'idir', 'public', true, false],
-  ['a signed-in requester on a protected form', 'idir', 'protected', true, true],
-] as const)('links for %s', async (_label, idpCode, audienceMode, submissionLinked, pastLinked) => {
-  mockRequest.mockResolvedValue({ ...REQUEST, idpCode });
-  mockRead.mockResolvedValue(submitted({ audienceMode }));
-  await run();
-  const { body } = emails[0].content;
-  expect(body.includes('href="https://forms.example/en/submission/s1"')).toBe(submissionLinked);
-  expect(body.includes('/en/my-submissions')).toBe(pastLinked);
-});
+  ['anonymous, sharing disabled', 'public', 'public', false, false, false],
+  ['anonymous, sharing enabled', 'public', 'public', true, true, false],
+  ['no provider, sharing disabled', null, 'public', false, false, false],
+  ['no provider, sharing enabled', null, 'public', true, true, false],
+  ['signed-in, public form, sharing disabled', 'idir', 'public', false, true, false],
+  ['signed-in, public form, sharing enabled', 'idir', 'public', true, true, false],
+  ['signed-in, protected form, sharing disabled', 'idir', 'members', false, true, true],
+  ['signed-in, protected form, sharing enabled', 'idir', 'members', true, true, true],
+] as const)(
+  'includes the correct links for %s',
+  async (
+    _label,
+    idpCode,
+    audienceMode,
+    allowSubmissionUrlSharing,
+    submissionLinked,
+    pastLinked,
+  ) => {
+    mockRequest.mockResolvedValue({ ...REQUEST, idpCode });
+
+    mockRead.mockResolvedValue(
+      submitted({
+        audienceMode,
+        allowSubmissionUrlSharing,
+      }),
+    );
+
+    await run();
+
+    const { body } = emails[0].content;
+
+    for (const language of ['en', 'fr']) {
+      expect(body.includes(`href="https://forms.example/${language}/submission/s1"`)).toBe(
+        submissionLinked,
+      );
+
+      expect(body.includes(`href="https://forms.example/${language}/my-submissions"`)).toBe(
+        pastLinked,
+      );
+    }
+  },
+);
 
 // What the request checked may have changed while the job waited.
 it.each([
@@ -186,7 +216,6 @@ it.each([
     () => featureOff('confirmation-screen'),
     EMAIL_COPY_TURNED_OFF,
   ],
-  ['email copy was turned off', () => featureOff('confirmation-email-copy'), EMAIL_COPY_TURNED_OFF],
 ])('ends cancelled without sending when %s', async (_label, arrange, reason) => {
   arrange();
   await expect(run()).rejects.toThrow(new JobCancelledError(reason));

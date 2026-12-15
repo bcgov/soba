@@ -122,6 +122,22 @@ describe('GET /submit/submissions/:id canEmailCopy', () => {
     expect(res.body.canEmailCopy).toBe(false);
     expect(mockAvailable).not.toHaveBeenCalled();
   });
+
+  it('does not offer an email copy when confirmation-screen is disabled', async () => {
+    mockRead.mockResolvedValue(submittedWithCopy());
+
+    mockAvailable.mockResolvedValue(false);
+
+    const res = await signedIn().get(`${BASE}/s1`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.canEmailCopy).toBe(false);
+
+    expect(mockAvailable).toHaveBeenCalledWith({
+      workspaceId: 'ws1',
+      formId: 'f1',
+    });
+  });
 });
 
 describe('GET /submit/submissions/:id showConfirmationId', () => {
@@ -137,21 +153,29 @@ describe('GET /submit/submissions/:id showConfirmationId', () => {
     mockRead.mockResolvedValue(hidden());
     const res = await anonymous().get(`${BASE}/s1`);
     expect(res.body.showConfirmationId).toBe(false);
-    for (const code of ['confirmation-screen', 'confirmation-id-visibility']) {
-      expect(mockFeature).toHaveBeenCalledWith(code, { workspaceId: 'ws1', formId: 'f1' });
-    }
+
+    expect(mockFeature).toHaveBeenCalledWith('confirmation-screen', {
+      workspaceId: 'ws1',
+      formId: 'f1',
+    });
+    expect(mockFeature).toHaveBeenCalledTimes(1);
   });
 
-  // A setting whose feature is off has its default effect, whatever is stored.
-  it.each(['confirmation-screen', 'confirmation-id-visibility'])(
-    'shows it while %s is off',
-    async (code) => {
-      mockRead.mockResolvedValue(hidden());
-      mockFeature.mockImplementation((feature) => Promise.resolve(feature !== code));
-      const res = await signedIn().get(`${BASE}/s1`);
-      expect(res.body.showConfirmationId).toBe(true);
-    },
-  );
+  // When confirmation-screen is off, the Confirmation ID remains visible.
+  it('shows the Confirmation ID when confirmation-screen is disabled', async () => {
+    mockRead.mockResolvedValue(hidden());
+    mockFeature.mockResolvedValue(false);
+
+    const res = await signedIn().get(`${BASE}/s1`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.showConfirmationId).toBe(true);
+
+    expect(mockFeature).toHaveBeenCalledWith('confirmation-screen', {
+      workspaceId: 'ws1',
+      formId: 'f1',
+    });
+  });
 });
 
 describe('POST /submit/submissions/:id/email-copy', () => {
@@ -165,9 +189,11 @@ describe('POST /submit/submissions/:id/email-copy', () => {
     const res = await emailCopy(signedIn);
     expect(res.status).toBe(202);
     expect(res.text).toBe('');
-    for (const code of ['confirmation-screen', 'confirmation-email-copy']) {
-      expect(mockFeature).toHaveBeenCalledWith(code, { workspaceId: 'ws1', formId: 'f1' });
-    }
+    expect(mockFeature).toHaveBeenCalledWith('confirmation-screen', {
+      workspaceId: 'ws1',
+      formId: 'f1',
+    });
+    expect(mockFeature).toHaveBeenCalledTimes(1);
     expect(mockQueue).toHaveBeenCalledTimes(1);
     expect(mockQueue).toHaveBeenCalledWith(
       {
@@ -209,16 +235,20 @@ describe('POST /submit/submissions/:id/email-copy', () => {
     expect(mockQueue).not.toHaveBeenCalled();
   });
 
-  it.each(['confirmation-screen', 'confirmation-email-copy'])(
-    'answers 404 where %s is off, as if the route did not exist',
-    async (code) => {
-      mockRead.mockResolvedValue(submittedWithCopy());
-      mockFeature.mockImplementation((feature) => Promise.resolve(feature !== code));
-      const res = await emailCopy(signedIn);
-      expect(res.status).toBe(404);
-      expect(mockQueue).not.toHaveBeenCalled();
-    },
-  );
+  it('answers 404 when confirmation-screen is disabled', async () => {
+    mockRead.mockResolvedValue(submittedWithCopy());
+    mockFeature.mockResolvedValue(false);
+
+    const res = await emailCopy(signedIn);
+
+    expect(res.status).toBe(404);
+    expect(mockQueue).not.toHaveBeenCalled();
+
+    expect(mockFeature).toHaveBeenCalledWith('confirmation-screen', {
+      workspaceId: 'ws1',
+      formId: 'f1',
+    });
+  });
 
   it('answers 404 for a missing submission', async () => {
     mockRead.mockResolvedValue(null);

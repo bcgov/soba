@@ -5,7 +5,13 @@ import {
   WorkspaceConfirmationSettingsSchema,
 } from '../../../src/schemas/formSettings';
 
-const ALL = { allowSubmitterEmailCopy: true, showConfirmationId: true };
+const ALL = {
+  allowSubmitterEmailCopy: true,
+  showConfirmationId: true,
+  showSubmissionAnswers: true,
+  allowSubmitterPrint: true,
+  allowSubmissionUrlSharing: true,
+};
 
 describe('confirmation settings', () => {
   it('accepts the full settings object', () => {

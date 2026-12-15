@@ -88,12 +88,16 @@ vi.mock('@/src/features/post-submission/ui/WorkspacePostSubmissionTab', () => ({
     confirmation,
   }: {
     actionsAvailable?: boolean;
-    confirmation?: { settings: Record<string, boolean> };
+    confirmation?: {
+      enabled: boolean;
+      notifications: boolean;
+    };
   }) => (
     <div
       data-testid="workspace-post-submission-content"
       data-actions={String(actionsAvailable)}
-      data-confirmation={JSON.stringify(confirmation?.settings)}
+      data-confirmation={String(confirmation?.enabled)}
+      data-notifications={String(confirmation?.notifications)}
     />
   ),
 }));
@@ -343,36 +347,37 @@ describe('WorkspaceForm', () => {
   // The tab holds two parts, the actions and the Confirmation Screen card; either one shows it,
   // and the tab is given which.
   it.each([
-    [
-      'only the actions',
-      ['post-submission'],
-      'true',
-      { allowSubmitterEmailCopy: false, showConfirmationId: false },
-    ],
-    [
-      'only the Confirmation Screen',
-      ['confirmation-screen', 'confirmation-email-copy', 'notifications'],
-      'false',
-      { allowSubmitterEmailCopy: true, showConfirmationId: false },
-    ],
+    ['only the actions', ['post-submission'], 'true', 'false'],
+    ['only the Confirmation Screen', ['confirmation-screen', 'notifications'], 'false', 'true'],
   ])(
     'manage mode shows the After Submission tab where %s are available',
     async (_label, availableCodes, actions, card) => {
       const user = userEvent.setup();
+
       availability.check.mockImplementation((code: string) =>
         Promise.resolve(availableCodes.includes(code)),
       );
+
       await act(async () => {
         renderForm('ws2');
       });
 
       await user.click(await screen.findByTestId('workspace-post-submission-tab'));
+
       const content = await screen.findByTestId('workspace-post-submission-content');
+
       expect(content).toHaveAttribute('data-actions', actions);
-      expect(JSON.parse(content.getAttribute('data-confirmation') ?? 'null')).toEqual(card);
-      expect(availability.check).toHaveBeenCalledWith('confirmation-screen', {
-        workspaceId: 'ws2',
-      });
+      expect(content).toHaveAttribute('data-confirmation', card);
+
+      const scope = { workspaceId: 'ws2' };
+
+      expect(availability.check).toHaveBeenCalledWith('confirmation-screen', scope);
+
+      expect(availability.check).toHaveBeenCalledWith('notifications', scope);
+
+      expect(new Set(availability.check.mock.calls.map(([code]) => code))).toEqual(
+        new Set(['post-submission', 'confirmation-screen', 'notifications']),
+      );
     },
   );
 
