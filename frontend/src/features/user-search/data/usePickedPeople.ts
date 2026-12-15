@@ -116,22 +116,24 @@ export function usePickedPeople(dict: Dictionary, scope: UserSearchScope) {
   };
 
   /**
-   * Saves each picked person not already saved in `groupIds`, in batches, and refreshes once at
-   * the end. Each person is saved on their own, so one refusal leaves the others saved.
+   * Saves each of `people` (by default everyone picked) not already saved in `groupIds`, in
+   * batches, and refreshes once at the end. Each person is saved on their own, so one refusal
+   * leaves the others saved.
    *
-   * @returns whether every picked person is now saved without failures.
+   * @returns whether every one of them is now saved without failures.
    */
   const addPicked = async (
     token: string,
     groupIds: string[],
     ops: AddPickedOps,
     text: AddPickedTexts,
+    people: readonly UserSearchUser[] = picked,
   ) => {
     const made = { ...madeIds };
     const added = { ...addedPeople };
     const failures: { person: UserSearchUser; err: unknown }[] = [];
     // Someone already added in the groups checked has nothing left to save.
-    const toSave = picked.filter((person) => {
+    const toSave = people.filter((person) => {
       const earlier = added[personKey(person)];
       if (!earlier) return true;
       if (ops.additive) return groupIds.some((id) => !earlier.groupIds.includes(id));

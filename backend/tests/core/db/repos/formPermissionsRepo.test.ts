@@ -174,23 +174,6 @@ describe('formPermissionsRepo', () => {
     await expect(write).rejects.toMatchObject({ code: ApiErrorCodes.form_admin_required });
   });
 
-  it('patch: refuses removing the workspace owner from Form administrators, while allowing other groups', async () => {
-    jest.mocked(lockActiveMembership).mockResolvedValue({ userId: 'u-owner', role: 'owner' });
-
-    const refused = patch({ remove: ['g-admins'] });
-    await expect(refused).rejects.toBeInstanceOf(ConflictError);
-    await expect(refused).rejects.toMatchObject({
-      code: ApiErrorCodes.owner_form_admin_protected,
-    });
-    expect(applyOverrideChanges).not.toHaveBeenCalled();
-
-    queueReads({ workspaceGroupIds: ['g-submitters'] });
-    await expect(patch({ remove: ['g-submitters'] })).resolves.toBeUndefined();
-    expect(changesWritten()).toEqual([
-      { groupId: 'g-submitters', membershipId: 'wm1', effect: 'remove' },
-    ]);
-  });
-
   it('patch: lets a form that already had no signed-in administrator change', async () => {
     queueReads({ adminBefore: false, workspaceGroupIds: ['g-admins'] });
 

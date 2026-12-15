@@ -9,11 +9,7 @@ import {
   ListFormPermissionsResponseSchema as LibListResponseSchema,
   PatchFormPermissionsGroupsBodySchema as LibPatchGroupsBodySchema,
 } from '@soba/lib';
-import {
-  FORM_ADMIN_REQUIRED,
-  MEMBER_INACTIVE,
-  OWNER_FORM_ADMIN_PROTECTED,
-} from '../../core/messages';
+import { FORM_ADMIN_REQUIRED, MEMBER_INACTIVE } from '../../core/messages';
 import {
   offsetQueryFields,
   rejectedCursorField,
@@ -174,7 +170,7 @@ export const registerFormPermissionsOpenApi = (registry: OpenAPIRegistry): void 
       400: { description: ERR_INVALID_GROUPS },
       403: { description: ERR_FORM_ADMIN },
       404: { description: ERR_MEMBER_NOT_FOUND },
-      409: { description: `${FORM_ADMIN_REQUIRED}. ${OWNER_FORM_ADMIN_PROTECTED}.` },
+      409: { description: FORM_ADMIN_REQUIRED },
     },
   });
 };

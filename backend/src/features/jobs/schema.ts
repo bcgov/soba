@@ -101,7 +101,7 @@ const SCOPES = [
     path: '/workspaces/{id}/jobs',
     who: 'the workspace',
     query: ListWorkspaceJobsQuerySchema,
-    forbidden: 'Requires the workspace owner role',
+    forbidden: 'Workspace management requires an owner or admin role',
   },
 ] as const;
 
@@ -189,7 +189,7 @@ export const registerJobsOpenApi = (registry: OpenAPIRegistry): void => {
         description: 'The forms that have jobs in the workspace, by name',
         content: { 'application/json': { schema: ListJobFormsResponseSchema } },
       },
-      403: { description: 'Requires the workspace owner role' },
+      403: { description: 'Workspace management requires an owner or admin role' },
       404: { description: 'Workspace not found' },
     },
   });

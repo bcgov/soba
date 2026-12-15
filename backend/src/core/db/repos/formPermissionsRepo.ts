@@ -46,7 +46,7 @@ import {
   type FormGroupOverrideEffectCode,
 } from '../codes';
 import { ConflictError } from '../../errors';
-import { FORM_ADMIN_REQUIRED, OWNER_FORM_ADMIN_PROTECTED } from '../../messages';
+import { FORM_ADMIN_REQUIRED } from '../../messages';
 import {
   activeGroup,
   activeOverrideMember,
@@ -464,8 +464,7 @@ const keepingSignedInFormAdmin = async (
 
 /**
  * Adds and removes groups for an active member on the form, on that form only, leaving unlisted
- * groups as they are. Refuses to remove the workspace owner from Form administrators, or to leave
- * the form without a form administrator who has signed in.
+ * groups as they are. Refuses to leave the form without a form administrator who has signed in.
  */
 export const patchFormMemberGroups = (
   args: FormRef & {
@@ -476,20 +475,10 @@ export const patchFormMemberGroups = (
   },
 ): Promise<void> =>
   db.transaction(async (tx) => {
-    const membership = await lockActiveMembership(tx, args.workspaceId, args.membershipId);
+    await lockActiveMembership(tx, args.workspaceId, args.membershipId);
     if (!args.add.length && !args.remove.length) return;
     if (args.remove.length) {
-      const formAdminsId = await lockFormAdmins(tx, args.workspaceId);
-      if (
-        membership.role === WorkspaceMembershipRole.owner &&
-        formAdminsId &&
-        args.remove.includes(formAdminsId)
-      ) {
-        throw new ConflictError(
-          OWNER_FORM_ADMIN_PROTECTED,
-          ApiErrorCodes.owner_form_admin_protected,
-        );
-      }
+      await lockFormAdmins(tx, args.workspaceId);
       await keepingSignedInFormAdmin(tx, args, () => applyFormGroupChanges(tx, args));
       return;
     }

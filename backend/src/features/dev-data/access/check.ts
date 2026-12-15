@@ -18,6 +18,7 @@ import {
   isIdentifiedCaller,
   isSubmissionEditable,
   isSubmissionInProgress,
+  isWorkspacePeopleReadRole,
   Permissions,
   PUBLIC_PROVIDER_CODE,
   SubmissionParticipantRole,
@@ -48,7 +49,6 @@ import { findSignInState } from '../../../core/db/repos/identityLookup';
 import {
   findActorMembership,
   getActiveWorkspaceIdsForUser,
-  isWorkspacePeopleReadRole,
   lookupWorkspacesForUser,
 } from '../../../core/db/repos/membershipRepo';
 import {

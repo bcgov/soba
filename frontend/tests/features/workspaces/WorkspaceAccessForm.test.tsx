@@ -1,6 +1,6 @@
 import React, { act } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import en from '@/dictionaries/en.json';
@@ -16,7 +16,7 @@ import {
   groupsPage,
   renderSignedIn,
 } from './workspaceGroupsTestKit';
-import { REVIEWER, foundPerson } from './workspaceAccessTestKit';
+import { REVIEWER, accessPage, foundPerson } from './workspaceAccessTestKit';
 
 const { mockGroupsApi, mockAccessApi, mockUserSearchApi, mockAddNotification, picked } = vi.hoisted(
   () => ({
@@ -88,6 +88,15 @@ const accessForm = (membershipId?: string) => (
 
 const renderForm = (membershipId?: string) => renderSignedIn(accessForm(membershipId));
 
+/** Two forms open at once, as on the two tabs; the second one closes when `second` is false. */
+const twoForms = (second: boolean, membershipId?: string) => (
+  <>
+    <div data-testid="first-form">{accessForm(membershipId)}</div>
+    {second && <div data-testid="second-form">{accessForm(membershipId)}</div>}
+  </>
+);
+const firstForm = () => within(screen.getByTestId('first-form'));
+
 const groupBox = (name: string) => screen.getByRole('checkbox', { name });
 const saveButton = () => screen.getByTestId('member-submit-button');
 
@@ -102,6 +111,7 @@ describe('WorkspaceAccessForm', () => {
     picked.people = [];
     mockGroupsApi.listWorkspaceGroups.mockResolvedValue(groupsPage([ADMINS, REVIEWERS]));
     mockAccessApi.getWorkspaceAccess.mockResolvedValue(REVIEWER);
+    mockAccessApi.listWorkspaceAccess.mockResolvedValue(accessPage([]));
   });
 
   it('adds the person picked, in the groups ticked', async () => {
@@ -506,7 +516,7 @@ describe('WorkspaceAccessForm', () => {
     });
   });
 
-  it('says why when the person already has access', async () => {
+  it('says why when someone else added the person first', async () => {
     const user = userEvent.setup();
     mockAccessApi.addWorkspaceAccess.mockRejectedValue(
       new ApiError('This person already has access to the workspace', 409, 'member_exists'),
@@ -523,6 +533,278 @@ describe('WorkspaceAccessForm', () => {
       ),
     );
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  describe('people picked who are already members', () => {
+    /** The member foundPerson() is, in Reviewers. */
+    const FOUND_MEMBER: WorkspaceAccessMember = { ...REVIEWER, userId: 'user-found' };
+    const NEW_PERSON = foundPerson({
+      subject: 'new@idir',
+      displayName: 'Nia New',
+      sobaUserId: 'user-new',
+    });
+
+    it('edits the groups of the one person picked, starting from theirs', async () => {
+      const user = userEvent.setup();
+      mockAccessApi.listWorkspaceAccess.mockResolvedValue(accessPage([FOUND_MEMBER]));
+      mockAccessApi.setWorkspaceAccessGroups.mockResolvedValue(FOUND_MEMBER);
+      renderForm();
+
+      await pick(user, foundPerson());
+      expect(await screen.findByTestId('member-existing')).toHaveTextContent(t.existingOne);
+      expect(groupBox(REVIEWERS.name)).toBeChecked();
+      expect(saveButton()).toHaveTextContent(t.save);
+      await user.click(groupBox(ADMINS.name));
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(mockAccessApi.listWorkspaceAccess).toHaveBeenCalledWith('token', WORKSPACE_ID, {
+        offset: 0,
+        limit: 10,
+        sort: 'displayLabel:asc',
+        include: 'all',
+        userIds: ['user-found'],
+        locale: 'en',
+      });
+      expect(mockAccessApi.setWorkspaceAccessGroups).toHaveBeenCalledWith(
+        'token',
+        WORKSPACE_ID,
+        FOUND_MEMBER.membershipId,
+        [REVIEWERS.id, ADMINS.id],
+      );
+      expect(mockAccessApi.addWorkspaceAccess).not.toHaveBeenCalled();
+      expect(mockAddNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'success', text: t.updateSuccess }),
+      );
+    });
+
+    it('adds the groups ticked to a member picked with others, keeping theirs, and adds the rest', async () => {
+      const user = userEvent.setup();
+      mockAccessApi.listWorkspaceAccess.mockResolvedValue(accessPage([FOUND_MEMBER]));
+      mockAccessApi.setWorkspaceAccessGroups.mockResolvedValue(FOUND_MEMBER);
+      mockAccessApi.addWorkspaceAccess.mockResolvedValue({ ...REVIEWER, membershipId: 'm-new' });
+      renderForm();
+
+      await pick(user, foundPerson(), NEW_PERSON);
+      expect(await screen.findByTestId('member-existing')).toHaveTextContent('Rita Reviewer');
+      expect(groupBox(REVIEWERS.name)).not.toBeChecked();
+      // Counts only the person added.
+      expect(saveButton()).toHaveTextContent(t.add);
+      await user.click(groupBox(ADMINS.name));
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(mockAccessApi.listWorkspaceAccess).toHaveBeenCalledWith(
+        'token',
+        WORKSPACE_ID,
+        expect.objectContaining({ userIds: ['user-found', 'user-new'] }),
+      );
+      expect(mockAccessApi.setWorkspaceAccessGroups).toHaveBeenCalledWith(
+        'token',
+        WORKSPACE_ID,
+        FOUND_MEMBER.membershipId,
+        [REVIEWERS.id, ADMINS.id],
+      );
+      expect(mockAccessApi.addWorkspaceAccess).toHaveBeenCalledTimes(1);
+      expect(mockAccessApi.addWorkspaceAccess).toHaveBeenCalledWith('token', WORKSPACE_ID, {
+        userId: 'user-new',
+        groupIds: [ADMINS.id],
+      });
+      expect(mockAddNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'success', text: t.updateSuccess }),
+      );
+      expect(mockAddNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'success', text: t.addSuccess }),
+      );
+    });
+
+    it('writes nothing for a member picked with others who has every group ticked', async () => {
+      const user = userEvent.setup();
+      mockAccessApi.listWorkspaceAccess.mockResolvedValue(accessPage([FOUND_MEMBER]));
+      mockAccessApi.addWorkspaceAccess.mockResolvedValue({ ...REVIEWER, membershipId: 'm-new' });
+      renderForm();
+
+      await pick(user, foundPerson(), NEW_PERSON);
+      await screen.findByTestId('member-existing');
+      await user.click(groupBox(REVIEWERS.name));
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(mockAccessApi.setWorkspaceAccessGroups).not.toHaveBeenCalled();
+      expect(mockAccessApi.addWorkspaceAccess).toHaveBeenCalledTimes(1);
+    });
+
+    it('says Save when everyone picked is already a member, and adds no one', async () => {
+      const user = userEvent.setup();
+      mockAccessApi.listWorkspaceAccess.mockResolvedValue(
+        accessPage([FOUND_MEMBER, { ...REVIEWER, membershipId: 'm-new', userId: 'user-new' }]),
+      );
+      mockAccessApi.setWorkspaceAccessGroups.mockResolvedValue(FOUND_MEMBER);
+      renderForm();
+
+      await pick(user, foundPerson(), NEW_PERSON);
+      await screen.findByTestId('member-existing');
+      expect(saveButton()).toHaveTextContent(t.save);
+      await user.click(groupBox(ADMINS.name));
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(mockAccessApi.setWorkspaceAccessGroups).toHaveBeenCalledTimes(2);
+      expect(mockAccessApi.addWorkspaceAccess).not.toHaveBeenCalled();
+    });
+
+    it('on a retry, adds the groups now ticked for everyone an earlier try added, signed in or not', async () => {
+      const user = userEvent.setup();
+      mockUserSearchApi.createUserFromSearch.mockResolvedValue({
+        userId: 'user-made',
+        created: true,
+      });
+      let otherFails = true;
+      mockAccessApi.addWorkspaceAccess.mockImplementation(
+        async (_token: string, _workspaceId: string, body: { userId: string }) => {
+          if (body.userId === 'user-other' && otherFails) {
+            otherFails = false;
+            throw new ApiError('Request failed (500)', 500);
+          }
+          return { ...REVIEWER, membershipId: `m-${body.userId}`, userId: body.userId };
+        },
+      );
+      // Once added, the person who has signed in reads back as a member, in the groups given.
+      mockAccessApi.listWorkspaceAccess.mockImplementation(async () =>
+        accessPage(
+          mockAccessApi.addWorkspaceAccess.mock.calls.length > 0
+            ? [{ ...FOUND_MEMBER, membershipId: 'm-user-found' }]
+            : [],
+        ),
+      );
+      mockAccessApi.setWorkspaceAccessGroups.mockResolvedValue(REVIEWER);
+      renderForm();
+
+      await pick(
+        user,
+        foundPerson(),
+        foundPerson({
+          subject: 'made@idir',
+          displayName: 'Mo Made',
+          guid: 'MADEGUID',
+          sobaUserId: null,
+        }),
+        foundPerson({ subject: 'other', displayName: 'Other Person', sobaUserId: 'user-other' }),
+      );
+      await user.click(await screen.findByRole('checkbox', { name: REVIEWERS.name }));
+      await user.click(saveButton());
+      await waitFor(() =>
+        expect(mockAddNotification).toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'error', text: `Other Person: ${t.addError}` }),
+        ),
+      );
+      await screen.findByTestId('member-existing');
+
+      await user.click(groupBox(REVIEWERS.name));
+      await user.click(groupBox(ADMINS.name));
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      const both = [REVIEWERS.id, ADMINS.id];
+      expect(mockAccessApi.setWorkspaceAccessGroups).toHaveBeenCalledWith(
+        'token',
+        WORKSPACE_ID,
+        'm-user-found',
+        both,
+      );
+      expect(mockAccessApi.setWorkspaceAccessGroups).toHaveBeenCalledWith(
+        'token',
+        WORKSPACE_ID,
+        'm-user-made',
+        both,
+      );
+      expect(mockAccessApi.addWorkspaceAccess).toHaveBeenLastCalledWith('token', WORKSPACE_ID, {
+        userId: 'user-other',
+        groupIds: [ADMINS.id],
+      });
+    });
+
+    it('keeps what one form has ticked when another form on the same person closes', async () => {
+      const user = userEvent.setup();
+      mockAccessApi.listWorkspaceAccess.mockResolvedValue(accessPage([FOUND_MEMBER]));
+      const view = renderSignedIn(twoForms(true));
+      const secondForm = within(screen.getByTestId('second-form'));
+      picked.people = [foundPerson()];
+
+      await user.click(await firstForm().findByRole('button', { name: 'pick' }));
+      await firstForm().findByTestId('member-existing');
+      await user.click(firstForm().getByRole('checkbox', { name: ADMINS.name }));
+      await user.click(secondForm.getByRole('button', { name: 'pick' }));
+      await secondForm.findByTestId('member-existing');
+      const reads = mockAccessApi.listWorkspaceAccess.mock.calls.length;
+      await view.show(twoForms(false));
+
+      expect(firstForm().getByRole('checkbox', { name: ADMINS.name })).toBeChecked();
+      expect(firstForm().getByRole('checkbox', { name: REVIEWERS.name })).toBeChecked();
+      expect(mockAccessApi.listWorkspaceAccess).toHaveBeenCalledTimes(reads);
+    });
+
+    it('reads a member again when they are picked again, rather than an earlier copy', async () => {
+      const user = userEvent.setup();
+      mockAccessApi.listWorkspaceAccess.mockResolvedValue(accessPage([FOUND_MEMBER]));
+      renderForm();
+
+      await pick(user, foundPerson());
+      await screen.findByTestId('member-existing');
+      expect(groupBox(ADMINS.name)).not.toBeChecked();
+      await pick(user, foundPerson(), NEW_PERSON);
+      await waitFor(() =>
+        expect(screen.getByTestId('member-existing')).toHaveTextContent('Rita Reviewer'),
+      );
+
+      // Meanwhile someone puts them in Form administrators too.
+      mockAccessApi.listWorkspaceAccess.mockResolvedValue(
+        accessPage([
+          {
+            ...FOUND_MEMBER,
+            groups: [...FOUND_MEMBER.groups, { id: ADMINS.id, name: ADMINS.name }],
+          },
+        ]),
+      );
+      await pick(user, foundPerson());
+
+      await waitFor(() => expect(groupBox(ADMINS.name)).toBeChecked());
+      expect(groupBox(REVIEWERS.name)).toBeChecked();
+    });
+
+    it('will not save until it knows who is already a member', async () => {
+      const user = userEvent.setup();
+      let answer: (page: ReturnType<typeof accessPage>) => void = () => undefined;
+      mockAccessApi.listWorkspaceAccess.mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      renderForm();
+
+      await pick(user, foundPerson());
+      await user.click(groupBox(REVIEWERS.name));
+      expect(saveButton()).toBeDisabled();
+
+      await act(async () => answer(accessPage([])));
+      await waitFor(() => expect(saveButton()).toBeEnabled());
+    });
+
+    it('says it could not check who is already a member, and will not save', async () => {
+      const user = userEvent.setup();
+      mockAccessApi.listWorkspaceAccess.mockRejectedValue(
+        new ApiError('Request failed (500)', 500),
+      );
+      renderForm();
+
+      await pick(user, foundPerson());
+      await user.click(groupBox(REVIEWERS.name));
+
+      expect(await screen.findByTestId('member-existing-error')).toHaveTextContent(
+        t.existingLoadError,
+      );
+      expect(saveButton()).toBeDisabled();
+    });
   });
 
   it('seeds an edit from the member read by id and saves the new set of groups', async () => {
@@ -697,6 +979,18 @@ describe('WorkspaceAccessForm', () => {
     await act(async () => firstRead.finish(REVIEWER));
 
     expect(await screen.findByTestId('member-identity')).toHaveTextContent('Rita Reviewer');
+  });
+
+  it('keeps what one edit has ticked when another edit of the same member closes', async () => {
+    const user = userEvent.setup();
+    const view = renderSignedIn(twoForms(true, REVIEWER.membershipId));
+    await waitFor(() => expect(screen.getAllByTestId('member-identity')).toHaveLength(2));
+
+    await user.click(firstForm().getByRole('checkbox', { name: ADMINS.name }));
+    await view.show(twoForms(false, REVIEWER.membershipId));
+
+    expect(firstForm().getByRole('checkbox', { name: ADMINS.name })).toBeChecked();
+    expect(firstForm().getByRole('checkbox', { name: REVIEWERS.name })).toBeChecked();
   });
 });
 

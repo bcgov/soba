@@ -54,7 +54,8 @@ vi.mock('@/app/[lang]/Providers', () => ({
       manageHeading: 'Manage Workspace',
       settingsTab: 'Settings',
       formSettingsTab: 'Form Settings',
-      permissionsTab: 'Permissions',
+      permissionsTab: 'Form Permissions',
+      membersTab: 'Workspace Permissions',
       nameLabel: 'Name',
       save: 'Save',
       create: 'Create',
@@ -148,7 +149,15 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/src/features/workspaces/ui/WorkspacePermissionsTab', () => ({
   default: () => (
-    <div data-testid="workspace-permissions-tab-content">Workspace Permissions Content</div>
+    <div data-testid="workspace-permissions-tab-content">Form Permissions Content</div>
+  ),
+}));
+
+vi.mock('@/src/features/workspaces/ui/WorkspaceMembersTab', () => ({
+  default: ({ actorRole }: { actorRole: string }) => (
+    <div data-testid="workspace-members-tab-content" data-actor-role={actorRole}>
+      Workspace Permissions Content
+    </div>
   ),
 }));
 
@@ -268,7 +277,7 @@ describe('WorkspaceForm', () => {
     expect(screen.getByRole('tab', { name: 'Form Settings' })).toBeInTheDocument();
   });
 
-  it('manage mode shows the After Submission tab after Form Settings where post-submission is available', async () => {
+  it('manage mode puts the After Submission tab after Form Permissions where post-submission is available', async () => {
     availability.check.mockResolvedValue(true);
     await act(async () => {
       renderForm('ws2');
@@ -277,9 +286,10 @@ describe('WorkspaceForm', () => {
     expect(await screen.findByTestId('workspace-post-submission-tab')).toBeInTheDocument();
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'Settings',
+      'Workspace Permissions',
       'Form Settings',
+      'Form Permissions',
       'After Submission',
-      'Permissions',
       'Jobs',
     ]);
     expect(availability.check).toHaveBeenCalledWith('post-submission', { workspaceId: 'ws2' });
@@ -298,7 +308,7 @@ describe('WorkspaceForm', () => {
     expect(screen.getByTestId('workspace-jobs-content')).toBeInTheDocument();
   });
 
-  it('manage mode hides the Jobs tab from a workspace admin', async () => {
+  it('manage mode shows the Jobs tab to a workspace admin too', async () => {
     mockSearchParams.value = 'tab=jobs';
     mockSelectWorkspace.mockResolvedValue({
       id: 'ws2',
@@ -314,11 +324,11 @@ describe('WorkspaceForm', () => {
       renderForm('ws2');
     });
 
-    expect(await screen.findByRole('tab', { name: 'Settings' })).toHaveAttribute(
+    expect(await screen.findByTestId('workspace-jobs-tab')).toHaveAttribute(
       'aria-selected',
       'true',
     );
-    expect(screen.queryByTestId('workspace-jobs-tab')).not.toBeInTheDocument();
+    expect(screen.getByTestId('workspace-jobs-content')).toBeInTheDocument();
   });
 
   it('manage mode hides the After Submission tab while the check runs and once it answers no', async () => {
@@ -677,30 +687,48 @@ describe('WorkspaceForm', () => {
     await waitFor(() => expect(mockRefreshCurrentUser).toHaveBeenCalled());
   });
 
-  it('switches to the permissions tab when clicked without kicking back to settings', async () => {
+  it('switches to the Form Permissions tab when clicked without kicking back to settings', async () => {
     await act(async () => {
       renderForm('ws2');
     });
     expect(await screen.findByDisplayValue('Team Workspace')).toBeInTheDocument();
 
-    const permissionsTabButton = screen.getByRole('tab', { name: 'Permissions' });
+    const permissionsTabButton = screen.getByRole('tab', { name: 'Form Permissions' });
     expect(permissionsTabButton).toBeInTheDocument();
 
     await userEvent.click(permissionsTabButton);
     expect(await screen.findByTestId('workspace-permissions-tab-content')).toBeInTheDocument();
   });
 
-  it('opens the permissions tab from a link that names it', async () => {
+  it('opens the Form Permissions tab from a link that names it', async () => {
     mockSearchParams.value = 'tab=permissions';
     await act(async () => {
       renderForm('ws2');
     });
 
     expect(await screen.findByTestId('workspace-permissions-tab-content')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Permissions' })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: 'Form Permissions' })).toHaveAttribute(
       'data-testid',
       'workspace-permissions-tab',
     );
+  });
+
+  it('opens the Workspace Permissions tab from a link that names it', async () => {
+    mockSearchParams.value = 'tab=members';
+    await act(async () => {
+      renderForm('ws2');
+    });
+
+    // The caller's role decides which roles they can give and whom they can remove.
+    expect(await screen.findByTestId('workspace-members-tab-content')).toHaveAttribute(
+      'data-actor-role',
+      'owner',
+    );
+    expect(screen.getByRole('tab', { name: 'Workspace Permissions' })).toHaveAttribute(
+      'data-testid',
+      'workspace-members-tab',
+    );
+    expect(screen.queryByTestId('workspace-permissions-tab-content')).not.toBeInTheDocument();
   });
 
   it('opens settings from a link to a tab that does not exist', async () => {
@@ -721,7 +749,7 @@ describe('WorkspaceForm', () => {
     });
     expect(await screen.findByDisplayValue('Team Workspace')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Permissions' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Form Permissions' }));
     expect(replaceState.mock.calls.at(-1)?.[2]).toBe('/designer-230/en/workspace?tab=permissions');
 
     await userEvent.click(screen.getByRole('tab', { name: 'Settings' }));

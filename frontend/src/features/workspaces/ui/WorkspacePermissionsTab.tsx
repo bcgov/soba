@@ -11,7 +11,7 @@ export interface WorkspacePermissionsTabProps {
   workspaceId: string;
 }
 
-/** A workspace's Permissions tab: a drawer each for its people, groups and roles. */
+/** A workspace's Form Permissions tab: a drawer each for its people, groups and roles. */
 export function WorkspacePermissionsTab({
   dict,
   workspaceId,

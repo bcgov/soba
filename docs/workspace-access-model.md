@@ -54,10 +54,11 @@ adds a third control per submission, who takes part in it; see
 
 `workspace_membership` is the roster: one row per (user, workspace) with a coarse `role` of `owner`,
 `admin`, `member`, or `viewer`. `owner`/`admin` may administer the workspace, checked with
-`isWorkspaceManageRole(role)` straight off the membership row (e.g. `updateWorkspaceName` in
-`workspaceRepo.ts`, mirrored on the frontend in `workspaceRoles.ts`). `owner`, `admin` and `member`
-may read the workspace's groups and members (`isWorkspacePeopleReadRole`); a `viewer` may not, but
-lists the workspace and reads its settings.
+`isWorkspaceManageRole(role)` straight off the membership row (e.g. `updateWorkspace` in
+`workspaceRepo.ts`). `owner`, `admin` and `member` may read the workspace's groups and members
+(`isWorkspacePeopleReadRole`); a `viewer` may not, but lists the workspace and reads its settings.
+The predicates are in `@soba/lib` (`permissions/workspaceRoles.ts`), shared by the backend and the
+frontend. Owners and admins also see, re-run and stop the workspace's jobs (`/workspaces/:id/jobs`).
 
 Workspace resolution reads the role from the membership on every request (`findActorMembership` in
 `membershipRepo.ts`); nothing caches it, so a role change applies to the caller's next request.
@@ -65,6 +66,58 @@ Submit-surface contexts carry `role: null` for a caller with no membership, and 
 open, save, submit and file upload; neither workspace role guard accepts it.
 
 That role is the only source of workspace-management authority. It's never read for form permissions.
+
+### Assigning workspace roles
+
+The workspace's Workspace Permissions tab lists every member with their role, adds people with a
+role of `owner`, `admin` or `viewer` in no group, changes a member's role and removes members. Its
+Form Permissions tab puts members in groups; a person added there joins as a `viewer`. Both use the
+members API, every route behind `requireWorkspaceManage`. `member` stays on rows that hold it but is
+never given.
+
+| method   | path                                           | effect                                                                                                        |
+| -------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/workspaces/:id/members`                      | list active members: those in a group (`include=grouped`, the default) or all (`include=all`); `q`, `userIds` |
+| `GET`    | `/workspaces/:id/members/:membershipId`        | read one active member with their role and groups                                                             |
+| `POST`   | `/workspaces/:id/members`                      | add a user with `role` (`viewer` when left out) in `groupIds` (none if left out)                              |
+| `PUT`    | `/workspaces/:id/members/:membershipId/groups` | replace the member's groups; `[]` takes them out of every group                                               |
+| `PUT`    | `/workspaces/:id/members/:membershipId/role`   | give the member `role`, keeping their groups                                                                  |
+| `DELETE` | `/workspaces/:id/members/:membershipId`        | remove the member: out of every group and form override, membership inactive                                  |
+
+Both tabs' Add Person forms first read which of the people picked are already members
+(`GET /workspaces/:id/members?include=all&userIds=`, comma-separated). One person picked who is a
+member is edited instead: Workspace Permissions changes their role, Form Permissions replaces their
+groups. Picked with others, a member keeps their role on Workspace Permissions, and on Form
+Permissions gets the groups checked added to their own. `POST` still refuses an active member (409
+`member_exists`), which the forms only meet when someone else adds the person in between.
+
+Who may give a role or remove a member is one rule in `@soba/lib` (`changeWorkspaceRoleStatusOf`,
+`removeWorkspaceMemberStatusOf`, `assignableWorkspaceRolesFor`), checked in this order:
+
+| the caller                     | refused with                  |
+| ------------------------------ | ----------------------------- |
+| is not an owner or admin       | 403 `workspace_manage_denied` |
+| acts on themselves             | 409 `member_protected`        |
+| is an admin acting on an owner | 403 `owner_role_denied`       |
+| is an admin giving `owner`     | 403 `owner_role_denied`       |
+
+Anything else is allowed, and giving someone the role they hold writes nothing. The repo also refuses
+to leave the workspace with no active owner (409 `last_owner`). Since no one acts on themselves, an
+owner acting on another owner always leaves one, so this only guards the data.
+
+Roles and groups are separate: a role gives nothing on forms and a group gives nothing in the
+workspace. Giving or taking a role leaves the member's groups as they are, and an owner leaves Form
+administrators, in the workspace or on one form, like anyone else. Only creating a workspace sets one
+from the other, putting its creator in Form administrators (see [The special groups](#the-special-groups)).
+
+A write that gives a role or removes a member takes its locks in this order, skipping those it does
+not need: the `workspace` row (`for no key update`, `lockWorkspaceOwners`), the user (`for share`,
+adds only), the membership (`for update`), then the Form administrators group row
+(`for no key update`, `lockFormAdmins`). `no key update` leaves inserts that reference the row free.
+The caller's role is read again after the workspace lock, so two owners changing each other at once
+run one after the other, and the second is refused. Other workspace writes, such as replacing a
+member's groups or a group's members, check the caller's role only when the request arrives: a
+manager whose role is taken while such a request is in flight can still finish it.
 
 ### Managing groups and members
 
@@ -200,8 +253,8 @@ Creating a workspace bootstraps two form groups (`bootstrapWorkspaceOwner` in `w
 | Form administrators | `form_admin`     | the workspace creator |
 | Form submitters     | `form_submitter` | none                  |
 
-So the creator can do everything with the workspace's forms. Form submitters holds the people given
-the submit role.
+So the creator can do everything with the workspace's forms. No one else is put in a group by their
+workspace role. Form submitters holds the people given the submit role.
 
 ### Form-level overrides
 
@@ -239,12 +292,17 @@ other forms. Adding a user whose workspace membership is `inactive` is refused w
 `member_inactive`, so form administrators cannot undo a workspace manager's removal. The writes only
 add or remove `form_group_override_member` rows; they never change a workspace group.
 
-A workspace `owner` cannot be removed from `Form administrators` at the workspace level or via a
-form override (refused with 409 `owner_form_admin_protected`), so no form administrator can lock
-the workspace owner out of a form and workspace-level member removals are never blocked by form
-overrides. In addition, a form-level removal that leaves a form without an active member who holds
-`*` on it and has signed in at least once is refused with 409 `form_admin_required` (a form that
-had no such member before the write is not held to it).
+A form-level removal that leaves a form without an active member who holds `*` on it and has signed
+in at least once is refused with 409 `form_admin_required` (a form that had no such member before the
+write is not held to it). A workspace role protects no one here: a form's administrators can take an
+owner out of a group on that form, and only they can put the owner back.
+
+Workspace-level writes (changing a member's groups, removing a group member, removing a member from
+the workspace) check only that Form administrators keeps a member (`last_form_admin`), never
+`form_admin_required`, so a form's overrides never block them. They can leave a form with no form
+administrator: when a form has taken one administrator out of Form administrators, the workspace
+taking out the other leaves that form with none. Any owner or admin puts it right by adding someone
+the form has not taken out to Form administrators.
 
 Removing a member from the workspace (`removeWorkspaceAccess`) deactivates all of their
 `form_group_override_member` rows, so a later re-add starts with no form overrides. Editing a

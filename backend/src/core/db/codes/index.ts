@@ -11,8 +11,10 @@ export {
 export {
   SubmissionParticipantRole,
   SubmissionWorkflowState,
+  WorkspaceMembershipRole,
   type SubmissionParticipantRoleCode,
   type SubmissionWorkflowStateCode,
+  type WorkspaceMembershipRoleCode,
 } from '@soba/lib';
 
 import type { TemplateType } from '@soba/lib';
@@ -47,15 +49,6 @@ export const RoleAuditAction = {
   delete: 'delete',
 } as const;
 export type RoleAuditActionCode = (typeof RoleAuditAction)[keyof typeof RoleAuditAction];
-
-export const WorkspaceMembershipRole = {
-  owner: 'owner',
-  admin: 'admin',
-  member: 'member',
-  viewer: 'viewer',
-} as const;
-export type WorkspaceMembershipRoleCode =
-  (typeof WorkspaceMembershipRole)[keyof typeof WorkspaceMembershipRole];
 
 export const WorkspaceMembershipStatus = {
   active: 'active',

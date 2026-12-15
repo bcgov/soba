@@ -187,7 +187,7 @@ local metadata only; their consumers stay in the gateway.
 
 Workspace > Form Settings > API Keys lists the workspace's keys; a form's Settings > API Keys lists
 the workspace's keys, read-only, and the form's own. Each drawer follows the Groups drawer on the
-workspace Permissions tab: search and Add API Key above a server-paged table, Edit and Delete on the
+workspace's Form Permissions tab: search and Add API Key above a server-paged table, Edit and Delete on the
 rows the drawer owns, and the add or edit form below the table. Delete is offered for `active` and
 `failed` keys.
 

@@ -29,7 +29,7 @@ import { apiErrorMessage, isConflict } from '@/src/shared/api/dataError';
 import { useCurrentUser } from '@/src/shared/api/useCurrentUser';
 import { useNotificationStore } from '@/lib/hooks/useNotificationStore';
 import { useDebouncedValue } from '@/src/shared/hooks/useDebouncedValue';
-import { isWorkspaceManageRole, isWorkspaceOwnerRole } from '../workspaceRoles';
+import { isWorkspaceManageRole } from '@soba/lib';
 import WorkspaceFormSettings from '@/src/features/form-settings/ui/WorkspaceFormSettings';
 import WorkspacePostSubmissionTab from '@/src/features/post-submission/ui/WorkspacePostSubmissionTab';
 import { WorkspaceJobsTab } from '@/src/features/jobs/ui/ScopedJobsTabs';
@@ -37,6 +37,7 @@ import { useAfterSubmissionAvailable } from '@/src/features/post-submission/data
 import type { UpdateWorkspaceBody, WorkspaceItem } from '@/src/types/workspaces';
 import styles from './WorkspaceForm.module.css';
 import WorkspacePermissionsTab from './WorkspacePermissionsTab';
+import WorkspaceMembersTab from './WorkspaceMembersTab';
 
 // How long to wait after the last keystroke, and how short a name can be, before checking it.
 const NAME_CHECK_DEBOUNCE_MS = 400;
@@ -315,16 +316,17 @@ function WorkspaceForm({ workspaceId, first = false }: Readonly<WorkspaceFormPro
   );
   const postSubmissionAvailable = afterSubmission.tabAvailable === true;
 
-  const canSeeJobs = !!workspace && isWorkspaceOwnerRole(workspace.role);
+  const canSeeJobs = !!workspace && isWorkspaceManageRole(workspace.role);
 
   const tabParam = searchParams.get('tab');
   // A link to After Submission opens it once the check says it is available.
   const validTabs = useMemo(
     () => [
       'settings',
+      'members',
       'form-settings',
-      ...(postSubmissionAvailable ? ['post-submission'] : []),
       'permissions',
+      ...(postSubmissionAvailable ? ['post-submission'] : []),
       ...(canSeeJobs ? ['jobs'] : []),
     ],
     [postSubmissionAvailable, canSeeJobs],
@@ -427,12 +429,30 @@ function WorkspaceForm({ workspaceId, first = false }: Readonly<WorkspaceFormPro
         </div>
       </Tab>
       <Tab
+        eventKey="members"
+        title={dictWorkspaces.membersTab}
+        tabAttrs={{ 'data-testid': 'workspace-members-tab' }}
+      >
+        <div className={styles.tabContent}>
+          <WorkspaceMembersTab dict={dict} workspaceId={workspace.id} actorRole={workspace.role} />
+        </div>
+      </Tab>
+      <Tab
         eventKey="form-settings"
         title={dictWorkspaces.formSettingsTab}
         tabAttrs={{ 'data-testid': 'workspace-form-settings-tab' }}
       >
         <div className={styles.tabContent}>
           <WorkspaceFormSettings key={workspace.id} dict={dict} workspaceId={workspace.id} />
+        </div>
+      </Tab>
+      <Tab
+        eventKey="permissions"
+        title={dictWorkspaces.permissionsTab}
+        tabAttrs={{ 'data-testid': 'workspace-permissions-tab' }}
+      >
+        <div className={styles.tabContent}>
+          <WorkspacePermissionsTab dict={dict} workspaceId={workspace.id} />
         </div>
       </Tab>
       {postSubmissionAvailable && (
@@ -452,15 +472,6 @@ function WorkspaceForm({ workspaceId, first = false }: Readonly<WorkspaceFormPro
           </div>
         </Tab>
       )}
-      <Tab
-        eventKey="permissions"
-        title={dictWorkspaces.permissionsTab}
-        tabAttrs={{ 'data-testid': 'workspace-permissions-tab' }}
-      >
-        <div className={styles.tabContent}>
-          <WorkspacePermissionsTab dict={dict} workspaceId={workspace.id} />
-        </div>
-      </Tab>
       {canSeeJobs && (
         <Tab
           eventKey="jobs"

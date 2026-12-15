@@ -4,13 +4,21 @@ import { SortLocaleQuerySchema } from '../shared/offsetPagination';
 import { sortLocale } from '../../middleware/sortLocale';
 import { workspaceFromResource } from '../../middleware/workspaceContext';
 import { requireWorkspaceManage } from '../../middleware/requireWorkspaceRole';
-import { addAccess, getAccess, listAccess, removeAccess, setAccessGroups } from './controller';
+import {
+  addAccess,
+  getAccess,
+  listAccess,
+  removeAccess,
+  setAccessGroups,
+  setAccessRole,
+} from './controller';
 import {
   AccessMemberParamsSchema,
   AccessWorkspaceParamsSchema,
   AddAccessBodySchema,
   ListAccessQuerySchema,
   SetAccessGroupsBodySchema,
+  SetAccessRoleBodySchema,
 } from './schema';
 
 const router = express.Router();
@@ -18,6 +26,7 @@ const router = express.Router();
 const MEMBERS_PATH = '/workspaces/:id/members';
 const MEMBER_PATH = '/workspaces/:id/members/:membershipId';
 const MEMBER_GROUPS_PATH = '/workspaces/:id/members/:membershipId/groups';
+const MEMBER_ROLE_PATH = '/workspaces/:id/members/:membershipId/role';
 
 // Reads need workspace management too: the rows carry email addresses.
 const workspaceResource = workspaceFromResource({ kind: 'workspace', idFrom: 'paramsId' });
@@ -61,6 +70,18 @@ router.put(
   workspaceResource,
   requireWorkspaceManage,
   setAccessGroups,
+);
+router.put(
+  MEMBER_ROLE_PATH,
+  validateRequest({
+    query: SortLocaleQuerySchema,
+    params: AccessMemberParamsSchema,
+    body: SetAccessRoleBodySchema,
+  }),
+  sortLocale,
+  workspaceResource,
+  requireWorkspaceManage,
+  setAccessRole,
 );
 router.delete(
   MEMBER_PATH,

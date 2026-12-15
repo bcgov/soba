@@ -1,7 +1,6 @@
-import type { SortLocale } from '@soba/lib';
+import { isWorkspaceManageRole, type SortLocale } from '@soba/lib';
 import {
   getWorkspaceForUser,
-  isWorkspaceManageRole,
   listWorkspacesForUser,
   lookupWorkspacesForUser,
   type WorkspaceListSort,
