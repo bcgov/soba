@@ -505,6 +505,8 @@ describe('WorkspaceAccessForm', () => {
     );
     expect(onDone).not.toHaveBeenCalled();
     expect(screen.queryByTestId('member-not-signed-in')).not.toBeInTheDocument();
+    // The user made is checked for membership before anything saves again.
+    await waitFor(() => expect(saveButton()).toBeEnabled());
 
     await user.click(saveButton());
 
@@ -723,6 +725,71 @@ describe('WorkspaceAccessForm', () => {
         userId: 'user-other',
         groupIds: [ADMINS.id],
       });
+    });
+
+    it('after a partial add, names everyone added as a member, users it made too, and counts only the rest', async () => {
+      const user = userEvent.setup();
+      mockUserSearchApi.createUserFromSearch.mockResolvedValue({
+        userId: 'user-made',
+        created: true,
+      });
+      const added: WorkspaceAccessMember[] = [];
+      let otherFails = true;
+      mockAccessApi.addWorkspaceAccess.mockImplementation(
+        async (_token: string, _workspaceId: string, body: { userId: string }) => {
+          if (body.userId === 'user-other' && otherFails) {
+            otherFails = false;
+            throw new ApiError('Request failed (500)', 500);
+          }
+          const name = body.userId === 'user-made' ? 'Mo Made' : 'Fran Found';
+          const saved = {
+            ...REVIEWER,
+            membershipId: `m-${body.userId}`,
+            userId: body.userId,
+            displayLabel: name,
+          };
+          added.push(saved);
+          return saved;
+        },
+      );
+      // As the API answers: only the users asked about.
+      mockAccessApi.listWorkspaceAccess.mockImplementation(
+        async (_token: string, _workspaceId: string, args: { userIds?: string[] }) =>
+          accessPage(added.filter((saved) => args.userIds?.includes(saved.userId) ?? true)),
+      );
+      renderForm();
+
+      await pick(
+        user,
+        foundPerson(),
+        foundPerson({
+          subject: 'made@idir',
+          displayName: 'Mo Made',
+          guid: 'MADEGUID',
+          sobaUserId: null,
+        }),
+        foundPerson({ subject: 'other', displayName: 'Other Person', sobaUserId: 'user-other' }),
+      );
+      await user.click(await screen.findByRole('checkbox', { name: REVIEWERS.name }));
+      await user.click(saveButton());
+
+      await waitFor(() =>
+        expect(screen.getByTestId('member-existing')).toHaveTextContent('Fran Found, Mo Made'),
+      );
+      await waitFor(() => expect(saveButton()).toBeEnabled());
+      expect(saveButton()).toHaveTextContent(t.add);
+
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(mockUserSearchApi.createUserFromSearch).toHaveBeenCalledTimes(1);
+      expect(mockAccessApi.addWorkspaceAccess).toHaveBeenCalledTimes(4);
+      expect(mockAccessApi.addWorkspaceAccess).toHaveBeenLastCalledWith('token', WORKSPACE_ID, {
+        userId: 'user-other',
+        groupIds: [REVIEWERS.id],
+      });
+      // Those added hold every group ticked already.
+      expect(mockAccessApi.setWorkspaceAccessGroups).not.toHaveBeenCalled();
     });
 
     it('keeps what one form has ticked when another form on the same person closes', async () => {

@@ -329,6 +329,67 @@ describe('WorkspaceMemberForm', () => {
       expect(mockAccessApi.setWorkspaceAccessRole).not.toHaveBeenCalled();
     });
 
+    it('after a partial add, names a person it made a user for as a member, and adds only the rest', async () => {
+      const user = userEvent.setup();
+      mockUserSearchApi.createUserFromSearch.mockResolvedValue({
+        userId: 'user-made',
+        created: true,
+      });
+      const added: (typeof REVIEWER)[] = [];
+      let otherFails = true;
+      mockAccessApi.addWorkspaceAccess.mockImplementation(
+        async (_token: string, _workspaceId: string, body: { userId: string; role: string }) => {
+          if (body.userId === 'user-other' && otherFails) {
+            otherFails = false;
+            throw new ApiError('Request failed (500)', 500);
+          }
+          const saved = {
+            ...REVIEWER,
+            membershipId: `m-${body.userId}`,
+            userId: body.userId,
+            displayLabel: 'Mo Made',
+            role: body.role as typeof REVIEWER.role,
+          };
+          added.push(saved);
+          return saved;
+        },
+      );
+      // As the API answers: only the users asked about.
+      mockAccessApi.listWorkspaceAccess.mockImplementation(
+        async (_token: string, _workspaceId: string, args: { userIds?: string[] }) =>
+          accessPage(added.filter((saved) => args.userIds?.includes(saved.userId) ?? true)),
+      );
+      renderForm(undefined, 'owner');
+
+      await pick(
+        user,
+        foundPerson({
+          subject: 'made@idir',
+          displayName: 'Mo Made',
+          guid: 'MADEGUID',
+          sobaUserId: null,
+        }),
+        foundPerson({ subject: 'other', displayName: 'Other Person', sobaUserId: 'user-other' }),
+      );
+      await chooseRole(user, t.roleNames.admin);
+      await user.click(saveButton());
+
+      expect(await screen.findByTestId('ws-member-existing')).toHaveTextContent('Mo Made');
+      await waitFor(() => expect(saveButton()).toBeEnabled());
+      expect(saveButton()).toHaveTextContent(t.add);
+
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(mockUserSearchApi.createUserFromSearch).toHaveBeenCalledTimes(1);
+      expect(mockAccessApi.addWorkspaceAccess).toHaveBeenCalledTimes(3);
+      expect(mockAccessApi.addWorkspaceAccess).toHaveBeenLastCalledWith('token', WORKSPACE_ID, {
+        userId: 'user-other',
+        role: 'admin',
+      });
+      expect(mockAccessApi.setWorkspaceAccessRole).not.toHaveBeenCalled();
+    });
+
     it('will not save when everyone picked is already a member', async () => {
       const user = userEvent.setup();
       mockAccessApi.listWorkspaceAccess.mockResolvedValue(

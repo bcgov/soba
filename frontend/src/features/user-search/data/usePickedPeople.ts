@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNotificationStore } from '@/lib/hooks/useNotificationStore';
 import type { WriteOutcome } from '@/src/shared/api/dataContracts';
 import { apiErrorMessage } from '@/src/shared/api/dataError';
@@ -73,13 +73,13 @@ export interface AddPickedOps {
 /**
  * The people picked in user search to add somewhere, and adding them. Someone who has never signed
  * in has no user; adding them makes one from the directory, which needs the directory's guid for
- * them.
+ * them. From then on `picked` gives them that user, as for someone who has signed in.
  */
 export function usePickedPeople(dict: Dictionary, scope: UserSearchScope) {
   const { addNotification } = useNotificationStore();
   const userWriter = useUserFromSearchWriter(scope);
 
-  const [picked, setPicked] = useState<UserSearchUser[]>([]);
+  const [pickedAsFound, setPicked] = useState<UserSearchUser[]>([]);
   /** Users made for picked people, so trying again after a failed add only adds. */
   const [madeIds, setMadeIds] = useState<Record<string, string>>({});
   /**
@@ -88,7 +88,15 @@ export function usePickedPeople(dict: Dictionary, scope: UserSearchScope) {
    */
   const [addedPeople, setAddedPeople] = useState<Record<string, AddedPerson>>({});
 
-  const notSignedIn = picked.filter((person) => !(person.sobaUserId ?? madeIds[personKey(person)]));
+  const picked = useMemo(
+    () =>
+      pickedAsFound.map((person) => {
+        const made = madeIds[personKey(person)];
+        return person.sobaUserId || !made ? person : { ...person, sobaUserId: made };
+      }),
+    [pickedAsFound, madeIds],
+  );
+  const notSignedIn = picked.filter((person) => !person.sobaUserId);
   const withGuid = notSignedIn.filter((person) => person.guid);
   const withoutGuid = notSignedIn.filter((person) => !person.guid);
   const tooManyPicked = picked.length > MAX_PEOPLE_PER_ADD;
