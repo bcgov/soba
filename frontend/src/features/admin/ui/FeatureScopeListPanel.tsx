@@ -12,13 +12,12 @@ import { useKeycloak } from '@/lib/hooks/useKeycloak';
 import { useDictionary } from '@/app/[lang]/Providers';
 import { useNotificationStore } from '@/lib/hooks/useNotificationStore';
 import { getLocaleFromPath } from '@/src/shared/util/locale';
-import { TabFormSection } from '@/src/features/workspaces/ui/TabForm';
 import { useFeatureScopes, useFeatureScopeWriter } from '../data/useAdminData';
 import { FEATURE_SCOPES_LIST_QUERY } from '@/src/shared/list/listQueryMemory';
 import { useListQuery } from '@/src/shared/list/useListQuery';
 import { useDataTable } from '@/src/shared/list/useDataTable';
 import type { FeatureScopeItem, FeatureScopeStatus } from '@/src/types/admin';
-import { FeatureScopeForm } from './FeatureScopePanel';
+import { FeatureScopeCreateForm } from './FeatureScopeForm';
 import styles from './AdminPanel.module.css';
 
 type FeatureScopeListPanelProps = {
@@ -218,13 +217,10 @@ export function FeatureScopeListPanel({
         />
       )}
       {creating && scopedFeatureCodes.length > 0 && (
-        <TabFormSection heading={dictScopes.createHeading} testId="feature-scope-add-form">
-          <FeatureScopeForm
-            scopedFeatureCodes={scopedFeatureCodes}
-            featureScope={null}
-            onDone={() => setCreating(false)}
-          />
-        </TabFormSection>
+        <FeatureScopeCreateForm
+          scopedFeatureCodes={scopedFeatureCodes}
+          onDone={() => setCreating(false)}
+        />
       )}
       <ConfirmModal
         show={confirmDelete !== null}

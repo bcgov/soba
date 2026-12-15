@@ -108,7 +108,7 @@ function JobFilterForm({ filters, typeOptions, onSearch, onClear }: JobFilterFor
 
   return (
     <Form
-      className={styles.filterBarTop}
+      className={`${styles.filterBar} ${styles.alignTop}`}
       onSubmit={(event) => {
         event.preventDefault();
         if (!valid) return;

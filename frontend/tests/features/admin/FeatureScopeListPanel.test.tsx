@@ -11,16 +11,18 @@ const {
   mockUpsertFeatureScope,
   mockAddNotification,
   mockPush,
+  keycloak,
 } = vi.hoisted(() => ({
   mockFetchFeatureScopes: vi.fn(),
   mockRemoveFeatureScope: vi.fn(),
   mockUpsertFeatureScope: vi.fn(),
   mockAddNotification: vi.fn(),
   mockPush: vi.fn(),
+  keycloak: { token: 'token' as string | null },
 }));
 
 vi.mock('@/lib/hooks/useKeycloak', () => ({
-  useKeycloak: () => ({ authenticated: true, token: 'token', initializing: false }),
+  useKeycloak: () => ({ authenticated: true, token: keycloak.token, initializing: false }),
 }));
 
 vi.mock('@/lib/hooks/useNotificationStore', () => ({
@@ -125,6 +127,7 @@ const FEATURE_SCOPE = {
 describe('FeatureScopeListPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    keycloak.token = 'token';
     store = makeStore();
     store.dispatch(setToken('token'));
     store.dispatch(setAuthenticated(true));
@@ -216,6 +219,20 @@ describe('FeatureScopeListPanel', () => {
     });
     expect(screen.getByTestId('feature-scope-add-form')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /Scope ID/ })).toHaveValue(FEATURE_SCOPE.scopeId);
+  });
+
+  // Without a token the save would do nothing, so the button must not offer it.
+  it('does not offer Save once the session has no token', async () => {
+    await act(async () => {
+      renderPanel(['document-generation-v3']);
+    });
+    await screen.findByText('document-generation-v3');
+    keycloak.token = null;
+
+    await userEvent.click(screen.getByTestId('create-feature-scope-button'));
+    await userEvent.type(screen.getByRole('textbox', { name: /Scope ID/ }), FEATURE_SCOPE.scopeId);
+
+    expect(screen.getByTestId('feature-scope-save')).toBeDisabled();
   });
 
   it('closes the create form on cancel without saving', async () => {

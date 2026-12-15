@@ -1,16 +1,3 @@
-.actions {
-  display: flex;
-  gap: var(--layout-margin-medium);
-  margin-top: var(--layout-margin-large);
-}
-
-.fieldStack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--layout-margin-large);
-  max-width: 32rem;
-}
-
 .tabContent {
   padding-top: var(--layout-padding-medium);
 }
@@ -46,13 +33,9 @@
   margin-bottom: var(--layout-margin-medium);
 }
 
-/* Top-aligned, so a field's error message does not push its neighbours down. */
-.filterBarTop {
-  display: flex;
-  flex-wrap: wrap;
+/* With filterBar: top-aligned, so a field's error message does not push its neighbours down. */
+.alignTop {
   align-items: flex-start;
-  gap: var(--layout-margin-medium);
-  margin-bottom: var(--layout-margin-medium);
 }
 
 .buttonRow {
