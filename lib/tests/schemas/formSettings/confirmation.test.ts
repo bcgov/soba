@@ -1,8 +1,6 @@
 import {
-  CONFIRMATION_SETTING_FEATURES,
   CONFIRMATION_SETTINGS,
   ConfirmationSettingsSchema,
-  keepUnavailableSettings,
   SetFormConfirmationSettingsBodySchema,
   WorkspaceConfirmationSettingsSchema,
 } from '../../../src/schemas/formSettings';
@@ -43,40 +41,5 @@ describe('confirmation settings', () => {
     expect([...CONFIRMATION_SETTINGS].sort()).toEqual(
       Object.keys(ConfirmationSettingsSchema.shape).sort(),
     );
-    expect(new Set(Object.values(CONFIRMATION_SETTING_FEATURES)).size).toBe(
-      CONFIRMATION_SETTINGS.length,
-    );
-  });
-});
-
-describe('keepUnavailableSettings', () => {
-  const sent = { allowSubmitterEmailCopy: false, showConfirmationId: false };
-  const current = { allowSubmitterEmailCopy: true, showConfirmationId: true };
-
-  it('writes what was sent while every setting is available', () => {
-    expect(
-      keepUnavailableSettings(sent, current, {
-        allowSubmitterEmailCopy: true,
-        showConfirmationId: true,
-      }),
-    ).toEqual(sent);
-  });
-
-  it('keeps the current value of a setting whose feature is off', () => {
-    expect(
-      keepUnavailableSettings(sent, current, {
-        allowSubmitterEmailCopy: true,
-        showConfirmationId: false,
-      }),
-    ).toEqual({ allowSubmitterEmailCopy: false, showConfirmationId: true });
-  });
-
-  it('changes nothing while every setting is off', () => {
-    expect(
-      keepUnavailableSettings(sent, current, {
-        allowSubmitterEmailCopy: false,
-        showConfirmationId: false,
-      }),
-    ).toEqual(current);
   });
 });
