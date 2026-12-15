@@ -181,7 +181,7 @@ export function useListQuery(
   }, [spec, arrivalQuery, searchParams, write, resolved]);
 
   // Only the box; the setter returned below also schedules the search.
-  const [searchInput, setSearchBox] = useState(q);
+  const [searchBox, setSearchBox] = useState(q);
   const committedSearch = useRef(q);
 
   // Compared trimmed, so an added space is not a new search that drops the page.
@@ -215,7 +215,7 @@ export function useListQuery(
     page,
     pageSize,
     offset: (page - 1) * pageSize,
-    searchInput,
+    searchInput: searchBox,
     setSearchInput: useCallback(
       (value: string) => {
         setSearchBox(value);
@@ -225,8 +225,8 @@ export function useListQuery(
     ),
     commitSearch: useCallback(() => {
       cancelPendingSearch();
-      commitTerm(searchInput);
-    }, [cancelPendingSearch, commitTerm, searchInput]),
+      commitTerm(searchBox);
+    }, [cancelPendingSearch, commitTerm, searchBox]),
     setFilters: useCallback(
       (next: ListQueryParams) => {
         const cleared: ListQueryParams = {};
