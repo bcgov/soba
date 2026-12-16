@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState, type Key } from 'react';
+import { useCallback, useEffect, useState, type Key } from 'react';
 import {
   Button,
   Form,
@@ -21,6 +21,8 @@ type FeatureScopeFormProps = {
   scopedFeatureCodes: string[];
   /** The record being edited, or null to create one. Seeds the fields on mount. */
   featureScope: FeatureScopeItem | null;
+  /** Told whether a save is running, so the opener can stop it closing the form mid-save. */
+  onSavingChange?: (saving: boolean) => void;
   /** Called on cancel or after a successful save. */
   onDone: () => void;
 };
@@ -29,6 +31,7 @@ type FeatureScopeFormProps = {
 export function FeatureScopeForm({
   scopedFeatureCodes,
   featureScope,
+  onSavingChange,
   onDone,
 }: Readonly<FeatureScopeFormProps>) {
   const isEdit = featureScope !== null;
@@ -47,6 +50,10 @@ export function FeatureScopeForm({
   const [scopeId, setScopeId] = useState(featureScope?.scopeId ?? '');
   const [status, setStatus] = useState<FeatureScopeStatus>(featureScope?.status ?? 'active');
   const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    onSavingChange?.(saving);
+    return () => onSavingChange?.(false);
+  }, [saving, onSavingChange]);
 
   const canSave = Boolean(token) && !saving && isUuid(scopeId.trim()) && featureCode.trim() !== '';
 
@@ -171,12 +178,14 @@ export function FeatureScopeForm({
 
 type FeatureScopeCreateFormProps = {
   scopedFeatureCodes: string[];
+  onSavingChange: (saving: boolean) => void;
   onDone: () => void;
 };
 
 /** The create form, opened under the feature access table. */
 export function FeatureScopeCreateForm({
   scopedFeatureCodes,
+  onSavingChange,
   onDone,
 }: Readonly<FeatureScopeCreateFormProps>) {
   const dict = useDictionary();
@@ -188,6 +197,7 @@ export function FeatureScopeCreateForm({
       <FeatureScopeForm
         scopedFeatureCodes={scopedFeatureCodes}
         featureScope={null}
+        onSavingChange={onSavingChange}
         onDone={onDone}
       />
     </TabFormSection>

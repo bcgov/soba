@@ -219,6 +219,30 @@ describe('FeatureScopeListPanel', () => {
     });
     expect(screen.getByTestId('feature-scope-add-form')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /Scope ID/ })).toHaveValue(FEATURE_SCOPE.scopeId);
+    expect(screen.getByTestId('create-feature-scope-button')).toBeEnabled();
+  });
+
+  // Otherwise the save's completion would close a form reopened meanwhile and drop its input.
+  it('holds the create toggle while a save is running', async () => {
+    let finishSave: () => void = () => undefined;
+    mockUpsertFeatureScope.mockImplementation(
+      () => new Promise<void>((resolve) => (finishSave = resolve)),
+    );
+    await act(async () => {
+      renderPanel(['document-generation-v3']);
+    });
+    await screen.findByText('document-generation-v3');
+
+    await userEvent.click(screen.getByTestId('create-feature-scope-button'));
+    await userEvent.type(screen.getByRole('textbox', { name: /Scope ID/ }), FEATURE_SCOPE.scopeId);
+    await userEvent.click(screen.getByTestId('feature-scope-save'));
+
+    await waitFor(() => expect(screen.getByTestId('create-feature-scope-button')).toBeDisabled());
+    await act(async () => finishSave());
+    await waitFor(() => {
+      expect(screen.queryByTestId('feature-scope-add-form')).not.toBeInTheDocument();
+    });
+    expect(screen.getByTestId('create-feature-scope-button')).toBeEnabled();
   });
 
   // Without a token the save would do nothing, so the button must not offer it.
