@@ -12,6 +12,7 @@ import { asyncHandler } from '../shared/asyncHandler';
 import { ApiErrorCodes } from '@soba/lib';
 import { NotFoundError } from '../../errors';
 import type { Request } from 'express';
+import { generate as generateSubmissionAccessToken } from '../../services/submissionAccessToken';
 
 type OpenSubmissionBody = z.infer<typeof OpenSubmissionBodySchema>;
 type SubmissionIdParams = z.infer<typeof SubmissionIdParamsSchema>;
@@ -80,6 +81,18 @@ export const submitSubmission = asyncHandler(
   async (req: Request<SubmissionIdParams, unknown, SubmitSubmissionBody>, res: Response) => {
     const ctx = req.coreContext!;
     const result = await submissionsApiService.submit(ctx, req.params.id, req.body);
+    if (result.workflowState === 'submitted' && result.revision.status === 'current') {
+      const accessToken = generateSubmissionAccessToken(result.id, ctx.actorId, new Date());
+      if (!accessToken) {
+        throw new Error('Unable to issue submission access token');
+      }
+      res.json({
+        ...result,
+        submissionAccessToken: accessToken.token,
+        expiresAt: accessToken.expiresAt.toISOString(),
+      });
+      return;
+    }
     res.json(result);
   },
 );

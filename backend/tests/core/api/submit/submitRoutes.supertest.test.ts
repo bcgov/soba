@@ -21,6 +21,10 @@ jest.mock('../../../../src/core/db/repos/submissionRepo', () => ({
   ...jest.requireActual('../../../../src/core/db/repos/submissionRepo'),
   getSubmissionRevisionById: jest.fn(),
 }));
+jest.mock('../../../../src/core/services/submissionAccessToken', () => ({
+  ...jest.requireActual('../../../../src/core/services/submissionAccessToken'),
+  generate: jest.fn(),
+}));
 
 import express from 'express';
 import request from 'supertest';
@@ -34,6 +38,7 @@ import {
 import { getSubmissionRevisionById } from '../../../../src/core/db/repos/submissionRepo';
 import { coreErrorHandler } from '../../../../src/core/middleware/errorHandler';
 import { log } from '../../../../src/core/logging';
+import { generate as generateSubmissionAccessToken } from '../../../../src/core/services/submissionAccessToken';
 import { storedSubmission } from './storedSubmission';
 
 const mockRead = jest.mocked(findSubmitterSubmission);
@@ -43,6 +48,7 @@ const mockRevision = jest.mocked(getSubmissionRevisionById);
 const mockSchema = jest.mocked(formVersionService.readSchema);
 const mockHash = jest.mocked(formVersionService.schemaHash);
 const service = jest.mocked(submissionsApiService);
+const mockGenerateSubmissionAccessToken = jest.mocked(generateSubmissionAccessToken);
 
 // Stands in for checkJwt + resolveActorOrPublic, which need a signed token. The router, guards and
 // @soba/lib rules are real; the reads and services they call are stubbed.
@@ -422,6 +428,43 @@ describe('submit routes over one read', () => {
     mockRead.mockResolvedValue(storedSubmission({ workflowState: 'submitted' }));
     service.submit.mockResolvedValue({ id: 's1' } as never);
     expect((await signedIn().post(`${BASE}/s1/submit`).send(writeBody)).status).toBe(200);
+  });
+
+  it('returns an access token when the submit is applied', async () => {
+    const expiresAt = new Date('2026-12-16T21:00:00.000Z');
+    service.submit.mockResolvedValue({
+      id: 's1',
+      workflowState: 'submitted',
+      revision: { status: 'current' },
+    } as never);
+    mockGenerateSubmissionAccessToken.mockReturnValue({
+      token: 'issued-token',
+      expiresAt,
+    });
+
+    const res = await signedIn().post(`${BASE}/s1/submit`).send(writeBody);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      submissionAccessToken: 'issued-token',
+      expiresAt: expiresAt.toISOString(),
+    });
+    expect(mockGenerateSubmissionAccessToken).toHaveBeenCalledWith('s1', 'u1', expect.any(Date));
+  });
+
+  it('does not return an access token when the submit is held as pending', async () => {
+    service.submit.mockResolvedValue({
+      id: 's1',
+      workflowState: 'submitted',
+      revision: { status: 'pending' },
+    } as never);
+
+    const res = await signedIn().post(`${BASE}/s1/submit`).send(writeBody);
+
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty('submissionAccessToken');
+    expect(res.body).not.toHaveProperty('expiresAt');
+    expect(mockGenerateSubmissionAccessToken).not.toHaveBeenCalled();
   });
 
   it.each([

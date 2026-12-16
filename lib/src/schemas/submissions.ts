@@ -80,6 +80,8 @@ export const SubmissionRevisionInfoSchema = z.object({
 /** Save/submit response: the submission plus the revision this write produced. */
 export const SubmissionWriteResponseSchema = SubmissionResponseSchema.extend({
   revision: SubmissionRevisionInfoSchema,
+  submissionAccessToken: z.string().optional(),
+  expiresAt: z.iso.datetime().optional(),
 });
 
 /**
