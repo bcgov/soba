@@ -1,18 +1,5 @@
-.actions {
-  display: flex;
-  gap: 0.75rem;
-  margin-top: 1.5rem;
-}
-
-.fieldStack {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  max-width: 32rem;
-}
-
 .tabContent {
-  padding-top: 1rem;
+  padding-top: var(--layout-padding-medium);
 }
 
 .filterSelect {
@@ -22,5 +9,37 @@
 
 .panelIntro {
   max-width: 48rem;
-  margin-bottom: 1.25rem;
+  margin-bottom: var(--layout-margin-large);
+}
+
+.cellStack {
+  display: inline-flex;
+  flex-direction: column;
+}
+
+/* Fields in a row, bottom-aligned with their button. */
+.inlineForm {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--layout-margin-medium);
+}
+
+/* Filters above a list, wrapping on narrow screens. */
+.filterBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--layout-margin-medium);
+  margin-bottom: var(--layout-margin-medium);
+}
+
+/* With filterBar: top-aligned, so a field's error message does not push its neighbours down. */
+.alignTop {
+  align-items: flex-start;
+}
+
+.buttonRow {
+  display: flex;
+  gap: var(--layout-margin-small);
+  align-self: flex-end;
 }

@@ -17,6 +17,7 @@ import { FEATURE_SCOPES_LIST_QUERY } from '@/src/shared/list/listQueryMemory';
 import { useListQuery } from '@/src/shared/list/useListQuery';
 import { useDataTable } from '@/src/shared/list/useDataTable';
 import type { FeatureScopeItem, FeatureScopeStatus } from '@/src/types/admin';
+import { FeatureScopeCreateForm } from './FeatureScopeForm';
 import styles from './AdminPanel.module.css';
 
 type FeatureScopeListPanelProps = {
@@ -37,6 +38,9 @@ export function FeatureScopeListPanel({
 
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<FeatureScopeItem | null>(null);
+  const [creating, setCreating] = useState(false);
+  // Held while the create form saves, so the toggle cannot close it and open a newer one.
+  const [createSaving, setCreateSaving] = useState(false);
 
   const query = useListQuery(FEATURE_SCOPES_LIST_QUERY);
   const scopes = useFeatureScopes(scopedFeatureCodes, {
@@ -119,7 +123,7 @@ export function FeatureScopeListPanel({
         sortField: 'featureCode',
         width: '40%',
         render: (featureScope) => (
-          <span className="d-inline-flex flex-column">
+          <span className={styles.cellStack}>
             <span>{featureScope.featureCode}</span>
             <SecondaryText>{featureScope.id}</SecondaryText>
           </span>
@@ -190,9 +194,9 @@ export function FeatureScopeListPanel({
       <ListPageToolbar align="end">
         <Button
           variant="primary"
-          isDisabled={scopedFeatureCodes.length === 0}
+          isDisabled={scopedFeatureCodes.length === 0 || createSaving}
           data-testid="create-feature-scope-button"
-          onPress={() => router.push(`/${locale}/admin/feature-scopes/create`)}
+          onPress={() => setCreating((open) => !open)}
         >
           {dictScopes.create}
         </Button>
@@ -212,6 +216,13 @@ export function FeatureScopeListPanel({
           loadingMessage={dict.general.loading}
           caption={dictScopes.heading}
           keyExtractor={(featureScope) => featureScope.id}
+        />
+      )}
+      {creating && scopedFeatureCodes.length > 0 && (
+        <FeatureScopeCreateForm
+          scopedFeatureCodes={scopedFeatureCodes}
+          onSavingChange={setCreateSaving}
+          onDone={() => setCreating(false)}
         />
       )}
       <ConfirmModal

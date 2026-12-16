@@ -267,7 +267,7 @@ function MemberFields({
   return (
     <>
       {member ? (
-        <p className="d-flex flex-column" data-testid="form-member-identity">
+        <p className={layoutStyles.identity} data-testid="form-member-identity">
           <span>{member.displayLabel ?? t.unnamed}</span>
           {member.email && <SecondaryText>{member.email}</SecondaryText>}
         </p>
