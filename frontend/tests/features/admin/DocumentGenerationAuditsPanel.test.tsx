@@ -39,12 +39,12 @@ vi.mock('@/app/[lang]/Providers', () => ({
       of: 'of',
     },
     admin: {
-      jobs: { invalidId: 'Enter the full ID.' },
       audits: {
         heading: 'Document generation',
         intro: 'Recent document generation calls for a workspace or form.',
         workspaceIdLabel: 'Workspace ID',
         formIdLabel: 'Form ID',
+        invalidId: 'Enter the full ID.',
         prompt: 'Enter a workspace or form ID to view recent activity.',
         empty: 'No document generation activity found.',
         loadError: 'Failed to load document generation activity.',
@@ -130,20 +130,37 @@ describe('DocumentGenerationAuditsPanel', () => {
     });
   });
 
-  // Both ids go on the request, so a malformed one the user did fill in would 400 the whole call.
-  it('does not search while a filled id is not a uuid', async () => {
+  // A malformed id would 400 the whole call, so a partial one counts as empty and is not sent.
+  it('searches on the full id and leaves out a partial one', async () => {
+    await renderPanel();
+
+    await userEvent.type(screen.getByLabelText('Workspace ID'), WORKSPACE_ID);
+    await userEvent.type(screen.getByLabelText('Form ID'), 'not-a-uuid');
+
+    expect(screen.getByText('Enter the full ID.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockFetchAudits).toHaveBeenCalledWith(
+        'token',
+        expect.objectContaining({ workspaceId: WORKSPACE_ID, formId: undefined }),
+      );
+    });
+    expect(mockFetchAudits.mock.calls.every(([, query]) => !query.formId)).toBe(true);
+  });
+
+  it('does not search while the only id is partial', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await renderPanel();
 
-    await user.type(screen.getByLabelText('Workspace ID'), WORKSPACE_ID);
     await user.type(screen.getByLabelText('Form ID'), 'not-a-uuid');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
     });
 
-    expect(screen.getByText('Enter the full ID.')).toBeInTheDocument();
     expect(mockFetchAudits).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('Enter a workspace or form ID to view recent activity.'),
+    ).toBeInTheDocument();
   });
 
   it('prompts again once both fields are emptied', async () => {

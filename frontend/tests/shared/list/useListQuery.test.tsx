@@ -135,6 +135,26 @@ describe('useListQuery', () => {
     vi.useRealTimers();
   });
 
+  // Back to the same search on another page must keep that page, not apply the term being typed.
+  it('drops a pending term when the URL changes from elsewhere with the same search', () => {
+    vi.useFakeTimers();
+    search.value = 'forms.q=pay';
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+    const { result, rerender } = renderHook(() => useListQuery(FORMS_LIST_QUERY));
+
+    act(() => result.current.setSearchInput('payroll'));
+    search.value = 'forms.q=pay&forms.page=2';
+    rerender();
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_PAUSE_MS);
+    });
+
+    expect(replaceState).not.toHaveBeenCalled();
+    expect(result.current.searchInput).toBe('pay');
+    expect(result.current.page).toBe(2);
+    vi.useRealTimers();
+  });
+
   // A new search drops the page, so an added space must not count as one.
   it('does not search again for a trailing space', () => {
     const replaceState = vi.spyOn(window.history, 'replaceState');

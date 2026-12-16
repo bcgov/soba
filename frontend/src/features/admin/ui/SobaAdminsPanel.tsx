@@ -159,7 +159,7 @@ export function SobaAdminsPanel() {
           testIdPrefix="admins"
         />
         <ResetFiltersButton onPress={query.clear} testId="admins-clear-filters" />
-        <ListPageActions>
+        <ListPageActions labelled>
           <Form
             className={styles.inlineForm}
             onSubmit={(event) => {

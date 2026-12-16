@@ -10,9 +10,19 @@ export function ListPageToolbar({ children }: Readonly<{ children: ReactNode }>)
   return <div className={styles.toolbar}>{children}</div>;
 }
 
+type ListPageActionsProps = {
+  children: ReactNode;
+  /** Holds a labelled field, which lines it up with the filters on its own. */
+  labelled?: boolean;
+};
+
 /** Create or Add, held at the end of the toolbar row. */
-export function ListPageActions({ children }: Readonly<{ children: ReactNode }>) {
-  return <div className={styles.actions}>{children}</div>;
+export function ListPageActions({ children, labelled = false }: Readonly<ListPageActionsProps>) {
+  return (
+    <div className={labelled ? `${styles.actions} ${styles.labelled}` : styles.actions}>
+      {children}
+    </div>
+  );
 }
 
 /** Sizes a filter control; the design system replaces its own root class when given one. */

@@ -22,7 +22,7 @@ import { useDebouncedCallback } from '@/src/shared/hooks/useDebouncedCallback';
 import { useDataTable } from '@/src/shared/list/useDataTable';
 import type { JobFilters, JobListItem } from '@/src/types/admin';
 import { useJobs, useJobTypes } from '../data/useAdminData';
-import { isInvalidUuidInput, isUuid } from '@/src/shared/util/uuid';
+import { isInvalidUuidInput, toUuid } from '@/src/shared/util/uuid';
 import { jobStatusVariant, jobTypeLabel, toJobStatus } from '@/src/features/jobs/jobs';
 import styles from './AdminPanel.module.css';
 
@@ -30,16 +30,13 @@ const ALL = 'all';
 const ERROR_PREVIEW_LENGTH = 80;
 const ID_FIELDS = ['workspaceId', 'formId', 'submissionId'] as const;
 
-const toId = (raw: string | undefined): string | undefined =>
-  raw && isUuid(raw) ? raw : undefined;
-
 /** The filters the URL holds that the API accepts; anything else is dropped. */
 const toJobFilters = (params: ListQueryParams): JobFilters => ({
   status: toJobStatus(params.status),
   type: params.type?.trim() || undefined,
-  workspaceId: toId(params.workspaceId),
-  formId: toId(params.formId),
-  submissionId: toId(params.submissionId),
+  workspaceId: toUuid(params.workspaceId),
+  formId: toUuid(params.formId),
+  submissionId: toUuid(params.submissionId),
 });
 
 const asParams = (filters: JobFilters): ListQueryParams =>
@@ -64,9 +61,9 @@ const draftOf = (filters: JobFilters): Draft => ({
 const filtersOf = (draft: Draft): JobFilters => ({
   status: toJobStatus(draft.status),
   type: draft.type === ALL ? undefined : draft.type,
-  workspaceId: toId(draft.workspaceId.trim()),
-  formId: toId(draft.formId.trim()),
-  submissionId: toId(draft.submissionId.trim()),
+  workspaceId: toUuid(draft.workspaceId),
+  formId: toUuid(draft.formId),
+  submissionId: toUuid(draft.submissionId),
 });
 
 type JobFilterFormProps = Readonly<{
@@ -77,9 +74,9 @@ type JobFilterFormProps = Readonly<{
 }>;
 
 /**
- * A select applies at once; an id applies once typing pauses and it is a full uuid. Applying
- * leaves out any id still marked invalid. The fields stay enabled while the list loads: a control
- * that is disabled under the pointer drops keyboard focus.
+ * A select applies at once; an id applies once typing pauses, and one that is not a full uuid
+ * counts as empty. The fields stay enabled while the list loads: a control that is disabled under
+ * the pointer drops keyboard focus.
  */
 function JobFilterForm({ filters, typeOptions, onSearch, onClear }: JobFilterFormProps) {
   const dict = useDictionary();
@@ -113,7 +110,7 @@ function JobFilterForm({ filters, typeOptions, onSearch, onClear }: JobFilterFor
   const setId = (field: (typeof ID_FIELDS)[number]) => (value: string) => {
     const next = { ...draft, [field]: value };
     setDraft(next);
-    if (!isInvalidUuidInput(value)) scheduleApply(next);
+    scheduleApply(next);
   };
   const choose = (field: 'status' | 'type') => (key: Key | null) => {
     const next = { ...draft, [field]: key?.toString() ?? ALL };

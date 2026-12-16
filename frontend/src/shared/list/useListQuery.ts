@@ -121,6 +121,9 @@ export function useListQuery(
     [filters, q, sort, page, pageSize, spec.defaultSort],
   );
 
+  // The query string this hook last wrote, so its own writes can be told from Back or a link.
+  const ownWrite = useRef<string | null>(null);
+
   const write = useCallback(
     (next: ListQueryParams) => {
       const params = new URLSearchParams(searchParams.toString());
@@ -136,6 +139,7 @@ export function useListQuery(
         }
       }
       const qs = params.toString();
+      ownWrite.current = qs;
       // usePathname omits the base path and replaceState takes the URL as given.
       const url = withBasePath(pathname);
       // Next keeps useSearchParams in sync with replaceState. A router navigation would re-run the
@@ -199,14 +203,14 @@ export function useListQuery(
     SEARCH_PAUSE_MS,
   );
 
-  // The URL changed the search out from under the box (back button, a link, a cleared filter).
+  // Back or a link changed the URL, even if not its search: a pending term would undo that change.
+  const urlSearch = searchParams.toString();
   useEffect(() => {
-    if (q !== committedSearch.current) {
-      cancelPendingSearch();
-      committedSearch.current = q;
-      setSearchBox(q);
-    }
-  }, [q, cancelPendingSearch]);
+    if (urlSearch === ownWrite.current) return;
+    cancelPendingSearch();
+    committedSearch.current = q;
+    setSearchBox(q);
+  }, [urlSearch, q, cancelPendingSearch]);
 
   return {
     filters,

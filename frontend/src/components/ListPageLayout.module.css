@@ -10,8 +10,8 @@
 
 /* Next to labelled fields, an unlabelled control drops by the design system's label (its line
    height plus padding above and below) and takes a medium field's 2.5rem height, so it lines up
-   with the inputs. */
-.toolbar:has(.filterField) > :not(.filterField) {
+   with the inputs. Actions holding a labelled field line up by that label instead. */
+.toolbar:has(.filterField) > :not(.filterField, .labelled) {
   min-height: 2.5rem;
   margin-top: calc(var(--typography-line-heights-xxdense) + 2 * var(--layout-padding-xsmall));
 }
@@ -20,6 +20,10 @@
   display: flex;
   gap: var(--layout-margin-small);
   margin-inline-start: auto;
+}
+
+.labelled {
+  align-items: flex-end;
 }
 
 /* The design system has no width tokens. One width for every filter keeps the row even. */

@@ -208,6 +208,41 @@ describe('JobsPanel', () => {
     expect(written).not.toContain('jobs.workspaceId');
   });
 
+  it('applies a full id when another id is started within the pause', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+    stubJobsServer(listJobs([]));
+    await renderPanel();
+
+    await user.type(screen.getByLabelText(en.admin.jobs.workspaceIdLabel), WORKSPACE_ID);
+    await user.type(screen.getByLabelText(en.admin.jobs.formIdLabel), 'a');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+    });
+
+    const written = String(replaceState.mock.calls.at(-1)?.[2]);
+    expect(written).toContain(`jobs.workspaceId=${WORKSPACE_ID}`);
+    expect(written).not.toContain('jobs.formId');
+  });
+
+  it('drops an applied id once it is edited into a partial one', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    stubJobsServer(listJobs([]));
+    const rendered = await renderPanel();
+    await arriveAt(rendered, `jobs.workspaceId=${WORKSPACE_ID}`);
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+
+    await user.type(screen.getByLabelText(en.admin.jobs.workspaceIdLabel), 'x');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+    });
+
+    expect(replaceState).toHaveBeenCalled();
+    expect(String(replaceState.mock.calls.at(-1)?.[2])).not.toContain('jobs.workspaceId');
+  });
+
   it('holds a partial id off, then puts a full one in the URL once typing pauses', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
