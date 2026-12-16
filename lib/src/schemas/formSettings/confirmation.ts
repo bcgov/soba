@@ -16,41 +16,16 @@ export const CONFIRMATION_SCREEN_FEATURE = 'confirmation-screen';
 export const ConfirmationSettingsSchema = z.object({
   allowSubmitterEmailCopy: z.boolean(),
   showConfirmationId: z.boolean(),
+  showSubmissionAnswers: z.boolean(),
+  allowSubmitterPrint: z.boolean(),
+  allowSubmissionUrlSharing: z.boolean(),
 });
 export type ConfirmationSettings = z.infer<typeof ConfirmationSettingsSchema>;
 export type ConfirmationSetting = keyof ConfirmationSettings;
 
-/**
- * The feature that gates each setting, on top of the group's. While it is off the setting is hidden
- * and has its default effect, whatever is stored.
- */
-export const CONFIRMATION_SETTING_FEATURES: Readonly<Record<ConfirmationSetting, string>> = {
-  allowSubmitterEmailCopy: 'confirmation-email-copy',
-  showConfirmationId: 'confirmation-id-visibility',
-};
-
 export const CONFIRMATION_SETTINGS = Object.keys(
-  CONFIRMATION_SETTING_FEATURES,
+  ConfirmationSettingsSchema.shape,
 ) as readonly ConfirmationSetting[];
-
-/** Whether each setting's feature is available, the group's included. */
-export type ConfirmationSettingAvailability = Readonly<Record<ConfirmationSetting, boolean>>;
-
-/**
- * The values a save writes: each available setting as sent, each unavailable one as it is now, so
- * a save cannot change a setting that is hidden.
- */
-export const keepUnavailableSettings = (
-  sent: ConfirmationSettings,
-  current: ConfirmationSettings,
-  available: ConfirmationSettingAvailability,
-): ConfirmationSettings => {
-  const kept = { ...sent };
-  for (const setting of CONFIRMATION_SETTINGS) {
-    if (!available[setting]) kept[setting] = current[setting];
-  }
-  return kept;
-};
 
 const schemas = inheritableSettingsSchemas(ConfirmationSettingsSchema);
 

@@ -19,7 +19,9 @@ instead of the settings GET/PUT and the Save/Cancel footer. See
   table name (`form_<group>_setting`), the SWR key and the OpenAPI component prefix.
 - **Decide the defaults.** Every flag is a typed column with a `NOT NULL DEFAULT`. That default is
   the only one: no code supplies a fallback.
-- **Decide the feature.** A group can be always on, part of an existing feature, or behind its own.
+- **Decide the feature.** A group can be always on, part of an existing feature, or behind its own
+  feature flag. A single feature flag can control the availability of the entire group without
+  requiring separate flags for individual settings.
 
 ## 1. Migration
 
@@ -277,28 +279,32 @@ and the form table's `CHECK` covers the new column too.
 
 The endpoint, the registry and the section descriptor stay as they are.
 
-## Gating each setting with its own feature
+## Gating a settings group with a single feature
 
-A group can have a feature for the group and one for each setting, so a setting can be turned on
-alone. The `confirmation` group is the reference copy.
+A settings group can be controlled by one feature flag rather than separate flags for each setting. The `confirmation` group is an example.
 
-1. Seed a `feature` row per code in the group's migration, `disabled` and `fixed`, and add each code
-   to `Features` (backend), `FEATURE_CODES` (frontend), every `values*.yaml` under
-   `backend.features`, and `backend/.env.example`.
-2. Set the group's code as the module's `featureCode`, so its routes 404 while it is off.
-3. In lib, map each setting to its code as a `Record<keyof <Group>Settings, string>`, so a setting
-   added without a code fails the type-check. See `CONFIRMATION_SETTING_FEATURES`.
-4. In the backend, one helper says whether a setting is available: the group's feature and its own
-   (`form-settings/confirmation/availability.ts`). Everything that acts on a setting asks it, and a
-   setting that is not available has its default effect, whatever is stored.
-5. The service's `set` writes each unavailable setting as it is now, with `keepUnavailableSettings`
-   from lib, so a save cannot change a hidden setting. Choosing to inherit still takes the
-   workspace's values for every setting.
-6. The frontend asks for the group's code and each setting's (`useConfirmationScreenAvailable`)
-   and shows only the available settings. The save body still carries every setting.
+The Confirmation Screen group has five settings:
 
-Adding a setting to such a group is the steps in the previous section, plus its code in step 1 and
-the map in step 3.
+- `showConfirmationId`: Show the Confirmation ID on the confirmation screen.
+- `showSubmissionAnswers`: Show submitted answers on the confirmation screen.
+- `allowSubmitterEmailCopy`: Allow submitters to request an email containing their Confirmation ID and applicable submission links, but never their answers.
+- `allowSubmitterPrint`: Allow submitters to print their submission.
+- `allowSubmissionUrlSharing`: On public forms, allow anyone with the URL to view a completed submission.
+  All five settings are controlled by the single `confirmation-screen` feature. There are no individual feature flags for these settings.
+
+To gate a settings group with one feature:
+
+Define the feature code in `Features` (backend) and `FEATURE_CODES` (frontend), and configure it under `backend.features` in the Helm values.
+Set the group's `featureCode` in its backend module descriptor so its routes return 404 when the feature is unavailable.
+Use a single availability helper in the backend to check the group's feature. For confirmation settings, this is `isConfirmationScreenAvailable(scope)` in `backend/src/features/form-settings/confirmation/availability.ts`.
+In the frontend, check the group's feature once. For confirmation settings, `useConfirmationScreenAvailable` checks `CONFIRMATION_SCREEN_FEATURE` and `FEATURE_CODES.NOTIFICATIONS`.
+Show all settings when the group is available. Each setting remains independently configurable through its stored boolean value.
+Preserve the stored settings when the feature is disabled. Feature availability controls whether the settings can be used, not whether their saved values exist.
+For the Confirmation Screen group, email copies are sent only while the `notifications` feature is enabled.
+
+A signed-in requester receives a submission link in their email copy. On non-public forms, they also receive a link to their past submissions. An anonymous requester on a public form receives a submission link only when `allowSubmissionUrlSharing` is enabled.
+
+Public submission URL sharing allows anyone with the URL to view a completed submission. Email copies never contain submission answers.
 
 ## Gotchas
 

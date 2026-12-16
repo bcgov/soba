@@ -5,7 +5,7 @@ import { sendEachAddress } from '../../core/integrations/notification/sendEachAd
 import { JobCancelledError } from '../../core/jobs/errors';
 import type { JobContext } from '../../core/jobs/registry';
 import { EmailCopyJobParamsSchema } from '../../core/jobs/submitterEmailCopy';
-import { isConfirmationSettingAvailable } from '../form-settings/confirmation/availability';
+import { isConfirmationScreenAvailable } from '../form-settings/confirmation/availability';
 import { jobNotifications } from '../notifications/jobNotifications';
 import { buildEmailCopy } from './email';
 import { findEmailCopyRequest } from './repo';
@@ -35,7 +35,7 @@ export const runEmailCopy = async ({ job, signal, log }: JobContext): Promise<vo
     throw new JobCancelledError(EMAIL_COPY_NOT_ALLOWED);
   }
   const scope = { workspaceId: request.workspaceId, formId: loaded.form.id };
-  if (!(await isConfirmationSettingAvailable('allowSubmitterEmailCopy', scope))) {
+  if (!(await isConfirmationScreenAvailable(scope))) {
     throw new JobCancelledError(EMAIL_COPY_TURNED_OFF);
   }
   const content = buildEmailCopy(
@@ -45,6 +45,7 @@ export const runEmailCopy = async ({ job, signal, log }: JobContext): Promise<vo
       confirmationCode: loaded.submission.confirmationCode,
       signedIn: isIdentifiedCaller({ idpCode: request.idpCode }),
       publicForm: loaded.form.audienceMode === 'public',
+      allowSubmissionUrlSharing: loaded.form.allowSubmissionUrlSharing,
     },
     env.getFormsAppUrl(),
   );

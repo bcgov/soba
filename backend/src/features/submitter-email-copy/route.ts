@@ -30,7 +30,6 @@ router.post(
   validateRequest({ params: SubmissionIdParamsSchema, body: EmailSubmissionCopyBodySchema }),
   loadSubmitterSubmission,
   requireFeatureAvailable(Features.confirmation_screen, submissionScope),
-  requireFeatureAvailable(Features.confirmation_email_copy, submissionScope),
   requireSubmissionEmailCopy,
   emailSubmissionCopy,
 );

@@ -6,6 +6,7 @@ const facts = {
   confirmationCode: 'K7M2Q9XA',
   signedIn: true,
   publicForm: false,
+  allowSubmissionUrlSharing: false,
 };
 const FORMS = 'https://forms.example';
 
@@ -42,21 +43,70 @@ describe('buildEmailCopy', () => {
     expect(body).not.toContain(`>${FORMS}`);
   });
 
-  // Anyone with the link can open a public user's submission, and its answers.
-  it('has no links for a submitter who was not signed in', () => {
-    const { body } = buildEmailCopy({ ...facts, signedIn: false, publicForm: true }, FORMS);
+  it('includes only the Confirmation ID for an anonymous requester when URL sharing is disabled', () => {
+    const { body } = buildEmailCopy(
+      {
+        ...facts,
+        signedIn: false,
+        publicForm: true,
+        allowSubmissionUrlSharing: false,
+      },
+      FORMS,
+    );
+
     expect(body).toContain('Confirmation ID: <strong>K7M2Q9XA</strong>');
-    expect(body).toContain('>Thank you for your Permit application submission.</p>');
+    expect(body).toContain('ID de confirmation : <strong>K7M2Q9XA</strong>');
+
     expect(body).not.toContain('following links');
     expect(body).not.toContain('liens suivants');
+    expect(body).not.toContain('/submission/s1');
+    expect(body).not.toContain('/my-submissions');
     expect(body).not.toContain('<a ');
   });
 
-  it('links only the submission for a signed-in submitter on a public form', () => {
-    const { body } = buildEmailCopy({ ...facts, publicForm: true }, FORMS);
-    expect(body).toContain(`href="${FORMS}/en/submission/s1"`);
-    expect(body).not.toContain('my-submissions');
+  it('includes submission links in both languages for an anonymous requester when URL sharing is enabled', () => {
+    const { body } = buildEmailCopy(
+      {
+        ...facts,
+        signedIn: false,
+        publicForm: true,
+        allowSubmissionUrlSharing: true,
+      },
+      FORMS,
+    );
+
+    expect(body).toContain('Confirmation ID: <strong>K7M2Q9XA</strong>');
+    expect(body).toContain('ID de confirmation : <strong>K7M2Q9XA</strong>');
+
+    for (const language of ['en', 'fr']) {
+      expect(body).toContain(`href="${FORMS}/${language}/submission/s1"`);
+    }
+
+    expect(body).toContain('>View this submission</a>');
+    expect(body).toContain('>Voir cette soumission</a>');
+
+    expect(body).not.toContain('/my-submissions');
   });
+
+  it.each([false, true])(
+    'links only the submission for a signed-in requester on a public form when URL sharing is %s',
+    (allowSubmissionUrlSharing) => {
+      const { body } = buildEmailCopy(
+        {
+          ...facts,
+          publicForm: true,
+          allowSubmissionUrlSharing,
+        },
+        FORMS,
+      );
+
+      for (const language of ['en', 'fr']) {
+        expect(body).toContain(`href="${FORMS}/${language}/submission/s1"`);
+      }
+
+      expect(body).not.toContain('/my-submissions');
+    },
+  );
 
   it('has no links when the forms app URL is not set', () => {
     expect(buildEmailCopy(facts, undefined).body).not.toContain('<a ');

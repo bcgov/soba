@@ -55,6 +55,9 @@ export interface SubmitterFormListRow extends SubmitterFormFacts {
   /** The effective confirmation settings; read by submit-mode rules, not sent with the form. */
   allowSubmitterEmailCopy: boolean;
   showConfirmationId: boolean;
+  showSubmissionAnswers: boolean;
+  allowSubmitterPrint: boolean;
+  allowSubmissionUrlSharing: boolean;
 }
 
 export interface ListSubmitterFormsInput {
@@ -165,6 +168,21 @@ const settingsColumns = {
     when ${formConfirmationSettings.inherit} or ${formConfirmationSettings.showConfirmationId} is null
       then ${workspaceConfirmationSettings.showConfirmationId}
     else ${formConfirmationSettings.showConfirmationId} end, true)`,
+  showSubmissionAnswers: sql<boolean>`coalesce(case
+    when ${workspaceConfirmationSettings.workspaceId} is null then null
+    when ${formConfirmationSettings.inherit} or ${formConfirmationSettings.showSubmissionAnswers} is null
+      then ${workspaceConfirmationSettings.showSubmissionAnswers}
+    else ${formConfirmationSettings.showSubmissionAnswers} end, true)`,
+  allowSubmitterPrint: sql<boolean>`coalesce(case
+    when ${workspaceConfirmationSettings.workspaceId} is null then null
+    when ${formConfirmationSettings.inherit} or ${formConfirmationSettings.allowSubmitterPrint} is null
+      then ${workspaceConfirmationSettings.allowSubmitterPrint}
+    else ${formConfirmationSettings.allowSubmitterPrint} end, true)`,
+  allowSubmissionUrlSharing: sql<boolean>`coalesce(case
+    when ${workspaceConfirmationSettings.workspaceId} is null then null
+    when ${formConfirmationSettings.inherit} or ${formConfirmationSettings.allowSubmissionUrlSharing} is null
+      then ${workspaceConfirmationSettings.allowSubmissionUrlSharing}
+    else ${formConfirmationSettings.allowSubmissionUrlSharing} end, false)`,
 };
 
 /** Joins the settings rows settingsColumns reads; each pair has one row per form and workspace. */

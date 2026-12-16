@@ -20,7 +20,7 @@ import { toSubmissionDto } from '../submissions/serviceFactory';
 import { submissionReviewService } from '../submissions/reviewService';
 import { workspacesApiService } from '../workspaces/service';
 import { isEmailCopyAvailable } from '../../../features/submitter-email-copy/availability';
-import { isConfirmationSettingAvailable } from '../../../features/form-settings/confirmation/availability';
+import { isConfirmationScreenAvailable } from '../../../features/form-settings/confirmation/availability';
 import type { Request, RequestHandler } from 'express';
 import { ListMyFormsQuerySchema, ListMySubmissionsQuerySchema } from './schema';
 
@@ -81,7 +81,7 @@ export const getSubmitSubmission = asyncHandler(async (req: Request, res: Respon
   const canEmailCopy = canEmailSubmissionCopy(access, form) && (await isEmailCopyAvailable(scope));
   // Shown unless the form hides it where its setting is available.
   const showConfirmationId =
-    form.showConfirmationId || !(await isConfirmationSettingAvailable('showConfirmationId', scope));
+    form.showConfirmationId || !(await isConfirmationScreenAvailable(scope));
   res.json({
     ...toSubmissionDto(submission),
     reviewLabel: access.reviewStatus,

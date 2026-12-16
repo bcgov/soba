@@ -1278,6 +1278,12 @@
       "showConfirmationIdHelp": "The confirmation screen shows the submission's Confirmation ID.",
       "allowEmailCopy": "Let submitters email themselves a copy of their submission",
       "allowEmailCopyHelp": "Submitters can email themselves the Confirmation ID from the confirmation screen. The email does not include their answers.",
+      "showSubmissionAnswers": "Show the submitted answers",
+      "showSubmissionAnswersHelp": "The confirmation screen shows the answers the submitter entered.",
+      "allowSubmitterPrint": "Let submitters print their submission",
+      "allowSubmitterPrintHelp": "Submitters can print their submission from the confirmation screen.",
+      "allowSubmissionUrlSharing": "Let submitters share a link to their submission",
+      "allowSubmissionUrlSharingHelp": "Submitters can copy a link to their submission from the confirmation screen.",
       "notificationsOff": "Email is turned off here, so submitters are not offered a copy.",
       "loadError": "The confirmation screen settings could not be loaded."
     }

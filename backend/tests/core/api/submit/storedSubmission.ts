@@ -57,6 +57,9 @@ export const storedSubmission = (
       allowSubmitterRevision: false,
       allowSubmitterEmailCopy: false,
       showConfirmationId: true,
+      showSubmissionAnswers: false,
+      allowSubmitterPrint: false,
+      allowSubmissionUrlSharing: false,
       ...overrides.form,
     },
   };

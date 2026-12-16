@@ -24,10 +24,6 @@ export const FEATURE_CODES = {
   API_KEYS: 'api-keys',
   /** The confirmation screen settings, a card on the After Submission tab. */
   CONFIRMATION_SCREEN: 'confirmation-screen',
-  /** Submitters emailing themselves a copy of their confirmation, a confirmation screen setting. */
-  CONFIRMATION_EMAIL_COPY: 'confirmation-email-copy',
-  /** Hiding the Confirmation ID on the success page, a confirmation screen setting. */
-  CONFIRMATION_ID_VISIBILITY: 'confirmation-id-visibility',
   /** Sending email; read where a setting does nothing without it. */
   NOTIFICATIONS: 'notifications',
 } as const;

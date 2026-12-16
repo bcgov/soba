@@ -1,4 +1,4 @@
-import { isConfirmationSettingAvailable } from '../form-settings/confirmation/availability';
+import { isConfirmationScreenAvailable } from '../form-settings/confirmation/availability';
 import { notificationService } from '../notifications/service';
 
 /**
@@ -10,5 +10,4 @@ export const isEmailCopyAvailable = async (scope: {
   workspaceId: string;
   formId: string;
 }): Promise<boolean> =>
-  (await isConfirmationSettingAvailable('allowSubmitterEmailCopy', scope)) &&
-  notificationService.enabled();
+  (await isConfirmationScreenAvailable(scope)) && notificationService.enabled();

@@ -39,6 +39,7 @@ export interface EmailCopyFacts {
   signedIn: boolean;
   /** The form's audience is public. */
   publicForm: boolean;
+  allowSubmissionUrlSharing: boolean;
 }
 
 /**
@@ -56,7 +57,7 @@ export const buildEmailCopy = (
       formName: facts.formName,
       confirmationCode: facts.confirmationCode,
       link: (language) =>
-        facts.signedIn
+        facts.signedIn || (facts.publicForm && facts.allowSubmissionUrlSharing)
           ? formsSubmissionUrl(formsAppUrl, language, 'submission', facts.submissionId)
           : null,
       secondLink:

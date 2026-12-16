@@ -39,11 +39,11 @@ const OFF = { enabled: false, options: {} };
 const formView = { inherit: true, own: null, workspace: OFF, effective: OFF, version: 0 };
 
 const NO_CARD = {
-  settings: { allowSubmitterEmailCopy: false, showConfirmationId: false },
+  enabled: false,
   notifications: true,
 };
 const CARD = {
-  settings: { allowSubmitterEmailCopy: true, showConfirmationId: true },
+  enabled: true,
   notifications: true,
 };
 type FormTabProps = Partial<React.ComponentProps<typeof FormPostSubmissionTab>>;
@@ -202,7 +202,13 @@ describe('After Submission tabs', () => {
 
   describe('Confirmation Screen card', () => {
     const card = () => screen.findByText(dict.postSubmission.confirmationScreen.label);
-    const settings = { allowSubmitterEmailCopy: true, showConfirmationId: true };
+    const settings = {
+      showConfirmationId: true,
+      showSubmissionAnswers: false,
+      allowSubmitterEmailCopy: true,
+      allowSubmitterPrint: false,
+      allowSubmissionUrlSharing: false,
+    };
     const confirmationView = {
       inherit: true,
       own: null,
@@ -222,12 +228,12 @@ describe('After Submission tabs', () => {
       );
     });
 
-    it('shows after the actions where a setting is available', async () => {
+    it('shows after the actions when confirmation-screen is enabled', async () => {
       renderTab(workspaceTab({ confirmation: CARD }));
       expect(await card()).toBeInTheDocument();
     });
 
-    it('is left out where no setting is available', async () => {
+    it('is left out when confirmation-screen is disabled', async () => {
       renderTab(workspaceTab());
       expect(await screen.findByTestId('post-submission-empty')).toBeInTheDocument();
       expect(

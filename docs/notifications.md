@@ -140,6 +140,11 @@ French copy is reviewed by a fluent French speaker before it merges.
 - **What an email carries:** the Confirmation ID, the form name, the reviewer's comment when one is
   attached, a link, and the time that link stops working when it does. Never submitted answers or
   other personal data.
+- **Submitter email copies:** contain the form name and Confirmation ID, with submission links
+  determined by the requester's sign-in status and the form's public URL sharing setting. Signed-in
+  requesters receive a submission link. Anonymous requesters on public forms receive one only when
+  `allowSubmissionUrlSharing` is enabled. A past submissions link is included only for signed-in
+  requesters on non-public forms. Submission answers are never included.
 - **One email per address,** so no recipient sees another's address.
 - **No email to the person who made the change.** Assigning a submission to yourself sends nothing,
   and whoever made the change is left out of the submitters an email goes to, even a reviewer who
@@ -168,6 +173,21 @@ record: one transaction saves a `submitter_email_copy_request` row, with the add
 and queues the `submission.email-copy` job that names it (`features/submitter-email-copy`). The job's
 params hold the request id only, so the address stays out of job rows. Request rows keep the
 address with no expiry, as `notification_audit` rows keep recipients.
+
+The confirmation screen feature (`confirmation-screen`) controls five form settings: `showConfirmationId`,
+`showSubmissionAnswers`, `allowSubmitterEmailCopy`, `allowSubmitterPrint`, and `allowSubmissionUrlSharing`.
+These settings no longer have individual feature flags.
+
+The `allowSubmitterEmailCopy` setting allows submitters to request an email containing the form name,
+Confirmation ID, and applicable submission links. Copies are sent only while the `notifications`
+feature is enabled.
+
+A signed in requester receives a link to their submission. On a non-public form, they also receive
+a link to their past submissions. An anonymous requester on a public form receives a submission
+link only when `allowSubmissionUrlSharing` is enabled for that form.
+
+Public submission URL sharing allows anyone with the URL to view a completed submission. Email
+copies never contain submitted answers.
 
 | event                       | recorded by                                          | its reactions                                                                                                                          |
 | --------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -251,14 +271,14 @@ address with no expiry, as `notification_audit` rows keep recipients.
 
 ## Emails today
 
-| email                   | sent to                                                    | link                                                                                                                                          | sent by                                                                                                                                              |
-| ----------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| New submission (notice) | the addresses a form's "Email a notice" action lists       | the submission in the designer                                                                                                                | the action's job, queued by the `submission.submitted` fan-out (`plugins/post-submission-email-addresses`), as the system user                       |
-| Submission package      | the addresses a form's "Submit to Email" action lists      | the package's download page in the designer, until the package expires or its feature is off for the form                                     | the action's `email` step, after its build step stores the package (`plugins/post-submission-email-package`), as the system user                     |
-| Assigned                | the reviewer the submission is assigned to                 | the submission in the designer                                                                                                                | a `submission.status-email` job, queued by the `submission.status-changed` fan-out (`features/submission-review/statusEmailJob.ts`), as the reviewer |
-| Revision requested      | the submission's owner and active collaborators            | the submission's `submit` page in the forms app                                                                                               | a `submission.status-email` job, as the reviewer; none when a submitter sends their own submission back                                              |
-| Review complete         | the submission's owner and active collaborators            | the submission in the forms app                                                                                                               | a `submission.status-email` job, as the reviewer                                                                                                     |
-| Submitter's copy        | the address the submitter typed on the confirmation screen | for a signed-in submitter, the submission in the forms app, and their past submissions on a form that is not public; none for the public user | a `submission.email-copy` job, queued with the request (`features/submitter-email-copy`), as the requester                                           |
+| email                   | sent to                                                    | link                                                                                                                                                                                                              | sent by                                                                                                                                              |
+| ----------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New submission (notice) | the addresses a form's "Email a notice" action lists       | the submission in the designer                                                                                                                                                                                    | the action's job, queued by the `submission.submitted` fan-out (`plugins/post-submission-email-addresses`), as the system user                       |
+| Submission package      | the addresses a form's "Submit to Email" action lists      | the package's download page in the designer, until the package expires or its feature is off for the form                                                                                                         | the action's `email` step, after its build step stores the package (`plugins/post-submission-email-package`), as the system user                     |
+| Assigned                | the reviewer the submission is assigned to                 | the submission in the designer                                                                                                                                                                                    | a `submission.status-email` job, queued by the `submission.status-changed` fan-out (`features/submission-review/statusEmailJob.ts`), as the reviewer |
+| Revision requested      | the submission's owner and active collaborators            | the submission's `submit` page in the forms app                                                                                                                                                                   | a `submission.status-email` job, as the reviewer; none when a submitter sends their own submission back                                              |
+| Review complete         | the submission's owner and active collaborators            | the submission in the forms app                                                                                                                                                                                   | a `submission.status-email` job, as the reviewer                                                                                                     |
+| Submitter's copy        | the address the submitter typed on the confirmation screen | the submission in the forms app for signed-in requesters, or anonymous requesters on public forms when `allowSubmissionUrlSharing` is enabled; past submissions only for signed-in requesters on non-public forms | a `submission.email-copy` job, while queued with the request (`features/submitter-email-copy`), as the requester                                     |
 
 The submission package email goes out once per address, on a submission's first submit, after the
 action's build step has stored `<form name>-<confirmation ID>.zip`. It holds the submission's
