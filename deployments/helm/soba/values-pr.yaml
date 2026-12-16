@@ -87,6 +87,11 @@ backend:
     jwksUri: https://dev.loginproxy.gov.bc.ca/auth/realms/standard/protocol/openid-connect/certs
     jwtIssuer: https://dev.loginproxy.gov.bc.ca/auth/realms/standard
     jwtAudience: connected-services-submit-6349
+  # One CI address runs the whole Playwright suite. Keep max above apiMax: /api/v1 responses show
+  # only the API limiter's RateLimit header.
+  rateLimit:
+    max: "2000"
+    apiMax: "1000"
   migration:
     activeDeadlineSeconds: 600
   readinessProbe:
