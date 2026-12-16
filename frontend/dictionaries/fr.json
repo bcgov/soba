@@ -407,6 +407,7 @@
       "intro": "Appels récents de génération de documents pour un espace de travail ou un formulaire.",
       "workspaceIdLabel": "Identifiant d'espace de travail",
       "formIdLabel": "Identifiant de formulaire",
+      "invalidId": "Saisissez l'identifiant complet.",
       "prompt": "Saisissez un identifiant d'espace de travail ou de formulaire pour voir l'activité récente.",
       "empty": "Aucune activité de génération de documents trouvée.",
       "loadError": "Échec du chargement de l'activité de génération de documents.",

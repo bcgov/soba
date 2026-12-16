@@ -5,7 +5,7 @@ import { Button, ButtonGroup, InlineAlert, Switch } from '@bcgov/design-system-r
 import { usePathname, useRouter } from 'next/navigation';
 import { ConfirmModal } from '@/src/components/ConfirmModal';
 import { DataTable, type Column } from '@/src/components/DataTable';
-import { ListPageToolbar } from '@/src/components/ListPageLayout';
+import { ListPageActions, ListPageToolbar } from '@/src/components/ListPageLayout';
 import { RowActionButton } from '@/src/components/RowActionButton';
 import { SecondaryText } from '@/src/components/SecondaryText';
 import { useKeycloak } from '@/lib/hooks/useKeycloak';
@@ -191,15 +191,17 @@ export function FeatureScopeListPanel({
   return (
     <div className={styles.tabContent}>
       <p className={styles.panelIntro}>{dictScopes.intro}</p>
-      <ListPageToolbar align="end">
-        <Button
-          variant="primary"
-          isDisabled={scopedFeatureCodes.length === 0 || createSaving}
-          data-testid="create-feature-scope-button"
-          onPress={() => setCreating((open) => !open)}
-        >
-          {dictScopes.create}
-        </Button>
+      <ListPageToolbar>
+        <ListPageActions>
+          <Button
+            variant="primary"
+            isDisabled={scopedFeatureCodes.length === 0 || createSaving}
+            data-testid="create-feature-scope-button"
+            onPress={() => setCreating((open) => !open)}
+          >
+            {dictScopes.create}
+          </Button>
+        </ListPageActions>
       </ListPageToolbar>
       {scopedFeatureCodes.length === 0 ? (
         <InlineAlert

@@ -407,6 +407,7 @@
       "intro": "Recent document generation calls for a workspace or form.",
       "workspaceIdLabel": "Workspace ID",
       "formIdLabel": "Form ID",
+      "invalidId": "Enter the full ID.",
       "prompt": "Enter a workspace or form ID to view recent activity.",
       "empty": "No document generation activity found.",
       "loadError": "Failed to load document generation activity.",

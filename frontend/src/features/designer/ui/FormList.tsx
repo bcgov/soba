@@ -5,9 +5,11 @@ import { ButtonGroup, Button as DSButton } from '@bcgov/design-system-react-comp
 import { DataTable, type Column } from '@/src/components/DataTable';
 import { Tag } from '@/src/components/Tag';
 import {
+  ListPageActions,
   ListPageAuthGate,
-  ListPageFilters,
+  ListPageFilterField,
   ListPageToolbar,
+  ResetFiltersButton,
 } from '@/src/components/ListPageLayout';
 import { ListPageSearchField } from '@/src/components/ListPageSearchField';
 import { RowActionButton } from '@/src/components/RowActionButton';
@@ -32,7 +34,6 @@ import { useDataTable } from '@/src/shared/list/useDataTable';
 import { useFormsList } from '@/src/features/designer/data/useFormsList';
 import { WorkspaceSelector } from '@/app/ui/WorkspaceSelector';
 import { FaDatabase, FaLink } from 'react-icons/fa6';
-import styles from './FormList.module.css';
 import type { WorkspaceLookupItem } from '@/src/types/workspaces';
 import { Modal } from '@/src/components/Modal';
 import { FormCreateContent } from './FormCreateContent';
@@ -340,30 +341,29 @@ function FormList() {
           onSubmit={listQuery.commitSearch}
           testIdPrefix="forms"
         />
-        <DSButton
-          variant="primary"
-          data-testid="create-form-button"
-          isDisabled={!canCreate}
-          onPress={() => setShowCreateModal(true)}
-        >
-          {dict.general.create}
-        </DSButton>
+        <ListPageFilterField>
+          <WorkspaceSelector
+            workspaces={pickerWorkspaces}
+            selectedWorkspaceId={selectedWorkspaceId ?? null}
+            label={dict.workspaces.workspace}
+            onChange={handleWorkspaceChange}
+            allLabel={dict.workspaces.allWorkspaces}
+            description={lookupTruncatedNote(dict.general.lookupTruncated, workspaceOptions)}
+            size="medium"
+          />
+        </ListPageFilterField>
+        <ResetFiltersButton onPress={listQuery.clear} testId="clear-filters-button" />
+        <ListPageActions>
+          <DSButton
+            variant="primary"
+            data-testid="create-form-button"
+            isDisabled={!canCreate}
+            onPress={() => setShowCreateModal(true)}
+          >
+            {dict.general.create}
+          </DSButton>
+        </ListPageActions>
       </ListPageToolbar>
-      <ListPageFilters>
-        <WorkspaceSelector
-          className={`${styles.workspaceField}`}
-          workspaces={pickerWorkspaces}
-          selectedWorkspaceId={selectedWorkspaceId ?? null}
-          label={dict.workspaces.workspace}
-          onChange={handleWorkspaceChange}
-          allLabel={dict.workspaces.allWorkspaces}
-          description={lookupTruncatedNote(dict.general.lookupTruncated, workspaceOptions)}
-          size="medium"
-        />
-        <DSButton variant="secondary" data-testid="clear-filters-button" onPress={listQuery.clear}>
-          {dict.general.clearFilters || 'Clear'}
-        </DSButton>
-      </ListPageFilters>
 
       <DataTable<SobaFormSummary>
         {...table}

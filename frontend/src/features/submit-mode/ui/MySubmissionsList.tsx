@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ButtonGroup, Button as DSButton, Select } from '@bcgov/design-system-react-components';
+import { ButtonGroup, Select } from '@bcgov/design-system-react-components';
 import { usePathname, useRouter } from 'next/navigation';
 import { DataTable, type Column } from '@/src/components/DataTable';
 import {
   ListPageAuthGate,
-  ListPageFilters,
+  ListPageFilterField,
   ListPageToolbar,
+  ResetFiltersButton,
 } from '@/src/components/ListPageLayout';
 import { ListPageSearchField } from '@/src/components/ListPageSearchField';
 import { RowActionButton } from '@/src/components/RowActionButton';
@@ -44,7 +45,6 @@ import {
   type MySubmissionRow,
   type MySubmissionState,
 } from '@/src/types/submissions';
-import styles from './MySubmissionsList.module.css';
 
 const ALL_STATES = 'all';
 
@@ -330,11 +330,7 @@ export function MySubmissionsList() {
           onSubmit={listQuery.commitSearch}
           testIdPrefix="my-submissions"
         />
-      </ListPageToolbar>
-      <ListPageFilters>
-        {/* The design system replaces its own root class when given one, so the width sits
-            on a wrapper. */}
-        <div className={styles.stateField}>
+        <ListPageFilterField>
           <Select
             size="medium"
             id="my-submissions-state"
@@ -344,15 +340,9 @@ export function MySubmissionsList() {
             onSelectionChange={handleStateChange}
             items={stateOptions}
           />
-        </div>
-        <DSButton
-          variant="secondary"
-          data-testid="my-submissions-clear-filters"
-          onPress={listQuery.clear}
-        >
-          {dict.general.clearFilters}
-        </DSButton>
-      </ListPageFilters>
+        </ListPageFilterField>
+        <ResetFiltersButton onPress={listQuery.clear} testId="my-submissions-clear-filters" />
+      </ListPageToolbar>
 
       <DataTable<MySubmissionRow>
         {...table}

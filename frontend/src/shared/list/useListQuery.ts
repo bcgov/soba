@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { withBasePath } from '@/src/shared/config/basePath';
+import { useDebouncedCallback } from '@/src/shared/hooks/useDebouncedCallback';
 import {
   isNavArrival,
   listQueryParams,
@@ -18,6 +19,8 @@ import {
 
 export const PAGE_SIZE_OPTIONS = [5, 10, 25, 50];
 export const DEFAULT_PAGE_SIZE = 10;
+/** How long typing must pause before a filter field searches. */
+export const SEARCH_PAUSE_MS = 400;
 /** Mirrors the API's offset cap. A page past it is rejected, which would leave the table in error. */
 const MAX_LIST_OFFSET = 100_000;
 
@@ -29,7 +32,7 @@ export interface ListQueryControls {
   page: number;
   pageSize: number;
   offset: number;
-  /** Search box value. Typing alone changes nothing; it reaches `q` on submit. */
+  /** Search box value. It reaches `q` when typing pauses, or at once on `commitSearch`. */
   searchInput: string;
   setSearchInput: (value: string) => void;
   /** Search for whatever the box currently holds. */
@@ -118,6 +121,9 @@ export function useListQuery(
     [filters, q, sort, page, pageSize, spec.defaultSort],
   );
 
+  // The query string this hook last wrote, so its own writes can be told from Back or a link.
+  const ownWrite = useRef<string | null>(null);
+
   const write = useCallback(
     (next: ListQueryParams) => {
       const params = new URLSearchParams(searchParams.toString());
@@ -133,6 +139,7 @@ export function useListQuery(
         }
       }
       const qs = params.toString();
+      ownWrite.current = qs;
       // usePathname omits the base path and replaceState takes the URL as given.
       const url = withBasePath(pathname);
       // Next keeps useSearchParams in sync with replaceState. A router navigation would re-run the
@@ -177,22 +184,33 @@ export function useListQuery(
     }
   }, [spec, arrivalQuery, searchParams, write, resolved]);
 
-  const [searchInput, setSearchInput] = useState(q);
+  // Only the box; the setter returned below also schedules the search.
+  const [searchBox, setSearchBox] = useState(q);
   const committedSearch = useRef(q);
 
-  // The URL changed the search out from under the box (back button, a link, a cleared filter).
-  useEffect(() => {
-    if (q !== committedSearch.current) {
-      committedSearch.current = q;
-      setSearchInput(q);
-    }
-  }, [q]);
+  // Compared trimmed, so an added space is not a new search that drops the page.
+  const commitTerm = useCallback(
+    (term: string) => {
+      const trimmed = term.trim();
+      if (trimmed === committedSearch.current) return;
+      committedSearch.current = trimmed;
+      apply({ q: trimmed });
+    },
+    [apply],
+  );
+  const { run: scheduleSearch, cancel: cancelPendingSearch } = useDebouncedCallback(
+    commitTerm,
+    SEARCH_PAUSE_MS,
+  );
 
-  const commitSearch = useCallback(() => {
-    if (searchInput === committedSearch.current) return;
-    committedSearch.current = searchInput;
-    apply({ q: searchInput.trim() });
-  }, [searchInput, apply]);
+  // Back or a link changed the URL, even if not its search: a pending term would undo that change.
+  const urlSearch = searchParams.toString();
+  useEffect(() => {
+    if (urlSearch === ownWrite.current) return;
+    cancelPendingSearch();
+    committedSearch.current = q;
+    setSearchBox(q);
+  }, [urlSearch, q, cancelPendingSearch]);
 
   return {
     filters,
@@ -201,9 +219,18 @@ export function useListQuery(
     page,
     pageSize,
     offset: (page - 1) * pageSize,
-    searchInput,
-    setSearchInput,
-    commitSearch,
+    searchInput: searchBox,
+    setSearchInput: useCallback(
+      (value: string) => {
+        setSearchBox(value);
+        scheduleSearch(value);
+      },
+      [scheduleSearch],
+    ),
+    commitSearch: useCallback(() => {
+      cancelPendingSearch();
+      commitTerm(searchBox);
+    }, [cancelPendingSearch, commitTerm, searchBox]),
     setFilters: useCallback(
       (next: ListQueryParams) => {
         const cleared: ListQueryParams = {};
@@ -215,10 +242,11 @@ export function useListQuery(
     clear: useCallback(() => {
       const cleared: ListQueryParams = { q: '' };
       for (const name of spec.filters) cleared[name] = '';
+      cancelPendingSearch();
       committedSearch.current = '';
-      setSearchInput('');
+      setSearchBox('');
       apply(cleared);
-    }, [spec, apply]),
+    }, [spec, apply, cancelPendingSearch]),
     setSort: useCallback((token: string) => apply({ sort: token }), [apply]),
     setPage: useCallback(
       (next: number) => write({ ...resolved, page: next > 1 ? String(next) : '' }),

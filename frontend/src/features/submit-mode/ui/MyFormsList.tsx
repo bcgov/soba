@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Button as DSButton, Select } from '@bcgov/design-system-react-components';
+import { Select } from '@bcgov/design-system-react-components';
 import { usePathname, useRouter } from 'next/navigation';
 import { DataTable, type Column } from '@/src/components/DataTable';
 import {
   ListPageAuthGate,
-  ListPageFilters,
+  ListPageFilterField,
   ListPageToolbar,
+  ResetFiltersButton,
 } from '@/src/components/ListPageLayout';
 import { ListPageSearchField } from '@/src/components/ListPageSearchField';
 import { RowActionButton } from '@/src/components/RowActionButton';
@@ -26,7 +27,6 @@ import { useListQuery } from '@/src/shared/list/useListQuery';
 import { useDataTable } from '@/src/shared/list/useDataTable';
 import { useMyForms, useMyWorkspaceOptions } from '@/src/features/submit-mode/data/useMyForms';
 import type { MyFormListItem } from '@/src/types/forms';
-import styles from './MyFormsList.module.css';
 
 const ALL_WORKSPACES = 'all';
 
@@ -174,11 +174,7 @@ export function MyFormsList() {
           onSubmit={listQuery.commitSearch}
           testIdPrefix="my-forms"
         />
-      </ListPageToolbar>
-      <ListPageFilters>
-        {/* The design system replaces its own root class when given one, so the width sits
-            on a wrapper. */}
-        <div className={styles.workspaceField}>
+        <ListPageFilterField>
           <Select
             size="medium"
             id="my-forms-workspace"
@@ -189,15 +185,9 @@ export function MyFormsList() {
             onSelectionChange={handleWorkspaceChange}
             items={workspaceItems}
           />
-        </div>
-        <DSButton
-          variant="secondary"
-          data-testid="my-forms-clear-filters"
-          onPress={listQuery.clear}
-        >
-          {dict.general.clearFilters}
-        </DSButton>
-      </ListPageFilters>
+        </ListPageFilterField>
+        <ResetFiltersButton onPress={listQuery.clear} testId="my-forms-clear-filters" />
+      </ListPageToolbar>
 
       <DataTable<MyFormListItem>
         {...table}

@@ -5,7 +5,11 @@ import { Button, Form, TextField } from '@bcgov/design-system-react-components';
 import { ConfirmModal } from '@/src/components/ConfirmModal';
 import { DataTable, type Column } from '@/src/components/DataTable';
 import { ListPageSearchField } from '@/src/components/ListPageSearchField';
-import { ListPageToolbar } from '@/src/components/ListPageLayout';
+import {
+  ListPageActions,
+  ListPageToolbar,
+  ResetFiltersButton,
+} from '@/src/components/ListPageLayout';
 import { RowActionButton } from '@/src/components/RowActionButton';
 import { SecondaryText } from '@/src/components/SecondaryText';
 import { useKeycloak } from '@/lib/hooks/useKeycloak';
@@ -147,36 +151,39 @@ export function SobaAdminsPanel() {
   return (
     <div className={styles.tabContent}>
       <p className={styles.panelIntro}>{dictAdmin.admins.intro}</p>
-      <ListPageToolbar align="between">
+      <ListPageToolbar>
         <ListPageSearchField
           value={query.searchInput}
           onChange={query.setSearchInput}
           onSubmit={query.commitSearch}
           testIdPrefix="admins"
         />
-        <Form
-          className={styles.inlineForm}
-          onSubmit={(event) => {
-            event.preventDefault();
-            handleAdd().catch(() => undefined);
-          }}
-        >
-          <TextField
-            label={dictAdmin.admins.userIdLabel}
-            value={userId}
-            onChange={setUserId}
-            isDisabled={saving}
-            data-testid="admin-user-id"
-          />
-          <Button
-            type="submit"
-            variant="primary"
-            isDisabled={saving || userId.trim() === ''}
-            data-testid="add-admin-button"
+        <ResetFiltersButton onPress={query.clear} testId="admins-clear-filters" />
+        <ListPageActions labelled>
+          <Form
+            className={styles.inlineForm}
+            onSubmit={(event) => {
+              event.preventDefault();
+              handleAdd().catch(() => undefined);
+            }}
           >
-            {dictAdmin.admins.add}
-          </Button>
-        </Form>
+            <TextField
+              label={dictAdmin.admins.userIdLabel}
+              value={userId}
+              onChange={setUserId}
+              isDisabled={saving}
+              data-testid="admin-user-id"
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              isDisabled={saving || userId.trim() === ''}
+              data-testid="add-admin-button"
+            >
+              {dictAdmin.admins.add}
+            </Button>
+          </Form>
+        </ListPageActions>
       </ListPageToolbar>
 
       <DataTable<SobaAdminItem>

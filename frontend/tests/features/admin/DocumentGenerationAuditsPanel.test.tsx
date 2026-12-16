@@ -1,5 +1,5 @@
 import React, { act } from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
@@ -25,7 +25,7 @@ vi.mock('@/src/shared/api/sobaApiAdmin', () => ({
 vi.mock('@/app/[lang]/Providers', () => ({
   useDictionary: () => ({
     locale: 'en',
-    general: { loading: 'Loading', search: 'Search' },
+    general: { loading: 'Loading', search: 'Search', clearFilters: 'Reset Filters' },
     dataTable: {
       emptyMessage: 'No items found.',
       loadingMessage: 'Loading...',
@@ -44,6 +44,7 @@ vi.mock('@/app/[lang]/Providers', () => ({
         intro: 'Recent document generation calls for a workspace or form.',
         workspaceIdLabel: 'Workspace ID',
         formIdLabel: 'Form ID',
+        invalidId: 'Enter the full ID.',
         prompt: 'Enter a workspace or form ID to view recent activity.',
         empty: 'No document generation activity found.',
         loadError: 'Failed to load document generation activity.',
@@ -64,6 +65,7 @@ vi.mock('@/app/[lang]/Providers', () => ({
 import makeStore from '@/lib/store';
 import { setAuthenticated, setToken } from '@/lib/slices/keycloakSlice';
 import { DocumentGenerationAuditsPanel } from '@/src/features/admin/ui/DocumentGenerationAuditsPanel';
+import { SEARCH_PAUSE_MS } from '@/src/shared/list/useListQuery';
 
 let store: ReturnType<typeof makeStore>;
 
@@ -93,9 +95,11 @@ const renderPanel = async () => {
   });
 };
 
-const searchButton = () => screen.getByRole('button', { name: 'Search' });
-
 describe('DocumentGenerationAuditsPanel', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     store = makeStore();
@@ -104,17 +108,19 @@ describe('DocumentGenerationAuditsPanel', () => {
     mockFetchAudits.mockResolvedValue({ items: [], page: { offset: 0, limit: 10, total: 0 } });
   });
 
-  it('cannot search with both fields empty', async () => {
+  it('has no Search button and prompts for an id', async () => {
     await renderPanel();
 
-    expect(searchButton()).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Enter a workspace or form ID to view recent activity.'),
+    ).toBeInTheDocument();
   });
 
-  it('searches on a single scope id', async () => {
+  it('searches on a single scope id once typing pauses', async () => {
     await renderPanel();
 
     await userEvent.type(screen.getByLabelText('Workspace ID'), WORKSPACE_ID);
-    await userEvent.click(searchButton());
 
     await waitFor(() => {
       expect(mockFetchAudits).toHaveBeenCalledWith(
@@ -124,15 +130,63 @@ describe('DocumentGenerationAuditsPanel', () => {
     });
   });
 
-  // Both ids go on the request, so a malformed one the user did fill in would 400 the whole call.
-  it('cannot search when a filled id is not a uuid', async () => {
+  // A malformed id would 400 the whole call, so a partial one counts as empty and is not sent.
+  it('searches on the full id and leaves out a partial one', async () => {
     await renderPanel();
 
     await userEvent.type(screen.getByLabelText('Workspace ID'), WORKSPACE_ID);
     await userEvent.type(screen.getByLabelText('Form ID'), 'not-a-uuid');
 
-    expect(searchButton()).toBeDisabled();
+    expect(screen.getByText('Enter the full ID.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockFetchAudits).toHaveBeenCalledWith(
+        'token',
+        expect.objectContaining({ workspaceId: WORKSPACE_ID, formId: undefined }),
+      );
+    });
+    expect(mockFetchAudits.mock.calls.every(([, query]) => !query.formId)).toBe(true);
+  });
+
+  it('does not search while the only id is partial', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await renderPanel();
+
+    await user.type(screen.getByLabelText('Form ID'), 'not-a-uuid');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+    });
+
     expect(mockFetchAudits).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('Enter a workspace or form ID to view recent activity.'),
+    ).toBeInTheDocument();
+  });
+
+  it('prompts again once both fields are emptied', async () => {
+    await renderPanel();
+
+    const field = screen.getByLabelText('Workspace ID');
+    await userEvent.type(field, WORKSPACE_ID);
+    await screen.findByText('No document generation activity found.');
+    await userEvent.clear(field);
+
+    expect(
+      await screen.findByText('Enter a workspace or form ID to view recent activity.'),
+    ).toBeInTheDocument();
+  });
+
+  it('empties the fields on Reset and prompts again', async () => {
+    await renderPanel();
+
+    await userEvent.type(screen.getByLabelText('Workspace ID'), WORKSPACE_ID);
+    await screen.findByText('No document generation activity found.');
+    await userEvent.click(screen.getByTestId('audits-clear-filters'));
+
+    expect(screen.getByLabelText('Workspace ID')).toHaveValue('');
+    expect(
+      screen.getByText('Enter a workspace or form ID to view recent activity.'),
+    ).toBeInTheDocument();
   });
 
   // An empty table reads as "no activity", which is a different answer from "the call failed".
@@ -142,7 +196,6 @@ describe('DocumentGenerationAuditsPanel', () => {
     await renderPanel();
 
     await userEvent.type(screen.getByLabelText('Workspace ID'), WORKSPACE_ID);
-    await userEvent.click(searchButton());
 
     expect(
       await screen.findByText(/Failed to load document generation activity\./),

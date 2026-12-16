@@ -2,7 +2,11 @@
 
 import { useMemo, useState } from 'react';
 import { Accordion, Button, ButtonGroup } from '@bcgov/design-system-react-components';
-import { ListPageToolbar } from '@/src/components/ListPageLayout';
+import {
+  ListPageActions,
+  ListPageToolbar,
+  ResetFiltersButton,
+} from '@/src/components/ListPageLayout';
 import { DataTable, type Column } from '@/src/components/DataTable';
 import { RowActionButton } from '@/src/components/RowActionButton';
 import { ConfirmModal } from '@/src/components/ConfirmModal';
@@ -153,13 +157,16 @@ export function WorkspaceGroupDrawer({
             onSubmit={query.commitSearch}
             testIdPrefix="ws-groups"
           />
-          <Button
-            variant="primary"
-            data-testid="create-ws-group-button"
-            onPress={() => setFormView((view) => (view === 'new' ? null : 'new'))}
-          >
-            {t.addGroup}
-          </Button>
+          <ResetFiltersButton onPress={query.clear} testId="ws-groups-clear-filters" />
+          <ListPageActions>
+            <Button
+              variant="primary"
+              data-testid="create-ws-group-button"
+              onPress={() => setFormView((view) => (view === 'new' ? null : 'new'))}
+            >
+              {t.addGroup}
+            </Button>
+          </ListPageActions>
         </ListPageToolbar>
 
         <DataTable<WorkspaceGroup>

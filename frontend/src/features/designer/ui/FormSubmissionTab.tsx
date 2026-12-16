@@ -15,7 +15,12 @@ import {
 } from '@/src/types/submissionReview';
 import { Tag } from '@/src/components/Tag';
 import { StatusTag, workflowStateToVariant } from '@/src/components/StatusTag';
-import { ListPageFilters } from '@/src/components/ListPageLayout';
+import {
+  ListPageActions,
+  ListPageFilterField,
+  ListPageToolbar,
+  ResetFiltersButton,
+} from '@/src/components/ListPageLayout';
 import { useCurrentUser } from '@/src/shared/api/useCurrentUser';
 import { reviewerLabel } from './SubmissionStatusPanel';
 import { useKeycloak } from '@/lib/hooks/useKeycloak';
@@ -233,45 +238,52 @@ export default function FormSubmissionTab({
 
   return (
     <>
-      {exportsAllowed ? (
-        <div className="d-flex justify-content-end mb-2">
-          <Button
-            variant="secondary"
-            size="small"
-            isDisabled={!formId}
-            onPress={() =>
-              requestLeave(() => router.push(`/${locale}/build/${formId}/submissions/exports`))
-            }
-            data-testid="submissions-export-button"
-          >
-            {dict.submission.export.button}
-          </Button>
-        </div>
-      ) : null}
-      {showFilters ? (
-        <ListPageFilters>
-          <Select
-            size="medium"
-            label={dictReview.listStatusFilter}
-            selectedKey={reviewStatus ?? ALL_STATUSES}
-            onSelectionChange={(key) =>
-              setReviewFilter({
-                reviewStatus: key && key !== ALL_STATUSES ? String(key) : undefined,
-              })
-            }
-            items={statusOptions}
-            data-testid="form-submissions-review-status-select"
-          />
-          {currentUserId ? (
-            <Checkbox
-              isSelected={mine}
-              onChange={(selected) => setReviewFilter({ mine: selected })}
-              data-testid="form-submissions-mine"
-            >
-              {dictReview.assignedToMeFilter}
-            </Checkbox>
+      {exportsAllowed || showFilters ? (
+        <ListPageToolbar>
+          {showFilters ? (
+            <>
+              <ListPageFilterField>
+                <Select
+                  size="medium"
+                  label={dictReview.listStatusFilter}
+                  selectedKey={reviewStatus ?? ALL_STATUSES}
+                  onSelectionChange={(key) =>
+                    setReviewFilter({
+                      reviewStatus: key && key !== ALL_STATUSES ? String(key) : undefined,
+                    })
+                  }
+                  items={statusOptions}
+                  data-testid="form-submissions-review-status-select"
+                />
+              </ListPageFilterField>
+              {currentUserId ? (
+                <Checkbox
+                  isSelected={mine}
+                  onChange={(selected) => setReviewFilter({ mine: selected })}
+                  data-testid="form-submissions-mine"
+                >
+                  {dictReview.assignedToMeFilter}
+                </Checkbox>
+              ) : null}
+              <ResetFiltersButton onPress={query.clear} testId="form-submissions-clear-filters" />
+            </>
           ) : null}
-        </ListPageFilters>
+          {exportsAllowed ? (
+            <ListPageActions>
+              <Button
+                variant="secondary"
+                size="small"
+                isDisabled={!formId}
+                onPress={() =>
+                  requestLeave(() => router.push(`/${locale}/build/${formId}/submissions/exports`))
+                }
+                data-testid="submissions-export-button"
+              >
+                {dict.submission.export.button}
+              </Button>
+            </ListPageActions>
+          ) : null}
+        </ListPageToolbar>
       ) : null}
       <DataTable<SubmissionListItem>
         {...table}
