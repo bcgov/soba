@@ -52,6 +52,24 @@ function getRequiredEnvFrom(source: EnvSource, key: string): string {
   return value;
 }
 
+function getSubmissionAccessTokenSecretFrom(source: EnvSource): string {
+  const secret = getRequiredEnvFrom(source, 'SUBMISSION_ACCESS_TOKEN_SECRET');
+  if (Buffer.byteLength(secret, 'utf8') < 32) {
+    throw new Error('SUBMISSION_ACCESS_TOKEN_SECRET must be at least 32 bytes in UTF-8');
+  }
+  return secret;
+}
+
+function getSubmissionAccessTokenLifetimeMsFrom(source: EnvSource): number {
+  const raw = source.SUBMISSION_ACCESS_TOKEN_LIFETIME_MS;
+  if (raw === undefined) return 900_000;
+  const value = Number(raw);
+  if (raw.trim() === '' || !Number.isFinite(value) || value <= 0) {
+    throw new Error('SUBMISSION_ACCESS_TOKEN_LIFETIME_MS must be a positive number');
+  }
+  return value;
+}
+
 function getOptionalEnvFrom(source: EnvSource, key: string): string | undefined {
   const value = source[key];
   return value !== undefined && value !== '' ? value : undefined;
@@ -454,6 +472,8 @@ export function createEnvReader(source: EnvSource) {
     getJobSettings: () => resolveJobSettings(source),
     getShutdownSettings: () => resolveShutdownSettings(source),
     getNotificationSettings: () => resolveNotificationSettings(source),
+    getSubmissionAccessTokenSecret: () => getSubmissionAccessTokenSecretFrom(source),
+    getSubmissionAccessTokenLifetimeMs: () => getSubmissionAccessTokenLifetimeMsFrom(source),
   };
 }
 
@@ -622,4 +642,6 @@ export const env = {
   getJobSettings: () => resolveJobSettings(process.env),
   getShutdownSettings: () => resolveShutdownSettings(process.env),
   getNotificationSettings: () => resolveNotificationSettings(process.env),
+  getSubmissionAccessTokenSecret: () => getSubmissionAccessTokenSecretFrom(process.env),
+  getSubmissionAccessTokenLifetimeMs: () => getSubmissionAccessTokenLifetimeMsFrom(process.env),
 };

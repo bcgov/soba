@@ -31,6 +31,11 @@ const integrationPort = env.getIntegrationPort();
 const shutdownSettings = env.getShutdownSettings();
 assertJobShutdownFits(getJobSettings(), shutdownSettings.timeoutMs);
 getNotificationSettings();
+/** Validate submission access token configuration before listening; never log the secret.
+ * This is asserted in the environment reader.
+ */
+env.getSubmissionAccessTokenSecret();
+env.getSubmissionAccessTokenLifetimeMs();
 assertPostSubmissionActionsInstalled();
 assertAppLinkBases({
   DESIGNER_APP_URL: env.getDesignerAppUrl(),
