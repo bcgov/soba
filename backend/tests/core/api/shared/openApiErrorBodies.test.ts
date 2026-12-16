@@ -25,6 +25,7 @@ import { registerJobsOpenApi } from '../../../../src/features/jobs/schema';
 import { registerSubmissionExportOpenApi } from '../../../../src/features/submission-export/schema';
 import { registerSubmissionPackageOpenApi } from '../../../../src/features/submission-package/schema';
 import { registerTemplatesOpenApi } from '../../../../src/features/templates/schema';
+import { registerSubmitterEmailCopyOpenApi } from '../../../../src/features/submitter-email-copy/schema';
 
 // The same registrations the API index makes.
 const REGISTRARS: RegisterOpenApiPaths[] = [
@@ -44,13 +45,18 @@ const REGISTRARS: RegisterOpenApiPaths[] = [
   registerFilesOpenApi,
   registerDocumentGenerationOpenApi,
   registerTemplatesOpenApi,
+  registerSubmitterEmailCopyOpenApi,
   registerMetaOpenApi,
   registerAdminOpenApi,
   registerHealthOpenApi,
 ];
 
 type Response = { description?: string; content?: Record<string, { schema?: unknown }> };
-type Operation = { security?: Record<string, unknown>[]; responses: Record<string, Response> };
+type Operation = {
+  security?: Record<string, unknown>[];
+  parameters?: { name: string; in: string; required?: boolean }[];
+  responses: Record<string, Response>;
+};
 
 const document = buildOpenApiDocument(REGISTRARS);
 const errorBody = { $ref: '#/components/schemas/Core_ApiError' };
@@ -106,6 +112,28 @@ describe('OpenAPI error bodies', () => {
       )
       .map(([label]) => label);
     expect(withErrorBody).toEqual([]);
+  });
+});
+
+describe('submission access OpenAPI', () => {
+  it.each([
+    ['post', '/submit/submissions'],
+    ['get', '/submit/submissions/{id}'],
+    ['get', '/submit/submissions/{id}/schema'],
+    ['get', '/submit/submissions/{id}/fill'],
+    ['get', '/submit/submissions/{id}/data'],
+    ['get', '/submit/submissions/{id}/templates'],
+    ['post', '/submit/submissions/{id}/print'],
+    ['post', '/submit/submissions/{id}/email-copy'],
+  ])('documents the submission token header and 404 for %s %s', (method, path) => {
+    const operation = (document.paths?.[path] as Record<string, Operation>)[method];
+    expect(operation.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'X-Submission-Token', in: 'header', required: false }),
+      ]),
+    );
+    expect(operation.responses['404']).toBeDefined();
+    expect(operation.responses['404'].description).toMatch(/token/i);
   });
 });
 
