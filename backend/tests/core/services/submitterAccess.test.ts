@@ -4,10 +4,23 @@ jest.mock('../../../src/core/db/repos/formSubmitAccessRepo', () => ({
 jest.mock('../../../src/core/db/repos/submitterSubmissionRepo', () => ({
   findSubmitterSubmission: jest.fn(),
 }));
+jest.mock('../../../src/core/services/publicUser', () => ({
+  getPublicUser: jest.fn(),
+}));
+jest.mock('../../../src/core/services/submissionAccessToken', () => ({
+  validate: jest.fn(),
+}));
+jest.mock('../../../src/features/form-settings/confirmation/availability', () => ({
+  isConfirmationScreenAvailable: jest.fn(),
+}));
 
 import { hasFormSubmitAccess } from '../../../src/core/db/repos/formSubmitAccessRepo';
 import { findSubmitterSubmission } from '../../../src/core/db/repos/submitterSubmissionRepo';
+import { getPublicUser } from '../../../src/core/services/publicUser';
+import { validate } from '../../../src/core/services/submissionAccessToken';
+import { isConfirmationScreenAvailable } from '../../../src/features/form-settings/confirmation/availability';
 import {
+  checkSubmissionReadAccess,
   isSubmitterAllowed,
   SubmitterOperation,
   type SubmitterOperationCode,
@@ -17,6 +30,9 @@ import { storedSubmission } from '../api/submit/storedSubmission';
 
 const mockFormPermission = jest.mocked(hasFormSubmitAccess);
 const mockRead = jest.mocked(findSubmitterSubmission);
+const mockPublicUser = jest.mocked(getPublicUser);
+const mockValidate = jest.mocked(validate);
+const mockConfirmationAvailable = jest.mocked(isConfirmationScreenAvailable);
 
 const caller = { actorId: 'u1', idpCode: 'idir' };
 const target = { workspaceId: 'ws1', formId: 'f1', submissionId: 's1' };
@@ -28,9 +44,57 @@ const CREATE_ONLY = { form: { permissions: [Permissions.submission_create] } };
 beforeEach(() => {
   mockFormPermission.mockReset();
   mockRead.mockReset();
+  mockPublicUser.mockReset().mockResolvedValue({ id: 'public-user', displayLabel: null });
+  mockValidate.mockReset().mockReturnValue(false);
+  mockConfirmationAvailable.mockReset().mockResolvedValue(true);
 });
 
 describe('isSubmitterAllowed', () => {
+  it('uses the submitted-read rule for anonymous read and render', async () => {
+    const publicCaller = { actorId: 'public-user', idpCode: 'public' };
+    mockRead.mockResolvedValue(
+      storedSubmission({
+        workflowState: 'submitted',
+        submittedBy: 'public-user',
+        role: null,
+      }),
+    );
+
+    await expect(isSubmitterAllowed(read, target, publicCaller)).resolves.toBe(false);
+    await expect(isSubmitterAllowed(render, target, publicCaller)).resolves.toBe(false);
+  });
+
+  it('allows a shared anonymous submission through render only when answer and print rules pass', async () => {
+    const visitor = { actorId: 'u2', idpCode: 'idir' };
+    mockRead.mockResolvedValue(
+      storedSubmission({
+        workflowState: 'submitted',
+        submittedBy: 'public-user',
+        role: null,
+        form: {
+          allowSubmissionUrlSharing: true,
+          showSubmissionAnswers: true,
+          allowSubmitterPrint: true,
+          audienceMode: 'public',
+        },
+      }),
+    );
+
+    await expect(isSubmitterAllowed(read, target, visitor)).resolves.toBe(true);
+    await expect(isSubmitterAllowed(render, target, visitor)).resolves.toBe(true);
+    expect(mockConfirmationAvailable).toHaveBeenCalledWith({ workspaceId: 'ws1', formId: 'f1' });
+  });
+
+  it('refuses a submitted read when a supplied token is invalid', async () => {
+    const loaded = storedSubmission({ workflowState: 'submitted', role: 'owner' });
+    await expect(
+      checkSubmissionReadAccess(loaded, caller, {
+        operation: 'confirmation',
+        token: 'invalid',
+      }),
+    ).resolves.toEqual({ allowed: false, status: 404, tokenValid: false });
+  });
+
   it('opens by the form submit permission, with no submission read', async () => {
     mockFormPermission.mockResolvedValue(true);
     const formTarget = { workspaceId: 'ws1', formId: 'f1' };
