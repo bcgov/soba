@@ -14,6 +14,7 @@ import {
 } from '../../core/db/codes';
 import { getSubmissionRecordById, type SubmissionRecord } from '../../core/db/repos/submissionRepo';
 import type { CallerIdentity } from '../../core/db/repos/formSubmitAccessRepo';
+import { logSubmitterRefusal } from '../../core/middleware/formSubmitAccess';
 import {
   allowsSubmitterOperation,
   checkSubmissionReadAccess,
@@ -247,15 +248,11 @@ async function renderScope(
   });
   if (!decision.allowed) {
     if (loaded.access.workflowState === SubmissionWorkflowState.submitted) {
-      log.warn(
-        {
-          operation: SubmitterOperation.render,
-          code: ApiErrorCodes.render_denied,
-          formId: loaded.submission.formId,
-          submissionId: loaded.submission.id,
-          actorId: caller.actorId,
-        },
-        'Submit-mode access refused',
+      logSubmitterRefusal(
+        caller.actorId,
+        SubmitterOperation.render,
+        { formId: loaded.submission.formId, submissionId: loaded.submission.id },
+        ApiErrorCodes.render_denied,
       );
       return decision.status === 404 ? 'notfound' : 'denied';
     }

@@ -67,12 +67,12 @@ export const refuseSubmitter = (
   target: { formId?: string; submissionId?: string },
   code: ApiErrorCode,
 ): never => {
-  logSubmitterRefusal(req, operation, target, code);
+  logSubmitterRefusal(req.actorId, operation, target, code);
   throw accessDenial(req, DENIAL_MESSAGES[operation], code);
 };
 
-const logSubmitterRefusal = (
-  req: Request,
+export const logSubmitterRefusal = (
+  actorId: CallerIdentity['actorId'],
   operation: SubmitterOperationCode,
   target: { formId?: string; submissionId?: string },
   code: ApiErrorCode,
@@ -83,7 +83,7 @@ const logSubmitterRefusal = (
       code,
       formId: target.formId,
       submissionId: target.submissionId,
-      actorId: req.actorId,
+      actorId,
     },
     'Submit-mode access refused',
   );
@@ -188,7 +188,7 @@ export const requireSubmissionRead: RequestHandler = async (req, _res, next) => 
       ) {
         refuseSubmitter(req, SubmitterOperation.read, target, ApiErrorCodes.read_denied);
       }
-      logSubmitterRefusal(req, SubmitterOperation.read, target, ApiErrorCodes.read_denied);
+      logSubmitterRefusal(req.actorId, SubmitterOperation.read, target, ApiErrorCodes.read_denied);
       throw new NotFoundError(SUBMISSION_NOT_FOUND, ApiErrorCodes.submission_not_found);
     }
 
@@ -295,7 +295,7 @@ export const requireSubmissionEmailCopy: RequestHandler = (req, _res, next) => {
     const token = readSubmissionAccessToken(req);
     if (!token || !validate(token, submission.id, actorIdOf(req))) {
       logSubmitterRefusal(
-        req,
+        req.actorId,
         SubmitterOperation.emailCopy,
         { formId: submission.formId, submissionId: submission.id },
         ApiErrorCodes.read_denied,

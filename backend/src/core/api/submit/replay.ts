@@ -17,9 +17,12 @@ import {
   type SubmitterSubmission,
 } from '../../db/repos/submitterSubmissionRepo';
 import { resolveCaller } from '../../middleware/actor';
-import { actorIdOf, loadedSubmission } from '../../middleware/formSubmitAccess';
+import {
+  actorIdOf,
+  loadedSubmission,
+  logSubmitterRefusal,
+} from '../../middleware/formSubmitAccess';
 import { NotFoundError } from '../../errors';
-import { log } from '../../logging';
 import { readSubmissionAccessToken } from '../../services/submissionAccessToken';
 import { checkSubmissionReadAccess, SubmitterOperation } from '../../services/submitterAccess';
 import { decideRecordedWrite, opensSameSubmission } from '../../services/submissionWriteGate';
@@ -100,15 +103,11 @@ export const replayRecordedOpen = async (
         token: readSubmissionAccessToken(req) ?? undefined,
       });
       if (!decision.allowed) {
-        log.warn(
-          {
-            operation: SubmitterOperation.read,
-            code: ApiErrorCodes.read_denied,
-            formId: loaded.submission.formId,
-            submissionId: loaded.submission.id,
-            actorId: req.actorId,
-          },
-          'Submit-mode access refused',
+        logSubmitterRefusal(
+          req.actorId,
+          SubmitterOperation.read,
+          { formId: loaded.submission.formId, submissionId: loaded.submission.id },
+          ApiErrorCodes.read_denied,
         );
         throw new NotFoundError('Submission not found', ApiErrorCodes.submission_not_found);
       }
