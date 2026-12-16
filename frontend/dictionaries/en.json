@@ -291,6 +291,7 @@
       "existingOne": "Their current role is shown below.",
       "existingMany": "{names}. They keep their role; only the others are added.",
       "existingNoneNew": "{names}. Pick one member at a time to change their role.",
+      "existingRoleKept": "{names}. They keep their role. To change it, close this form and use Change Role on their row.",
       "existingLoadError": "Could not check whether these people are already in this workspace.",
       "role": "Workspace Role",
       "roleHelp": "Owners and admins manage this workspace. Only an owner can make someone an owner. Groups, under Form Permissions, decide what a person can do on forms.",

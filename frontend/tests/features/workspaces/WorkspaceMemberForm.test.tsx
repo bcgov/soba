@@ -306,12 +306,15 @@ describe('WorkspaceMemberForm', () => {
       await user.click(saveButton());
       await waitFor(() => expect(roleButton()).toBeDisabled());
 
-      // A member picked alone is not opened for a role change while the role is kept.
+      // A member picked alone is not opened for a role change while the role is kept, and the note
+      // sends the user to their row rather than to picking one member.
       mockAccessApi.listWorkspaceAccess.mockResolvedValue(
         accessPage([{ ...FOUND_MEMBER, role: 'viewer' }]),
       );
       await pick(user, foundPerson());
-      expect(await screen.findByTestId('ws-member-existing')).toHaveTextContent('Rita Reviewer');
+      const note = await screen.findByTestId('ws-member-existing');
+      expect(note).toHaveTextContent(t.existingRoleKept.replace('{names}', 'Rita Reviewer'));
+      expect(note).not.toHaveTextContent(t.existingNoneNew.replace('{names}. ', ''));
       expect(roleButton()).toHaveTextContent(t.roleNames.admin);
       expect(saveButton()).toBeDisabled();
 

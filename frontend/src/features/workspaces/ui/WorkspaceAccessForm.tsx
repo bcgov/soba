@@ -265,7 +265,7 @@ function MemberFields({
         </p>
       ) : (
         // Outside the form: Enter in the search box picks a person rather than submitting.
-        <div className="mb-4">
+        <div className={styles.searchStep}>
           <p>{t.searchStep}</p>
           <UserSearchPicker scope={scope} disabled={saving} multi={true} onSelect={setPicked} />
         </div>

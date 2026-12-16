@@ -105,9 +105,18 @@ const isAssignable = (role: string): role is AssignableWorkspaceRole =>
 const rolesNotOffered = (items: readonly { id: string }[], offered: readonly string[]) =>
   items.flatMap((item) => (offered.includes(item.id) ? [] : [item.id]));
 
-/** With no one new picked there is no one to add, so the note says how to change a role. */
-const pickedAlertTexts = (t: Dictionary['workspaces']['members'], newPeopleCount: number) =>
-  newPeopleCount > 0 ? t : { ...t, existingMany: t.existingNoneNew };
+/**
+ * With no one new picked there is no one to add, so the note says how to change a role: by
+ * picking one member, or from their row while this form keeps the role it added people with.
+ */
+const pickedAlertTexts = (
+  t: Dictionary['workspaces']['members'],
+  newPeopleCount: number,
+  roleKept: boolean,
+) => {
+  if (newPeopleCount > 0) return t;
+  return { ...t, existingMany: roleKept ? t.existingRoleKept : t.existingNoneNew };
+};
 
 /** The role field's help, saying why the role cannot be changed when it cannot. */
 function roleHelpFor(
@@ -254,7 +263,7 @@ function RoleFields({
         </p>
       ) : (
         // Outside the form: Enter in the search box picks a person rather than submitting.
-        <div className="mb-4">
+        <div className={styles.searchStep}>
           <p>{t.searchStep}</p>
           <UserSearchPicker scope={scope} disabled={saving} multi={true} onSelect={setPicked} />
         </div>
@@ -277,7 +286,7 @@ function RoleFields({
         <PickedMembersAlerts
           picks={picks}
           editing={found !== null}
-          texts={pickedAlertTexts(t, newPeople.length)}
+          texts={pickedAlertTexts(t, newPeople.length, roleKept)}
           testIdPrefix="ws-member"
         />
         <Select
