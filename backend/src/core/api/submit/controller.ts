@@ -88,6 +88,9 @@ export const getSubmitSubmission = asyncHandler(async (req: Request, res: Respon
     canContinue: canContinueSubmission(access, form, resolveCaller(req)),
     canEmailCopy,
     showConfirmationId,
+    showSubmissionAnswers: form.showSubmissionAnswers,
+    allowSubmitterPrint: form.allowSubmitterPrint,
+    allowSubmissionUrlSharing: form.allowSubmissionUrlSharing,
   });
 });
 

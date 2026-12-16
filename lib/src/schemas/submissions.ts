@@ -94,6 +94,9 @@ export const SubmitSubmissionResponseSchema = SubmissionResponseSchema.extend({
   canContinue: z.boolean(),
   canEmailCopy: z.boolean(),
   showConfirmationId: z.boolean(),
+  showSubmissionAnswers: z.boolean(),
+  allowSubmitterPrint: z.boolean(),
+  allowSubmissionUrlSharing: z.boolean(),
 });
 
 export type SubmissionRevisionInfo = z.infer<typeof SubmissionRevisionInfoSchema>;

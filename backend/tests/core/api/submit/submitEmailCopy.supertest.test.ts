@@ -25,6 +25,7 @@ jest.mock('../../../../src/features/submitter-email-copy/repo', () => ({
 
 import express from 'express';
 import request from 'supertest';
+import { SubmitSubmissionResponseSchema } from '@soba/lib';
 import { submitRouter } from '../../../../src/core/api/submit';
 import { submitterEmailCopyRouter } from '../../../../src/features/submitter-email-copy/route';
 import { findSubmitterSubmission } from '../../../../src/core/db/repos/submitterSubmissionRepo';
@@ -182,6 +183,30 @@ describe('GET /submit/submissions/:id showConfirmationId', () => {
       workspaceId: 'ws1',
       formId: 'f1',
     });
+  });
+});
+
+describe('GET /submit/submissions/:id confirmation settings', () => {
+  it('returns the form confirmation settings in the submission response', async () => {
+    mockRead.mockResolvedValue(
+      submittedWithCopy({
+        form: {
+          showSubmissionAnswers: true,
+          allowSubmitterPrint: false,
+          allowSubmissionUrlSharing: true,
+        },
+      }),
+    );
+
+    const res = await signedIn().get(`${BASE}/s1`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      showSubmissionAnswers: true,
+      allowSubmitterPrint: false,
+      allowSubmissionUrlSharing: true,
+    });
+    expect(SubmitSubmissionResponseSchema.safeParse(res.body).success).toBe(true);
   });
 });
 
