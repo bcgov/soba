@@ -33,6 +33,7 @@ import {
 } from '../../../../src/core/db/repos/submitterFormRepo';
 import { getSubmissionRevisionById } from '../../../../src/core/db/repos/submissionRepo';
 import { coreErrorHandler } from '../../../../src/core/middleware/errorHandler';
+import { log } from '../../../../src/core/logging';
 import { storedSubmission } from './storedSubmission';
 
 const mockRead = jest.mocked(findSubmitterSubmission);
@@ -455,6 +456,34 @@ describe('submit routes over one read', () => {
     });
     expect(mockForm).not.toHaveBeenCalled();
     expect(service.open).not.toHaveBeenCalled();
+  });
+
+  it('hides a denied replay of a submitted open without continuing to create/open it', async () => {
+    mockRead.mockResolvedValue(storedSubmission({ workflowState: 'submitted' }));
+    const warn = jest.spyOn(log, 'warn').mockImplementation(() => undefined);
+    try {
+      const res = await signedIn()
+        .post(BASE)
+        .set('X-Submission-Token', 'invalid-token')
+        .send(openBody);
+
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe('submission_not_found');
+      expect(mockForm).not.toHaveBeenCalled();
+      expect(service.open).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(
+        {
+          operation: 'read',
+          code: 'read_denied',
+          formId: 'f1',
+          submissionId: 's1',
+          actorId: 'u1',
+        },
+        'Submit-mode access refused',
+      );
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   // Postgres stores ids lower-case; a link spelled upper-case must still replay its own open.

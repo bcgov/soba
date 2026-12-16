@@ -1,5 +1,11 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import { canReadSubmission, type OpenSubmissionBody, type SubmissionDataBody } from '@soba/lib';
+import {
+  ApiErrorCodes,
+  canReadSubmission,
+  SubmissionWorkflowState,
+  type OpenSubmissionBody,
+  type SubmissionDataBody,
+} from '@soba/lib';
 import {
   SubmissionEventType,
   SubmissionParticipantRole,
@@ -12,6 +18,10 @@ import {
 } from '../../db/repos/submitterSubmissionRepo';
 import { resolveCaller } from '../../middleware/actor';
 import { actorIdOf, loadedSubmission } from '../../middleware/formSubmitAccess';
+import { NotFoundError } from '../../errors';
+import { log } from '../../logging';
+import { readSubmissionAccessToken } from '../../services/submissionAccessToken';
+import { checkSubmissionReadAccess, SubmitterOperation } from '../../services/submitterAccess';
 import { decideRecordedWrite, opensSameSubmission } from '../../services/submissionWriteGate';
 import { toSubmissionDto, toSubmissionWriteDto } from '../submissions/serviceFactory';
 
@@ -79,7 +89,32 @@ export const replayRecordedOpen = async (
       actorId: actorIdOf(req),
       idpCode: resolveCaller(req).idpCode,
     });
-    if (!loaded || !isOwnOpen(loaded, body)) {
+    if (!loaded) {
+      next();
+      return;
+    }
+
+    if (loaded.access.workflowState === SubmissionWorkflowState.submitted) {
+      const decision = await checkSubmissionReadAccess(loaded, resolveCaller(req), {
+        operation: 'confirmation',
+        token: readSubmissionAccessToken(req) ?? undefined,
+      });
+      if (!decision.allowed) {
+        log.warn(
+          {
+            operation: SubmitterOperation.read,
+            code: ApiErrorCodes.read_denied,
+            formId: loaded.submission.formId,
+            submissionId: loaded.submission.id,
+            actorId: req.actorId,
+          },
+          'Submit-mode access refused',
+        );
+        throw new NotFoundError('Submission not found', ApiErrorCodes.submission_not_found);
+      }
+    }
+
+    if (!isOwnOpen(loaded, body)) {
       next();
       return;
     }
