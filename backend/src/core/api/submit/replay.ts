@@ -23,7 +23,10 @@ import {
   logSubmitterRefusal,
 } from '../../middleware/formSubmitAccess';
 import { NotFoundError } from '../../errors';
-import { readSubmissionAccessToken } from '../../services/submissionAccessToken';
+import {
+  generate as generateSubmissionAccessToken,
+  readSubmissionAccessToken,
+} from '../../services/submissionAccessToken';
 import { checkSubmissionReadAccess, SubmitterOperation } from '../../services/submitterAccess';
 import { decideRecordedWrite, opensSameSubmission } from '../../services/submissionWriteGate';
 import { toSubmissionDto, toSubmissionWriteDto } from '../submissions/serviceFactory';
@@ -47,19 +50,43 @@ const replayRecordedWrite = async (
       return;
     }
     const { revisionId, baseRevisionId } = req.body as SubmissionDataBody;
+    const revisionRecord = await getSubmissionRevisionById(revisionId);
     const recorded = decideRecordedWrite({
       submissionId: submission.id,
       eventType,
       actorId: actorIdOf(req),
       revisionId,
       baseRevisionId,
-      recorded: await getSubmissionRevisionById(revisionId),
+      recorded: revisionRecord,
     });
     if (recorded.kind === 'new') {
       next();
       return;
     }
-    res.json(toSubmissionWriteDto({ record: submission, revision: recorded.revision }));
+    const response = toSubmissionWriteDto({ record: submission, revision: recorded.revision });
+    if (
+      eventType === SubmissionEventType.submitted &&
+      response.workflowState === SubmissionWorkflowState.submitted &&
+      recorded.revision.status === 'current'
+    ) {
+      if (!revisionRecord) {
+        throw new Error('Recorded submit revision not found');
+      }
+      const accessToken = generateSubmissionAccessToken(
+        submission.id,
+        actorIdOf(req),
+        revisionRecord.createdAt,
+      );
+      if (accessToken) {
+        res.json({
+          ...response,
+          submissionAccessToken: accessToken.token,
+          expiresAt: accessToken.expiresAt.toISOString(),
+        });
+        return;
+      }
+    }
+    res.json(response);
   } catch (error) {
     next(error);
   }

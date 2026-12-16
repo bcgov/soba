@@ -348,6 +348,7 @@ export const getSubmissionRevisionById = async (
   revisionNo: number;
   status: string;
   reason: string;
+  createdAt: Date;
 } | null> => {
   const rows = await db
     .select({
@@ -357,6 +358,7 @@ export const getSubmissionRevisionById = async (
       revisionNo: submissionRevisions.revisionNo,
       status: submissionRevisions.status,
       reason: submissionRevisions.reason,
+      createdAt: submissionRevisions.createdAt,
     })
     .from(submissionRevisions)
     .where(eq(submissionRevisions.id, revisionId))
