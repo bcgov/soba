@@ -30,7 +30,7 @@ import {
   type SubmissionReadOperation,
   type SubmitterOperationCode,
 } from '../services/submitterAccess';
-import { readSubmissionAccessToken } from '../services/submissionAccessToken';
+import { readSubmissionAccessToken, validate } from '../services/submissionAccessToken';
 import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError } from '../errors';
 import { log } from '../logging';
 import { resolveCaller } from './actor';
@@ -43,6 +43,7 @@ export const accessDenial = (req: Request, message: string, code?: ApiErrorCode)
 const CHANGE_DENIED = 'Not authorized to change this submission';
 // An email copy is refused to a caller exactly when a read is.
 const READ_DENIED = 'Not authorized to access this submission';
+const SUBMISSION_NOT_FOUND = 'Submission not found';
 export const FILE_ACCESS_DENIED = 'Not authorized to access this file';
 
 const DENIAL_MESSAGES: Record<SubmitterOperationCode, string> = {
@@ -134,8 +135,7 @@ export const loadSubmitterSubmission = async (
       actorId: actorIdOf(req),
       idpCode: resolveCaller(req).idpCode,
     });
-    if (!loaded)
-      throw new NotFoundError('Submission not found', ApiErrorCodes.submission_not_found);
+    if (!loaded) throw new NotFoundError(SUBMISSION_NOT_FOUND, ApiErrorCodes.submission_not_found);
     req.submitterSubmission = loaded;
     setSubmitContext(req, {
       workspaceId: loaded.submission.workspaceId,
@@ -189,7 +189,7 @@ export const requireSubmissionRead: RequestHandler = async (req, _res, next) => 
         refuseSubmitter(req, SubmitterOperation.read, target, ApiErrorCodes.read_denied);
       }
       logSubmitterRefusal(req, SubmitterOperation.read, target, ApiErrorCodes.read_denied);
-      throw new NotFoundError('Submission not found', ApiErrorCodes.submission_not_found);
+      throw new NotFoundError(SUBMISSION_NOT_FOUND, ApiErrorCodes.submission_not_found);
     }
 
     next();
@@ -292,6 +292,17 @@ export const requireSubmissionRevise: RequestHandler = (req, _res, next) => {
 export const requireSubmissionEmailCopy: RequestHandler = (req, _res, next) => {
   try {
     const { submission, access, form } = loadedSubmission(req);
+    const token = readSubmissionAccessToken(req);
+    if (!token || !validate(token, submission.id, actorIdOf(req))) {
+      logSubmitterRefusal(
+        req,
+        SubmitterOperation.emailCopy,
+        { formId: submission.formId, submissionId: submission.id },
+        ApiErrorCodes.read_denied,
+      );
+      throw new NotFoundError(SUBMISSION_NOT_FOUND, ApiErrorCodes.submission_not_found);
+    }
+
     const change = emailCopyStatusOf(access, form);
     if (change.status === SubmissionChangeStatus.denied) {
       if (change.code === ApiErrorCodes.email_copy_disabled) {

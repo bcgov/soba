@@ -3,6 +3,10 @@ jest.mock('../../../../src/core/container', () => ({
   formVersionService: {},
   formsApiService: {},
 }));
+jest.mock('../../../../src/core/services/submissionAccessToken', () => ({
+  ...jest.requireActual('../../../../src/core/services/submissionAccessToken'),
+  validate: jest.fn(),
+}));
 jest.mock('../../../../src/core/db/repos/submitterSubmissionRepo', () => ({
   findSubmitterSubmission: jest.fn(),
 }));
@@ -30,6 +34,7 @@ import { isEmailCopyAvailable } from '../../../../src/features/submitter-email-c
 import { isFeatureAvailable } from '../../../../src/core/services/featureAvailabilityService';
 import { notificationService } from '../../../../src/features/notifications/service';
 import { queueEmailCopy } from '../../../../src/features/submitter-email-copy/repo';
+import { validate } from '../../../../src/core/services/submissionAccessToken';
 import { storedSubmission } from './storedSubmission';
 
 const mockRead = jest.mocked(findSubmitterSubmission);
@@ -37,6 +42,7 @@ const mockAvailable = jest.mocked(isEmailCopyAvailable);
 const mockFeature = jest.mocked(isFeatureAvailable);
 const mockNotificationsOn = jest.mocked(notificationService.enabled);
 const mockQueue = jest.mocked(queueEmailCopy);
+const mockValidate = jest.mocked(validate);
 
 // Stands in for checkJwt + resolveActorOrPublic. The routers, guards and @soba/lib rules are real.
 function buildApp(caller: 'signedIn' | 'anonymous') {
@@ -77,6 +83,7 @@ const submittedWithCopy = (
 
 beforeEach(() => {
   jest.resetAllMocks();
+  mockValidate.mockReturnValue(true);
   mockAvailable.mockResolvedValue(true);
   mockFeature.mockResolvedValue(true);
   mockNotificationsOn.mockResolvedValue(true);
@@ -179,10 +186,15 @@ describe('GET /submit/submissions/:id showConfirmationId', () => {
 });
 
 describe('POST /submit/submissions/:id/email-copy', () => {
-  const emailCopy = (caller: typeof signedIn, body: unknown = { to: ' Pat@Example.COM ' }) =>
-    caller()
-      .post(`${BASE}/s1/email-copy`)
-      .send(body as object);
+  const emailCopy = (
+    caller: typeof signedIn,
+    body: unknown = { to: ' Pat@Example.COM ' },
+    token: string | null = 'valid-token',
+  ) => {
+    const req = caller().post(`${BASE}/s1/email-copy`);
+    if (token !== null) req.set('X-Submission-Token', token);
+    return req.send(body as object);
+  };
 
   it('queues one copy to the address given, trimmed and lower-cased, and answers 202', async () => {
     mockRead.mockResolvedValue(submittedWithCopy());
@@ -207,6 +219,34 @@ describe('POST /submit/submissions/:id/email-copy', () => {
       },
       { submission: 5, recipient: 10, form: 500, workspace: 2000, environment: 5000 },
     );
+  });
+
+  it.each([
+    ['missing', null],
+    ['invalid', 'invalid-token'],
+  ])('answers 404 when the access token is %s', async (_label, token) => {
+    mockRead.mockResolvedValue(submittedWithCopy());
+    mockValidate.mockReturnValue(false);
+    const warn = jest.spyOn(log, 'warn').mockImplementation(() => undefined);
+    try {
+      const res = await emailCopy(signedIn, undefined, token);
+
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe('submission_not_found');
+      expect(mockQueue).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(
+        {
+          operation: 'emailCopy',
+          code: 'read_denied',
+          formId: 'f1',
+          submissionId: 's1',
+          actorId: 'u1',
+        },
+        'Submit-mode access refused',
+      );
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   // The job reads the submission again as the requester, so it keeps the public user's provider.
