@@ -79,7 +79,7 @@ export function usePickedPeople(dict: Dictionary, scope: UserSearchScope) {
   const { addNotification } = useNotificationStore();
   const userWriter = useUserFromSearchWriter(scope);
 
-  const [pickedAsFound, setPicked] = useState<UserSearchUser[]>([]);
+  const [pickedAsFound, setPickedAsFound] = useState<UserSearchUser[]>([]);
   /** Users made for picked people, so trying again after a failed add only adds. */
   const [madeIds, setMadeIds] = useState<Record<string, string>>({});
   /**
@@ -209,5 +209,13 @@ export function usePickedPeople(dict: Dictionary, scope: UserSearchScope) {
     return failures.length === 0;
   };
 
-  return { picked, setPicked, withGuid, withoutGuid, tooManyPicked, severalPicked, addPicked };
+  return {
+    picked,
+    setPicked: setPickedAsFound,
+    withGuid,
+    withoutGuid,
+    tooManyPicked,
+    severalPicked,
+    addPicked,
+  };
 }
