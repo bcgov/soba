@@ -1,6 +1,9 @@
-import { type SortLocale, type WorkspaceAccessInclude } from '@soba/lib';
+import {
+  type AssignableWorkspaceRole,
+  type SortLocale,
+  type WorkspaceAccessInclude,
+} from '@soba/lib';
 import { NotFoundError } from '../../errors';
-import { WorkspaceMembershipRole } from '../../db/codes';
 import { MEMBER_NOT_FOUND } from '../../messages';
 import {
   addWorkspaceAccess,
@@ -8,6 +11,7 @@ import {
   listWorkspaceAccess,
   removeWorkspaceAccess,
   setWorkspaceAccessGroups,
+  setWorkspaceAccessRole,
   type WorkspaceAccessRow,
   type WorkspaceAccessSort,
 } from '../../db/repos/workspaceAccessRepo';
@@ -39,8 +43,10 @@ export class AccessApiService {
       sort: WorkspaceAccessSort;
       include: WorkspaceAccessInclude;
       q?: string;
+      userIds?: string;
     },
   ) {
+    const userIds = query.userIds?.split(',').map((id) => id.toLowerCase());
     const { items, total } = await listWorkspaceAccess({
       workspaceId: ctx.workspaceId,
       offset: query.offset,
@@ -49,11 +55,12 @@ export class AccessApiService {
       locale: ctx.locale,
       include: query.include,
       q: query.q,
+      userIds,
     });
     return {
       items,
       page: { offset: query.offset, limit: query.limit, total },
-      filters: { q: query.q, include: query.include },
+      filters: { q: query.q, include: query.include, userIds },
       sort: query.sort,
     };
   }
@@ -62,13 +69,27 @@ export class AccessApiService {
     return loadMember(ctx, membershipId);
   }
 
-  /** New members join as viewers: what they may do on forms comes from their groups. */
-  async add(ctx: AccessContextInput, input: { userId: string; groupIds: string[] }) {
+  /** What a member may do on forms comes from their groups; the role is for the workspace. */
+  async add(
+    ctx: AccessContextInput,
+    input: { userId: string; groupIds: string[]; role: AssignableWorkspaceRole },
+  ) {
     const membershipId = await addWorkspaceAccess({
       workspaceId: ctx.workspaceId,
       userId: input.userId,
       groupIds: input.groupIds,
-      role: WorkspaceMembershipRole.viewer,
+      role: input.role,
+      actorId: ctx.actorId,
+      displayLabel: ctx.actorDisplayLabel,
+    });
+    return loadMember(ctx, membershipId);
+  }
+
+  async setRole(ctx: AccessContextInput, membershipId: string, role: AssignableWorkspaceRole) {
+    await setWorkspaceAccessRole({
+      workspaceId: ctx.workspaceId,
+      membershipId,
+      role,
       actorId: ctx.actorId,
       displayLabel: ctx.actorDisplayLabel,
     });

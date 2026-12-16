@@ -35,7 +35,7 @@ export function FormJobPage({ formId, jobId }: Readonly<{ formId: string; jobId:
 }
 
 /**
- * A job of a workspace, opened from its Jobs tab. Its submission is not linked: the owner's
+ * A job of a workspace, opened from its Jobs tab. Its submission is not linked: the caller's
  * permissions on the form are not known here.
  */
 export function WorkspaceJobPage({

@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
+import { ApiErrorCodes } from '@soba/lib';
 import {
   requireWorkspaceManage,
-  requireWorkspaceOwner,
   requireWorkspacePeopleRead,
 } from '../../../src/core/middleware/requireWorkspaceRole';
 import { ForbiddenError } from '../../../src/core/errors';
@@ -22,31 +22,6 @@ function makeReq(role?: string | null): Request {
 
 const res = {} as Response;
 
-// The workspace Jobs routes: the owner alone, not a workspace admin.
-describe('requireWorkspaceOwner', () => {
-  it('passes for owner', () => {
-    const next = jest.fn() as unknown as NextFunction;
-    requireWorkspaceOwner(makeReq('owner'), res, next);
-    expect(next).toHaveBeenCalledWith();
-  });
-
-  it.each(['admin', 'member', 'viewer', null])('forbids %s', (role) => {
-    const next = jest.fn() as unknown as NextFunction;
-    requireWorkspaceOwner(makeReq(role), res, next);
-    const error = (next as jest.Mock).mock.calls[0][0];
-    expect(error).toBeInstanceOf(ForbiddenError);
-    expect(error.statusCode).toBe(403);
-  });
-
-  it('errors when workspace context is missing', () => {
-    const next = jest.fn() as unknown as NextFunction;
-    requireWorkspaceOwner(makeReq(), res, next);
-    const error = (next as jest.Mock).mock.calls[0][0];
-    expect(error).toBeInstanceOf(Error);
-    expect(error).not.toBeInstanceOf(ForbiddenError);
-  });
-});
-
 describe('requireWorkspaceManage', () => {
   it.each(['owner', 'admin'])('passes for %s', (role) => {
     const next = jest.fn() as unknown as NextFunction;
@@ -54,12 +29,13 @@ describe('requireWorkspaceManage', () => {
     expect(next).toHaveBeenCalledWith();
   });
 
-  it.each(['member', 'viewer', null])('forbids %s', (role) => {
+  it.each(['member', 'viewer', null])('forbids %s with workspace_manage_denied', (role) => {
     const next = jest.fn() as unknown as NextFunction;
     requireWorkspaceManage(makeReq(role), res, next);
     const error = (next as jest.Mock).mock.calls[0][0];
     expect(error).toBeInstanceOf(ForbiddenError);
     expect(error.statusCode).toBe(403);
+    expect(error.code).toBe(ApiErrorCodes.workspace_manage_denied);
   });
 
   it('errors when workspace context is missing', () => {

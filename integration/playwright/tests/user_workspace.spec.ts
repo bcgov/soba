@@ -5,6 +5,13 @@ import dictionaries from '../../../frontend/dictionaries/en.json';
 import { openAuthenticatedPage } from '../support/open_authenticated_page';
 
 const settingsLabels = dictionaries.form.settings;
+const accessLabels = dictionaries.workspaces.access;
+const membersLabels = dictionaries.workspaces.members;
+
+// The person the access tests add and take out again. The member lists are searched by their full
+// email, which matches no one else; the directory search finds them by the start of it.
+const MEMBER_SEARCH = 'nimya';
+const MEMBER_EMAIL = 'nimya.1.john@gov.bc.ca';
 
 async function openWorkspaceFormSettings(page: Page) {
   const tab = page.getByTestId('workspace-form-settings-tab');
@@ -13,6 +20,34 @@ async function openWorkspaceFormSettings(page: Page) {
   await expect(page.getByTestId('workspace-form-settings-intro')).toHaveText(
     dictionaries.workspaces.formSettingsIntro,
   );
+}
+
+/** Workspace Permissions searched for the test person, once it shows their row or no one. */
+async function searchWorkspaceMembers(page: Page) {
+  const tab = page.getByTestId('workspace-members-tab');
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  const content = page.getByTestId('workspace-members');
+  await content.getByRole('textbox', { name: /search/i }).fill(MEMBER_EMAIL);
+  await content.getByTestId('search-ws-members-button').click();
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get('workspaceMembers.q') === MEMBER_EMAIL,
+  );
+  const row = content.getByRole('row').filter({
+    has: page.getByRole('cell', { name: MEMBER_EMAIL, exact: true }),
+  });
+  const empty = content.getByTestId('datatable-empty');
+  await expect(row.or(empty)).toBeVisible();
+  return row;
+}
+
+/** Takes the test person out of the workspace, if they are in it. */
+async function removeTestMember(page: Page) {
+  const row = await searchWorkspaceMembers(page);
+  if ((await row.count()) === 0) return;
+  await row.getByTestId(/^ws-member-remove-button-/).click();
+  await page.getByTestId('confirm-modal-confirm').click();
+  await expect(row).toHaveCount(0);
 }
 
 test.describe.configure({ timeout: 60_000 });
@@ -419,6 +454,9 @@ test('User can validate job status, type and form dropdowns for a workspace', as
 });
 
 test('User can manage access drawer settings for a workspace', async ({ page }) => {
+  // A run that stopped part way may have left the person in the workspace.
+  await removeTestMember(page);
+
   const accessTab = page
     .getByTestId('workspace-permissions-tab')
     .or(page.getByTestId('workspace-access-tab'));
@@ -432,20 +470,16 @@ test('User can manage access drawer settings for a workspace', async ({ page }) 
   const searchButton = accessContent.getByTestId('search-ws-access-button');
   await expect(searchBox).toBeVisible();
   await searchButton.click();
-  await searchBox.fill('nimya');
+  await searchBox.fill(MEMBER_EMAIL);
   await searchButton.click();
-  await expect(page).toHaveURL((url) => url.searchParams.get('workspaceAccess.q') === 'nimya');
-  const existingMember = accessContent.getByRole('row').filter({
-    has: page.getByRole('cell', { name: 'nimya.1.john@gov.bc.ca', exact: true }),
+  await expect(page).toHaveURL((url) => url.searchParams.get('workspaceAccess.q') === MEMBER_EMAIL);
+  const memberRow = accessContent.getByRole('row').filter({
+    has: page.getByRole('cell', { name: MEMBER_EMAIL, exact: true }),
   });
   const emptyTable = accessContent.getByTestId('datatable-empty');
-  await expect(existingMember.or(emptyTable)).toBeVisible();
-  const alreadyMember = (await existingMember.count()) > 0;
-  if (!alreadyMember) {
-    await expect(emptyTable).toHaveText(
-      'No one in a group matches your search. Show all workspace members to search everyone.',
-    );
-  }
+  await expect(emptyTable).toHaveText(
+    'No one in a group matches your search. Show all workspace members to search everyone.',
+  );
   const addPersonButton = accessContent.getByTestId('add-ws-member-button');
   await expect(addPersonButton).toBeVisible();
   await addPersonButton.click();
@@ -472,9 +506,9 @@ test('User can manage access drawer settings for a workspace', async ({ page }) 
     'true',
   );
   await page.getByRole('option', { name: 'Email', exact: true }).click();
-  await page.getByTestId('user-search-input').fill('nimya');
+  await page.getByTestId('user-search-input').fill(MEMBER_SEARCH);
 
-  await page.getByRole('option', { name: 'nimya.1.john@gov.bc.ca' }).click();
+  await page.getByRole('option', { name: MEMBER_EMAIL }).click();
   await expect(page.getByTestId('member-submit-button')).not.toBeEnabled();
 
   const administrCheckbox = page
@@ -495,21 +529,14 @@ test('User can manage access drawer settings for a workspace', async ({ page }) 
   //select it again
   await submittersLabel.click();
   await expect(page.getByTestId('member-submit-button')).toBeEnabled();
-  if (alreadyMember) {
-    await page.getByTestId('member-cancel-button').click();
-    await expect(page.getByTestId('workspace-member-add-form')).not.toBeVisible();
-  } else {
-    await page.getByTestId('member-submit-button').click();
-    await expect(page.getByText('Person added successfully.')).toBeVisible();
-  }
+  await page.getByTestId('member-submit-button').click();
+  await expect(page.getByText(accessLabels.addSuccess, { exact: true })).toBeVisible();
   // The search is still filtered to this person, so the owner is not in these results.
-  const memberRow = existingMember;
   const removeMember = memberRow.getByTestId(/^remove-member-button-/);
   await expect(memberRow).toBeVisible();
   await expect(removeMember).toBeVisible();
   await expect(memberRow).toContainText('NIMJOHN');
-  await expect(memberRow).toContainText('Viewer');
-  if (!alreadyMember) await expect(memberRow).toContainText('Form submitters');
+  await expect(memberRow).toContainText('Form submitters');
   await memberRow.getByTestId(/^edit-member-button-/).click();
   const editForm = page.getByTestId('workspace-member-edit-form');
   if (await editForm.getByRole('checkbox', { name: 'Form submitters', exact: true }).isChecked()) {
@@ -532,6 +559,11 @@ test('User can manage access drawer settings for a workspace', async ({ page }) 
   await page.getByTestId('confirm-modal-confirm').click();
   await expect(memberRow).not.toBeVisible();
   await expect(emptyTable).toBeVisible();
+
+  // Remove from Groups keeps them in the workspace, as a viewer.
+  const row = await searchWorkspaceMembers(page);
+  await expect(row).toContainText(membersLabels.roleNames.viewer);
+  await removeTestMember(page);
 });
 
 test.describe('Workspace roles', () => {

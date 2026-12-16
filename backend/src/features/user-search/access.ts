@@ -1,6 +1,6 @@
 import type { RequestHandler } from 'express';
 import { Permissions } from '../../core/db/codes';
-import { isWorkspaceManageRole } from '../../core/db/repos/membershipRepo';
+import { isWorkspaceManageRole } from '@soba/lib';
 import { requireFormPermissions } from '../../core/middleware/requireFormPermissions';
 
 const requireTeamUpdate = requireFormPermissions([Permissions.team_update]);

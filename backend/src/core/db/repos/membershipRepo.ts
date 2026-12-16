@@ -13,7 +13,7 @@ import {
 import { profileHelpers } from '../../auth/jwtClaims';
 import { ForbiddenError } from '../../errors';
 import type { NormalizedProfile, IdpAttributes } from '../../auth/jwtClaims';
-import { AppUserStatus, WorkspaceMembershipRole, WorkspaceMembershipStatus } from '../codes';
+import { AppUserStatus, WorkspaceMembershipStatus } from '../codes';
 import { likePattern, orderByForSort, type SortColumns } from '../listSort';
 import { readListPage } from '../listRead';
 import { membershipHoldsPermission } from './formAccessRepo';
@@ -284,18 +284,6 @@ export const getWorkspaceForUser = async (workspaceId: string, userId: string) =
 
   return row[0] ?? null;
 };
-
-/** The owner membership role alone. */
-export const isWorkspaceOwnerRole = (role: string | null): boolean =>
-  role === WorkspaceMembershipRole.owner;
-
-/** Owner or admin membership roles may manage or mutate workspace settings. */
-export const isWorkspaceManageRole = (role: string | null): boolean =>
-  role === WorkspaceMembershipRole.owner || role === WorkspaceMembershipRole.admin;
-
-/** Owner, admin and member roles may read the workspace's members and groups; a viewer may not. */
-export const isWorkspacePeopleReadRole = (role: string | null): boolean =>
-  isWorkspaceManageRole(role) || role === WorkspaceMembershipRole.member;
 
 /**
  * All workspace ids the user is an active member of. Used to scope cross-workspace list/search

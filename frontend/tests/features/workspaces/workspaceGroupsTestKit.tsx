@@ -1,7 +1,7 @@
 import React, { act } from 'react';
 import { render } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import { SWRConfig, type Cache } from 'swr';
+import { SWRConfig, useSWRConfig, type Cache } from 'swr';
 
 import makeStore from '@/lib/store';
 import { setAuthenticated, setToken } from '@/lib/slices/keycloakSlice';
@@ -51,6 +51,16 @@ export function renderSignedIn(
     rerender: () => act(() => view.rerender(tree(ui))),
     show: (next: React.ReactNode) => act(() => view.rerender(tree(next))),
   };
+}
+
+/** Reads every mounted key again when pressed, as a write's refresh does. */
+export function RevalidateButton() {
+  const { mutate } = useSWRConfig();
+  return (
+    <button type="button" onClick={() => void mutate(() => true)}>
+      revalidate
+    </button>
+  );
 }
 
 export const WORKSPACE_ID = 'ws-1';

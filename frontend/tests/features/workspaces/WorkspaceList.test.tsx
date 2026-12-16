@@ -27,6 +27,9 @@ vi.mock('@/app/[lang]/Providers', () => ({
       listLoadError: 'Failed to load workspaces.',
       defaultWorkspaceLabel: 'Set {name} as default workspace',
       defaultWorkspaceError: 'Failed to update default workspace.',
+      members: {
+        roleNames: { owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer' },
+      },
     },
     dataTable: {
       itemName: 'items',

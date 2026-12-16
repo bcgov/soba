@@ -23,7 +23,6 @@ jest.mock('../../../../src/core/db/repos/workspaceGroupRepo', () => ({
 
 import { ApiErrorCodes } from '@soba/lib';
 import type { Tx } from '../../../../src/core/db/client';
-import { ConflictError } from '../../../../src/core/errors';
 import { WorkspaceMembershipRole, WorkspaceMembershipStatus } from '../../../../src/core/db/codes';
 import {
   assertFormAdminsKeepMember,
@@ -32,7 +31,6 @@ import {
 import {
   activateMembership,
   removeWorkspaceAccess,
-  setWorkspaceAccessGroups,
 } from '../../../../src/core/db/repos/workspaceAccessRepo';
 
 const chain = (rows: unknown[] = []) => {
@@ -162,33 +160,15 @@ describe('workspaceAccessRepo', () => {
     ).rejects.toMatchObject({ code: ApiErrorCodes.member_exists });
   });
 
-  it('setWorkspaceAccessGroups refuses removing the workspace owner from Form administrators', async () => {
-    // lockActiveMembership -> owner
-    txSelectMock.mockReturnValueOnce(
-      chain([{ userId: 'u-owner', role: WorkspaceMembershipRole.owner }]),
-    );
-    // applyGroupSet current workspace group memberships
-    txSelectMock.mockReturnValueOnce(
-      chain([{ id: 'wgm1', groupId: 'g-admins', status: 'active' }]),
-    );
-
-    const write = setWorkspaceAccessGroups({
-      workspaceId: 'ws1',
-      membershipId: 'wm-owner',
-      groupIds: [],
-      displayLabel: 'Ana',
-    });
-
-    await expect(write).rejects.toBeInstanceOf(ConflictError);
-    await expect(write).rejects.toMatchObject({ code: ApiErrorCodes.owner_form_admin_protected });
-    expect(txDeleteMock).not.toHaveBeenCalled();
-  });
-
   it('removeWorkspaceAccess allows removing a non-owner member when Form administrators keeps another member', async () => {
+    // lockWorkspaceOwners
+    txSelectMock.mockReturnValueOnce(chain([{ id: 'ws1' }]));
     // lockActiveMembership -> viewer
     txSelectMock.mockReturnValueOnce(
       chain([{ userId: 'u2', role: WorkspaceMembershipRole.viewer }]),
     );
+    // the caller's role
+    txSelectMock.mockReturnValueOnce(chain([{ role: WorkspaceMembershipRole.admin }]));
     // applyGroupSet current workspace group memberships (none)
     txSelectMock.mockReturnValueOnce(chain([]));
 

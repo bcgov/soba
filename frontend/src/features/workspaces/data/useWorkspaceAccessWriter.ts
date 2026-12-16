@@ -3,8 +3,17 @@
 import { useCallback } from 'react';
 import { useSWRConfig } from 'swr';
 import type { WriteOutcome } from '@/src/shared/api/dataContracts';
-import type { WorkspaceAccessMember } from '@/src/types/workspaceAccess';
-import { addWorkspaceAccess, removeWorkspaceAccess, setWorkspaceAccessGroups } from './accessApi';
+import type {
+  AddWorkspaceAccessBody,
+  AssignableWorkspaceRole,
+  WorkspaceAccessMember,
+} from '@/src/types/workspaceAccess';
+import {
+  addWorkspaceAccess,
+  removeWorkspaceAccess,
+  setWorkspaceAccessGroups,
+  setWorkspaceAccessRole,
+} from './accessApi';
 import { WORKSPACE_ACCESS_KEY } from './useWorkspaceAccess';
 import { WORKSPACE_GROUPS_KEY } from './useWorkspaceGroups';
 
@@ -18,8 +27,9 @@ export interface AccessWriteOptions {
 }
 
 /**
- * Add, regroup or remove the workspace's members. Each write re-reads the access list and the
- * groups list, whose rows carry their members, unless told to leave that to the caller.
+ * Add, regroup, change the role of or remove the workspace's members. Each write re-reads the
+ * access list and the groups list, whose rows carry their members, unless told to leave that to the
+ * caller.
  */
 export function useWorkspaceAccessWriter(workspaceId: string) {
   const { mutate } = useSWRConfig();
@@ -37,11 +47,10 @@ export function useWorkspaceAccessWriter(workspaceId: string) {
   const add = useCallback(
     async (
       token: string,
-      userId: string,
-      groupIds: string[],
+      body: AddWorkspaceAccessBody,
       options: AccessWriteOptions = {},
     ): Promise<WriteOutcome<WorkspaceAccessMember>> => {
-      const member = await addWorkspaceAccess(token, workspaceId, { userId, groupIds });
+      const member = await addWorkspaceAccess(token, workspaceId, body);
       if (options.refresh !== false) await refresh();
       return { status: 'applied', value: member };
     },
@@ -62,6 +71,20 @@ export function useWorkspaceAccessWriter(workspaceId: string) {
     [workspaceId, refresh],
   );
 
+  const setRole = useCallback(
+    async (
+      token: string,
+      membershipId: string,
+      role: AssignableWorkspaceRole,
+      options: AccessWriteOptions = {},
+    ): Promise<WriteOutcome<void>> => {
+      await setWorkspaceAccessRole(token, workspaceId, membershipId, role);
+      if (options.refresh !== false) await refresh();
+      return { status: 'applied', value: undefined };
+    },
+    [workspaceId, refresh],
+  );
+
   const remove = useCallback(
     async (token: string, membershipId: string): Promise<WriteOutcome<void>> => {
       await removeWorkspaceAccess(token, workspaceId, membershipId);
@@ -71,5 +94,5 @@ export function useWorkspaceAccessWriter(workspaceId: string) {
     [workspaceId, refresh],
   );
 
-  return { add, setGroups, remove, refresh };
+  return { add, setGroups, setRole, remove, refresh };
 }

@@ -20,6 +20,11 @@
   padding-top: var(--layout-padding-medium);
 }
 
+/* The person search above an add form. */
+.searchStep {
+  margin-bottom: var(--layout-margin-large);
+}
+
 .filterField {
   width: 240px;
   max-width: 100%;

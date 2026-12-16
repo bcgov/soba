@@ -21,7 +21,7 @@ import { useListQuery } from '@/src/shared/list/useListQuery';
 import { useDataTable } from '@/src/shared/list/useDataTable';
 import type { WorkspaceItem } from '@/src/types/workspaces';
 import { WorkspaceRoleBadge } from './WorkspaceRoleBadge';
-import { isWorkspaceManageRole } from '../workspaceRoles';
+import { isWorkspaceManageRole } from '@soba/lib';
 
 const WorkspaceActionButtons = ({
   workspace,
@@ -134,11 +134,15 @@ function WorkspaceList() {
         key: 'roles',
         label: dictWorkspaces.columns.roles,
         render: (workspace: WorkspaceItem) => (
-          <WorkspaceRoleBadge role={workspace.role} data-testid={'role-' + workspace.id} />
+          <WorkspaceRoleBadge
+            dict={dict}
+            role={workspace.role}
+            data-testid={'role-' + workspace.id}
+          />
         ),
       },
     ],
-    [handleSelect, handleAction, dictWorkspaces],
+    [handleSelect, handleAction, dict, dictWorkspaces],
   );
 
   const showCreateAction = currentUser?.capabilities?.canCreateWorkspace === true;

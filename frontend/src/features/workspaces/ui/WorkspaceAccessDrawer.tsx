@@ -11,7 +11,7 @@ import { ListPageSearchField } from '@/src/components/ListPageSearchField';
 import { useKeycloak } from '@/lib/hooks/useKeycloak';
 import { useNotificationStore } from '@/lib/hooks/useNotificationStore';
 import { apiErrorMessage } from '@/src/shared/api/dataError';
-import { useCurrentUser } from '@/src/shared/api/useCurrentUser';
+import { fillTemplate } from '@/src/shared/util/stringUtils';
 import { useUserSearchAllowed } from '@/src/features/user-search/data/useUserSearch';
 import { WORKSPACE_ACCESS_LIST_QUERY } from '@/src/shared/list/listQueryMemory';
 import { useListQuery } from '@/src/shared/list/useListQuery';
@@ -20,8 +20,6 @@ import type { Dictionary } from '@/src/types/dictionary';
 import type { WorkspaceAccessInclude, WorkspaceAccessMember } from '@/src/types/workspaceAccess';
 import { useWorkspaceAccess } from '../data/useWorkspaceAccess';
 import { useWorkspaceAccessWriter } from '../data/useWorkspaceAccessWriter';
-import { isWorkspaceOwnerRole } from '../workspaceRoles';
-import { WorkspaceRoleBadge } from './WorkspaceRoleBadge';
 import WorkspaceAccessForm from './WorkspaceAccessForm';
 import styles from './WorkspaceForm.module.css';
 
@@ -44,18 +42,10 @@ function emptyMessage(t: Dictionary['workspaces']['access'], q: string, include:
   return q ? t.noMatches : t.empty;
 }
 
-/** The remove prompt, naming the workspace role the person also loses when it is more than viewer. */
-function removeMessage(
-  t: Dictionary['workspaces']['access'],
-  member: WorkspaceAccessMember,
-): string {
-  const role = (t.roleNames as Record<string, string | undefined>)[member.role];
-  const template = role ? t.removeConfirmRoleMessage : t.removeConfirmMessage;
-  return template
-    .replace('{name}', () => member.displayLabel ?? t.unnamed)
-    .replace('{role}', () => role ?? '');
-}
-
+/**
+ * The workspace's people and their groups. Taking someone out of every group keeps them in the
+ * workspace; leaving the workspace is under Workspace Permissions.
+ */
 export function WorkspaceAccessDrawer({
   dict,
   drawerName,
@@ -64,7 +54,6 @@ export function WorkspaceAccessDrawer({
   const t = dict.workspaces.access;
   const { token } = useKeycloak();
   const { addNotification } = useNotificationStore();
-  const { data: currentUser } = useCurrentUser();
   const searchAllowed = useUserSearchAllowed();
 
   const query = useListQuery(WORKSPACE_ACCESS_LIST_QUERY);
@@ -94,10 +83,10 @@ export function WorkspaceAccessDrawer({
     if (!token || !pendingRemove) return;
     setIsRemoving(true);
     try {
-      await writer.remove(token, pendingRemove.membershipId);
+      await writer.setGroups(token, pendingRemove.membershipId, []);
       addNotification({ text: t.removeSuccess, type: 'success' });
-      // Close the edit form only if it was for the person just removed; another open form, such as
-      // a half-filled add, is left as it was.
+      // Close the edit form only if it was for the person just taken out; another open form, such
+      // as a half-filled add, is left as it was.
       const removedId = pendingRemove.membershipId;
       setFormView((view) =>
         view && view !== 'add' && view.membershipId === removedId ? null : view,
@@ -122,7 +111,6 @@ export function WorkspaceAccessDrawer({
     [t],
   );
 
-  const actorId = currentUser?.actor?.id;
   const columns: Column<WorkspaceAccessMember>[] = useMemo(
     () => [
       {
@@ -141,16 +129,6 @@ export function WorkspaceAccessDrawer({
         label: t.columns.email,
         width: '25%',
         render: (member) => member.email ?? '',
-      },
-      {
-        key: 'role',
-        label: t.columns.role,
-        render: (member) => (
-          <WorkspaceRoleBadge
-            role={member.role}
-            data-testid={`member-role-${member.membershipId}`}
-          />
-        ),
       },
       {
         key: 'groups',
@@ -177,9 +155,6 @@ export function WorkspaceAccessDrawer({
         align: 'start',
         render: (member) => {
           const name = member.displayLabel ?? t.unnamed;
-          // The API refuses the owner and the caller, who is unknown until the profile loads.
-          const protectedMember =
-            isWorkspaceOwnerRole(member.role) || !actorId || member.userId === actorId;
           return (
             <ButtonGroup ariaLabel={t.columns.actions}>
               <RowActionButton
@@ -189,7 +164,7 @@ export function WorkspaceAccessDrawer({
               >
                 {t.editMember}
               </RowActionButton>
-              {!protectedMember && (
+              {member.groups.length > 0 && (
                 <RowActionButton
                   onPress={() => setPendingRemove(member)}
                   aria-label={`${t.removeMember}: ${name}`}
@@ -203,7 +178,7 @@ export function WorkspaceAccessDrawer({
         },
       },
     ],
-    [t, actorId],
+    [t],
   );
 
   const editingId = formView && formView !== 'add' ? formView.membershipId : undefined;
@@ -273,7 +248,9 @@ export function WorkspaceAccessDrawer({
           <ConfirmModal
             show
             title={t.removeConfirmTitle}
-            message={removeMessage(t, pendingRemove)}
+            message={fillTemplate(t.removeConfirmMessage, {
+              name: pendingRemove.displayLabel ?? t.unnamed,
+            })}
             confirmLabel={t.removeMember}
             onConfirm={() => void confirmRemove()}
             onCancel={() => {
