@@ -54,7 +54,8 @@ export interface FillWriterOptions {
  * flight, so a submit waiting on that save waits for the open too. A submit waits for a save in
  * flight and is based on the revision that save produces. A write held as a conflict blocks every
  * later write until the filler reloads or keeps theirs; a record found submitted blocks every later
- * write. A blocked write sends nothing and returns held with BLOCKED_REASON.
+ * write, and a save in flight blocks another save. A blocked write sends nothing and returns held
+ * with BLOCKED_REASON.
  */
 export function useFillWriter(
   submissionId: string,
@@ -80,6 +81,12 @@ export function useFillWriter(
   // The record is submitted; the caller leaves.
   const closedRef = useRef(false);
   const blocked = useCallback(() => heldRef.current !== null || closedRef.current, []);
+  // Set within the press, so a second keep or reload before the re-render does nothing.
+  const resolvingRef = useRef(false);
+  const resolving = useCallback((on: boolean) => {
+    resolvingRef.current = on;
+    setBusy(on ? 'resolve' : null);
+  }, []);
 
   /** A head to write on, or a way to get one by opening. */
   const hasBase = useCallback(() => baseRef.current !== null || open !== undefined, [open]);
@@ -116,7 +123,7 @@ export function useFillWriter(
 
   const save = useCallback(
     async (data: Record<string, unknown>): Promise<WriteOutcome<SubmissionWriteResponse>> => {
-      if (blocked()) return BLOCKED;
+      if (blocked() || saveInFlightRef.current) return BLOCKED;
       setBusy('save');
       setSaveStatus({ state: 'saving' });
       const run = (async () => {
@@ -157,42 +164,45 @@ export function useFillWriter(
 
   /**
    * Re-reads the head and bases the next write on it, releasing the held write for the caller to
-   * send again. `closed` when the record is now submitted; null when nothing is held.
+   * send again. `closed` when the record is now submitted; null when nothing is held, or a keep or
+   * reload is already running.
    */
   const keepMine = useCallback(async (): Promise<FillWrite | 'closed' | null> => {
     const kind = heldRef.current;
-    if (!kind) return null;
-    setBusy('resolve');
+    if (!kind || resolvingRef.current) return null;
+    resolving(true);
     let head: Awaited<ReturnType<typeof writer.reloadHead>>;
     try {
       head = await writer.reloadHead();
     } catch (err) {
-      setBusy(null);
+      resolving(false);
       throw err;
     }
     // Stays busy: the caller leaves for the submitted record.
     if (head.workflowState === SubmissionWorkflowState.submitted) return 'closed';
-    setBusy(null);
+    resolving(false);
     baseRef.current = head.headRevisionId;
     hold(null);
     return kind;
-  }, [writer, hold]);
+  }, [writer, hold, resolving]);
 
   /**
    * Drops the held write once `reload` has mounted a new form on the latest bundle; writes stay
-   * blocked until then. A reload whose read fails replaces the form with the load alert.
+   * blocked until then. A reload whose read fails replaces the form with the load alert. Does nothing
+   * while a keep or reload is already running.
    */
   const discardMine = useCallback(
     async (reload: () => Promise<void>) => {
-      setBusy('resolve');
+      if (resolvingRef.current) return;
+      resolving(true);
       try {
         await reload();
         hold(null);
       } finally {
-        setBusy(null);
+        resolving(false);
       }
     },
-    [hold],
+    [hold, resolving],
   );
 
   return {

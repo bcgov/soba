@@ -36,6 +36,8 @@ export function PrintSubmissionButton({
   );
   const notifyError = useDataErrorNotice();
   const [rendering, setRendering] = useState(false);
+  // Set within the press, so a second press before the re-render renders nothing.
+  const renderingRef = useRef(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const browserPrintPending = useRef(false);
 
@@ -47,6 +49,8 @@ export function PrintSubmissionButton({
   }, [optionsOpen]);
 
   const printTemplate = async () => {
+    if (renderingRef.current) return;
+    renderingRef.current = true;
     setRendering(true);
     try {
       const rendered = await print.printTemplate({ convertTo: 'pdf', reportName: baseName });
@@ -57,6 +61,7 @@ export function PrintSubmissionButton({
         printFailureMessages(cause, dict.apiErrors, dict.form.templates.print.failed),
       );
     } finally {
+      renderingRef.current = false;
       setRendering(false);
     }
   };
