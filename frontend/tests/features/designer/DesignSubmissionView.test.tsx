@@ -204,6 +204,17 @@ describe('DesignSubmissionView', () => {
     expect(mockPush).toHaveBeenCalledWith(navLink('/en/build/f1?tab=submissions'));
   });
 
+  it('keeps Back and Print in the sticky toolbar, Print once the submission has loaded', async () => {
+    signIn();
+    await renderView();
+
+    const toolbar = screen.getByTestId('design-submission-toolbar');
+    expect(toolbar).toContainElement(screen.getByTestId('design-submission-back'));
+    await waitFor(() =>
+      expect(toolbar).toContainElement(screen.getByTestId('print-submission-button')),
+    );
+  });
+
   it('prints every review panel open, then reopens only the ones the user had open', async () => {
     signIn();
     await renderView();

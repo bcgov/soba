@@ -1,0 +1,37 @@
+/* Stays under the app header while the page scrolls; below the header (20) and the aside (11). */
+.toolbar {
+  position: sticky;
+  top: var(--app-header-height, 0px);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: var(--layout-margin-small);
+  margin-bottom: var(--layout-margin-medium);
+  padding-block: var(--layout-padding-small);
+  background: var(--surface-color-background-white);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--layout-margin-small);
+}
+
+.end {
+  margin-inline-start: auto;
+}
+
+/* In a short window the footer fills the screen at the end of the page, so a stuck toolbar would cover
+   the last of the content, Submit included, with no room left to scroll. */
+@media (max-height: 600px) {
+  .toolbar {
+    position: static;
+  }
+}
+
+@media print {
+  .toolbar {
+    display: none;
+  }
+}

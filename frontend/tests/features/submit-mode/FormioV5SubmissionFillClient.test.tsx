@@ -1071,6 +1071,19 @@ describe('FormioV5SubmissionFillClient', () => {
       expect(saveButton()).toBeDisabled();
     });
 
+    it('sends one save for a double press, even before the button disables', async () => {
+      h.saveSobaFormSubmission.mockReturnValue(new Promise(() => undefined));
+      await renderLoaded();
+      // One act holds the re-render, so the second press still finds the button enabled.
+      act(() => {
+        fireEvent.click(saveButton());
+        fireEvent.click(saveButton());
+      });
+      await waitFor(() => expect(h.saveSobaFormSubmission).toHaveBeenCalledTimes(1));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect(h.saveSobaFormSubmission).toHaveBeenCalledTimes(1);
+    });
+
     it('says the draft was not saved when the save is held', async () => {
       h.saveSobaFormSubmission.mockResolvedValue(saveResponse('rev-x', 'pending', 'conflict'));
       await renderLoaded();
@@ -1262,6 +1275,16 @@ describe('FormioV5SubmissionFillClient', () => {
       expect(screen.getByTestId('submission-fill-write-mine')).toHaveTextContent('Save my version');
     });
 
+    it('keeps the held notice in the sticky toolbar with the save action', async () => {
+      h.saveSobaFormSubmission.mockResolvedValue(saveResponse('rev-x', 'pending', 'conflict'));
+      await renderLoaded();
+      await saveDraft();
+      await waitFor(() => expect(screen.getByTestId('submission-fill-held')).toBeInTheDocument());
+      const toolbar = screen.getByTestId('submission-fill-toolbar');
+      expect(toolbar).toContainElement(screen.getByTestId('submission-fill-held'));
+      expect(toolbar).toContainElement(screen.getByTestId('submission-fill-actions'));
+    });
+
     it('disables Save draft while the held notice shows', async () => {
       h.saveSobaFormSubmission.mockResolvedValue(saveResponse('rev-x', 'pending', 'conflict'));
       await renderLoaded();
@@ -1381,6 +1404,52 @@ describe('FormioV5SubmissionFillClient', () => {
       await waitFor(() => expect(screen.getByTestId('submission-fill-write-mine')).toBeDisabled());
       expect(screen.getByTestId('submission-fill-reload-latest')).toBeDisabled();
       expect(screen.getByTestId('submission-fill-save-draft')).toBeDisabled();
+    });
+
+    // One act holds the re-render, so the second press still finds the button enabled.
+    const doublePress = (testId: string) =>
+      act(() => {
+        fireEvent.click(screen.getByTestId(testId));
+        fireEvent.click(screen.getByTestId(testId));
+      });
+    const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    it('reads the latest head once for a double press of Save my version', async () => {
+      h.saveSobaFormSubmission.mockResolvedValue(saveResponse('rev-x', 'pending', 'conflict'));
+      await renderLoaded();
+      await saveDraft();
+      await waitFor(() => expect(screen.getByTestId('submission-fill-held')).toBeInTheDocument());
+      h.getSubmitFillBundle.mockReturnValue(new Promise(() => undefined));
+      doublePress('submission-fill-write-mine');
+      await waitFor(() => expect(h.getSubmitFillBundle).toHaveBeenCalledTimes(2));
+      await settle();
+      expect(h.getSubmitFillBundle).toHaveBeenCalledTimes(2);
+    });
+
+    it('reloads once for a double press of Reload latest version', async () => {
+      h.saveSobaFormSubmission.mockResolvedValue(saveResponse('rev-x', 'pending', 'conflict'));
+      await renderLoaded();
+      await saveDraft();
+      await waitFor(() => expect(screen.getByTestId('submission-fill-held')).toBeInTheDocument());
+      h.getSubmitFillBundle.mockReturnValue(new Promise(() => undefined));
+      doublePress('submission-fill-reload-latest');
+      await waitFor(() => expect(h.getSubmitFillBundle).toHaveBeenCalledTimes(2));
+      await settle();
+      expect(h.getSubmitFillBundle).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows a failed keep in the sticky toolbar, where the filler pressed it', async () => {
+      h.saveSobaFormSubmission.mockResolvedValue(saveResponse('rev-x', 'pending', 'conflict'));
+      await renderLoaded();
+      await saveDraft();
+      await waitFor(() => expect(screen.getByTestId('submission-fill-held')).toBeInTheDocument());
+      h.getSubmitFillBundle.mockRejectedValueOnce(new ApiError('Internal server error', 500));
+      await userEvent.click(screen.getByTestId('submission-fill-write-mine'));
+      await waitFor(() =>
+        expect(screen.getByTestId('submission-fill-toolbar')).toContainElement(
+          screen.getByTestId('submission-fill-render-error'),
+        ),
+      );
     });
 
     it('leaves with a notice when keeping theirs finds the record submitted', async () => {
