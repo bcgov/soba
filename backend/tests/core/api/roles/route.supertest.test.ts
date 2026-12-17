@@ -63,7 +63,7 @@ describe('workspace role routes', () => {
     jest.mocked(listPermissionCodesByRole).mockResolvedValue(
       new Map([
         ['form_admin', ['*']],
-        ['team_manager', ['form_read', 'team_read', 'team_update']],
+        ['team_manager', ['form_read', 'team_update']],
         ['custom-1', ['submission_read']],
       ]),
     );
@@ -84,7 +84,7 @@ describe('workspace role routes', () => {
           roleCode: 'team_manager',
           name: 'Team manager',
           system: true,
-          permissions: ['form_read', 'team_read', 'team_update'],
+          permissions: ['form_read', 'team_update'],
         },
         { roleCode: 'custom-1', name: 'Auditor', system: false, permissions: ['submission_read'] },
         { roleCode: 'custom-2', name: 'Empty role', system: false, permissions: [] },

@@ -1290,10 +1290,9 @@ describe('FormForm', () => {
     it.each([
       ['design_update', ['designer-tab', 'version-tab', 'share-tab']],
       ['form_update', ['settings-tab', 'jobs-tab', 'share-tab']],
-      // The Access tab is hidden for now, so team_update alone shows only Share.
-      ['team_update', ['share-tab']],
+      // team_update opens Permissions, which form administrators reach through the wildcard.
+      ['team_update', ['permissions-tab', 'share-tab']],
       ['submission_read', ['submission-tab', 'share-tab']],
-      // Permissions is only for the form's administrators.
       ['*', allTabs],
     ])('shows expected tabs when user has %s permission', async (permission, expectedTabs) => {
       withPermissions([permission]);

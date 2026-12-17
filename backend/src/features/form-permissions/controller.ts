@@ -13,7 +13,10 @@ type MemberParams = z.infer<typeof FormPermissionsMemberParamsSchema>;
 type AddBody = z.infer<typeof AddFormPermissionsMemberBodySchema>;
 type PatchGroupsBody = z.infer<typeof PatchFormPermissionsGroupsBodySchema>;
 
-/** The form comes from the resolved context, never from the request. */
+/**
+ * The form and the caller's permissions on it come from the resolved context, never from the
+ * request.
+ */
 const contextOf = (req: Request): FormPermissionsContext => {
   const ctx = withSortLocale(req);
   return {
@@ -22,6 +25,7 @@ const contextOf = (req: Request): FormPermissionsContext => {
     actorId: ctx.actorId,
     actorDisplayLabel: ctx.actorDisplayLabel,
     locale: ctx.locale,
+    permissions: ctx.permissions ?? new Set(),
   };
 };
 

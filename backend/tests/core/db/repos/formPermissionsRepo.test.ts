@@ -33,7 +33,7 @@ jest.mock('../../../../src/core/db/repos/workspaceAccessRepo', () => ({
   lockActiveMembership: jest.fn(),
 }));
 
-import { ApiErrorCodes } from '@soba/lib';
+import { ApiErrorCodes, Permissions } from '@soba/lib';
 import { ConflictError } from '../../../../src/core/errors';
 import { applyOverrideChanges } from '../../../../src/core/db/repos/formGroupOverrideRepo';
 import { lockFormAdmins } from '../../../../src/core/db/repos/workspaceGroupRepo';
@@ -57,6 +57,7 @@ const chain = (rows: unknown[]) => {
 };
 
 const REF = { workspaceId: 'ws1', formId: 'f1' };
+const FORM_ADMIN = new Set<string>([Permissions.all]);
 const ADMIN_ROW = [{ userId: 'u-admin' }];
 
 /**
@@ -91,10 +92,19 @@ const patch = (changes: { add?: string[]; remove?: string[] }) =>
     add: changes.add ?? [],
     remove: changes.remove ?? [],
     displayLabel: 'Ana',
+    // A form administrator may change any group, so no group's grants are read.
+    callerPermissions: FORM_ADMIN,
   });
 
 const add = (groupIds: string[]) =>
-  addFormMember({ ...REF, userId: 'u1', groupIds, actorId: 'actor', displayLabel: 'Ana' });
+  addFormMember({
+    ...REF,
+    userId: 'u1',
+    groupIds,
+    actorId: 'actor',
+    displayLabel: 'Ana',
+    callerPermissions: FORM_ADMIN,
+  });
 
 describe('formPermissionsRepo', () => {
   beforeEach(() => {
