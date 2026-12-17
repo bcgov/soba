@@ -130,7 +130,7 @@ const print = (options?: PrintOptions) =>
   documentGenerationService.print(caller, { submissionId: 's1', templateId, options });
 
 describe('documentGenerationService.listTemplates', () => {
-  it('hides templates when submitted answers are hidden', async () => {
+  it('lists templates for a participant even when confirmation answers are hidden', async () => {
     holdsGrant.mockResolvedValue(true);
     readMock.mockImplementation(async () => {
       const stored = storedSubmission({
@@ -140,10 +140,12 @@ describe('documentGenerationService.listTemplates', () => {
       return { ...stored, submission: { ...stored.submission, ...scope } };
     });
 
-    await expect(documentGenerationService.listTemplates(caller, 's1')).resolves.toEqual({
-      status: 'notfound',
+    jest.mocked(templateRepo.listLiveDocumentTemplates).mockResolvedValueOnce([]);
+    await expect(documentGenerationService.listTemplates(caller, 's1')).resolves.toMatchObject({
+      status: 'ok',
+      facts: { items: [] },
     });
-    expect(templateRepo.listLiveDocumentTemplates).not.toHaveBeenCalled();
+    expect(templateRepo.listLiveDocumentTemplates).toHaveBeenCalled();
   });
 });
 
@@ -262,7 +264,7 @@ describe('documentGenerationService.print with unsaved answers', () => {
   });
 
   it.each([
-    ['a submitted submission', { workflowState: 'submitted' }, 'notfound'],
+    ['a submitted submission', { workflowState: 'submitted' }, 'denied'],
     [
       'a caller who may print but not save',
       { form: { permissions: ['document_template_read'] } },

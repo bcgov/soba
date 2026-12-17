@@ -4,6 +4,7 @@ import {
   ApiErrorCodes,
   canContinueSubmission,
   canEmailSubmissionCopy,
+  isIdentifiedCaller,
   type MySubmissionRole,
   type ReviseSubmissionBody,
   type SubmitFillBundle,
@@ -82,6 +83,7 @@ export const getSubmitSubmission = asyncHandler(async (req: Request, res: Respon
   // Shown unless the form hides it where its setting is available.
   const showConfirmationId =
     form.showConfirmationId || !(await isConfirmationScreenAvailable(scope));
+  const isOwnSubmission = isIdentifiedCaller(resolveCaller(req)) && access.role !== null;
   res.json({
     ...toSubmissionDto(submission),
     reviewLabel: access.reviewStatus,
@@ -89,6 +91,8 @@ export const getSubmitSubmission = asyncHandler(async (req: Request, res: Respon
     canEmailCopy,
     showConfirmationId,
     showSubmissionAnswers: form.showSubmissionAnswers,
+    isOwnSubmission,
+    canPrint: form.allowSubmitterPrint,
     allowSubmitterPrint: form.allowSubmitterPrint,
     allowSubmissionUrlSharing: form.allowSubmissionUrlSharing,
   });

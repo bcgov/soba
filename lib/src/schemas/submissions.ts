@@ -86,8 +86,8 @@ export const SubmissionWriteResponseSchema = SubmissionResponseSchema.extend({
 
 /**
  * A submission as its submitter reads it: its review as they are told it, whether they can
- * continue it on the fill page, whether they can email themselves a copy of its confirmation, and
- * whether the confirmation screen shows its Confirmation ID.
+ * continue it, whether they can email a confirmation, the confirmation display settings, and
+ * whether this signed-in caller participates in it.
  */
 export const SubmitSubmissionResponseSchema = SubmissionResponseSchema.extend({
   reviewLabel: SubmitterReviewLabelSchema.nullable(),
@@ -95,6 +95,8 @@ export const SubmitSubmissionResponseSchema = SubmissionResponseSchema.extend({
   canEmailCopy: z.boolean(),
   showConfirmationId: z.boolean(),
   showSubmissionAnswers: z.boolean(),
+  isOwnSubmission: z.boolean(),
+  canPrint: z.boolean(),
   allowSubmitterPrint: z.boolean(),
   allowSubmissionUrlSharing: z.boolean(),
 });

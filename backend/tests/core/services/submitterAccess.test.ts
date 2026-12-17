@@ -50,6 +50,31 @@ beforeEach(() => {
 });
 
 describe('isSubmitterAllowed', () => {
+  it('separates participant access from confirmation settings and allows print without answer display', async () => {
+    const owner = storedSubmission({
+      workflowState: 'submitted',
+      form: { showSubmissionAnswers: false, allowSubmitterPrint: false },
+    });
+    await expect(
+      checkSubmissionReadAccess(owner, caller, { operation: 'data' }),
+    ).resolves.toMatchObject({ allowed: true });
+    await expect(
+      checkSubmissionReadAccess(owner, caller, { operation: 'render' }),
+    ).resolves.toMatchObject({ allowed: true });
+
+    mockValidate.mockReturnValue(true);
+    await expect(
+      checkSubmissionReadAccess(owner, caller, { operation: 'data', token: 'valid' }),
+    ).resolves.toMatchObject({ allowed: false });
+    await expect(
+      checkSubmissionReadAccess(owner, caller, { operation: 'render', token: 'valid' }),
+    ).resolves.toMatchObject({ allowed: false });
+    owner.form.allowSubmitterPrint = true;
+    await expect(
+      checkSubmissionReadAccess(owner, caller, { operation: 'render', token: 'valid' }),
+    ).resolves.toMatchObject({ allowed: true });
+  });
+
   it('uses the submitted-read rule for anonymous read and render', async () => {
     const publicCaller = { actorId: 'public-user', idpCode: 'public' };
     mockRead.mockResolvedValue(

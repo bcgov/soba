@@ -12,9 +12,11 @@ const submissionPath = (surface: PrintSurface, submissionId: string) =>
 export async function getSubmitterPrintFacts(
   token: string | undefined,
   submissionId: string,
+  submissionToken?: string,
 ): Promise<SubmissionPrintFacts> {
   const response = await sobaFetch(`${submissionPath('submit', submissionId)}/templates`, {
     token,
+    headers: submissionToken ? { 'X-Submission-Token': submissionToken } : undefined,
   });
   return parseJson(response);
 }
@@ -42,11 +44,13 @@ export async function printWithStoredTemplate(
   templateId: string,
   options: PrintOptions,
   data?: Record<string, unknown>,
+  submissionToken?: string,
 ): Promise<Blob> {
   const response = await sobaFetch(`${submissionPath(surface, submissionId)}/print`, {
     token,
     method: 'POST',
     json: data ? { templateId, options, data } : { templateId, options },
+    headers: submissionToken ? { 'X-Submission-Token': submissionToken } : undefined,
   });
   return parseBlob(response);
 }

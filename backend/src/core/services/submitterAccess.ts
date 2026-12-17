@@ -177,15 +177,19 @@ const submittedOperationAllowed = (
   loaded: SubmitterSubmission,
   caller: CallerIdentity,
   operation: SubmissionReadOperation,
+  tokenValid: boolean,
 ): boolean => {
   if (operation === 'confirmation') return true;
-  if (!loaded.form.showSubmissionAnswers) return false;
+  const ownRead = !tokenValid && isIdentifiedCaller(caller) && loaded.access.role !== null;
+  if (operation === 'render') {
+    return (
+      (ownRead || loaded.form.allowSubmitterPrint) &&
+      formAccessAllows(loaded.form, caller, Permissions.document_template_read)
+    );
+  }
+  if (!ownRead && !loaded.form.showSubmissionAnswers) return false;
   if (operation === 'fill' && loaded.access.role === null) return false;
-  if (operation !== 'render') return true;
-  return (
-    loaded.form.allowSubmitterPrint &&
-    formAccessAllows(loaded.form, caller, Permissions.document_template_read)
-  );
+  return true;
 };
 
 export const checkSubmissionReadAccess = async (
@@ -244,7 +248,7 @@ export const checkSubmissionReadAccess = async (
     return { allowed: false, status, tokenValid };
   }
 
-  if (!submittedOperationAllowed(loaded, caller, operation)) {
+  if (!submittedOperationAllowed(loaded, caller, operation, tokenValid)) {
     return { allowed: false, status: 404, tokenValid };
   }
   return { allowed: true, status: 200, tokenValid };

@@ -851,6 +851,7 @@
       "pageTitle": "Confirmation de soumission",
       "message": "Votre formulaire a été soumis avec succès.",
       "keepConfirmation": "Conservez cet ID de confirmation dans vos dossiers.",
+      "expired": "Cette page de confirmation a expiré.",
       "notSubmitted": "Ce formulaire n’a pas encore été soumis."
     },
     "submissions": "Soumissions",

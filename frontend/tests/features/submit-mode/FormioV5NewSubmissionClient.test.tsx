@@ -473,7 +473,7 @@ describe('FormioV5NewSubmissionClient', () => {
     expect(h.openSobaFormSubmission).toHaveBeenCalledTimes(1);
     expect(h.submitSobaFormSubmission.mock.calls[0][1]).toBe(openedId());
     expect(h.submitSobaFormSubmission.mock.calls[0][2]).toMatchObject({ baseRevisionId: 'rev-0' });
-    expect(h.replace).toHaveBeenCalledWith(`/en/submission/${openedId()}/success`);
+    expect(h.replace).toHaveBeenCalledWith(`/en/submission/${openedId()}`);
   });
 
   it('bases a submit made during the first save on that save, opening once', async () => {

@@ -205,6 +205,8 @@ describe('GET /submit/submissions/:id confirmation settings', () => {
       showSubmissionAnswers: true,
       allowSubmitterPrint: false,
       allowSubmissionUrlSharing: true,
+      isOwnSubmission: true,
+      canPrint: false,
     });
     expect(SubmitSubmissionResponseSchema.safeParse(res.body).success).toBe(true);
   });

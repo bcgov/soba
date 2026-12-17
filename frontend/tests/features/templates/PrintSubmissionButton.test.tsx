@@ -6,6 +6,7 @@ vi.mock('@/app/[lang]/Providers', () => ({
   useDictionary: () => ({
     general: { cancel: 'Cancel', loading: 'Loading...', sessionExpired: 'Ended.', noAccess: 'No.' },
     apiErrors: { render_failed: 'Could not print from this template.' },
+    submission: { success: { expired: 'Confirmation expired.' } },
     dataTable: {},
     modal: { dialogActions: 'Dialog actions' },
     form: {
@@ -79,6 +80,21 @@ describe('PrintSubmissionButton', () => {
     renderButton(printOf({ choice: 'browser' }));
     press();
     expect(window.print).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports an expired confirmation rather than opening browser print', () => {
+    render(
+      <PrintSubmissionButton
+        print={printOf({ choice: 'browser' })}
+        baseName="Receipt"
+        submissionToken={{ token: 't', expiresAt: '2020-01-01T00:00:00Z' }}
+      />,
+    );
+    press();
+    expect(window.print).not.toHaveBeenCalled();
+    expect(mocks.notify).toHaveBeenCalledWith(expect.any(Error), {
+      failed: 'Confirmation expired.',
+    });
   });
 
   it('downloads a PDF of the stored template, named for the submission', async () => {
