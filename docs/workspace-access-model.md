@@ -207,14 +207,14 @@ each role grants permissions. Users are members of groups.
 
 Six form roles are seeded (`role` + `role_permission`):
 
-| role                  | permissions                                                                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `form_admin`          | `*` (everything)                                                                                                                      |
-| `form_designer`       | `form_read`, `design_create`, `design_read`, `design_update`, `design_delete`                                                         |
-| `form_submitter`      | `submission_create`, `document_template_read`                                                                                         |
-| `submission_reviewer` | `form_read`, `submission_read`, `submission_update`, `submission_delete`, `submission_review`, `submission_print_upload`, `team_read` |
-| `submission_approver` | `form_read`, `submission_read`, `submission_review`, `submission_print_upload`, `team_read`                                           |
-| `team_manager`        | `form_read`, `team_read`, `team_update`                                                                                               |
+| role                  | permissions                                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `form_admin`          | `*` (everything)                                                                                                         |
+| `form_designer`       | `form_read`, `design_create`, `design_update`, `design_delete`                                                           |
+| `form_submitter`      | `submission_create`, `document_template_read`                                                                            |
+| `submission_reviewer` | `form_read`, `submission_read`, `submission_update`, `submission_delete`, `submission_review`, `submission_print_upload` |
+| `submission_approver` | `form_read`, `submission_read`, `submission_review`, `submission_print_upload`                                           |
+| `team_manager`        | `form_read`, `team_update`                                                                                               |
 
 `*` is a wildcard: a role holding it satisfies any permission check. Only `form_admin` has it, so adding
 new permissions later needs no change to that role.
@@ -231,8 +231,10 @@ what it lists, so a new permission or a change to a seeded role does not reach i
 `submission_print_upload`, with `submission_read`, lets staff print a submission with a template
 uploaded for that print only.
 
-The permission codes are: `form_create/read/update/delete`, `design_create/read/update/delete`,
-`submission_create/read/update/delete/review/print_upload`, `team_read/update`, `document_template_create/read/delete`.
+The permission codes are: `form_create/read/update/delete`, `design_create/update/delete`,
+`submission_create/read/update/delete/review/print_upload`, `team_update`,
+`document_template_create/read/delete`. Forms, their designs and schemas are read with `form_read`;
+there is no separate read permission for designs or for a form's team.
 
 ### Group membership is "who", not "what"
 
@@ -273,12 +275,13 @@ Roles stay on the workspace group. An override left with no members is set `inac
 member of: the workspace group's members less the form's `remove` rows, plus its `add` rows.
 
 The form's **Permissions** tab writes them through `/design/forms/:id/permissions`, gated by
-`requireFormPermissions(['*'])`, so only the form's administrators see or change it:
+`requireFormPermissions(['team_update'])`: a team manager sees and changes it, and so does a form
+administrator through `*`. A workspace role gives no access to it:
 
 | method  | path                                                 | effect                                                                                           |
 | ------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `GET`   | `/design/forms/:id/permissions`                      | the people with a place in a group on the form, each group with its source                       |
-| `GET`   | `/design/forms/:id/permissions/groups`               | the workspace's active groups, to choose from                                                    |
+| `GET`   | `/design/forms/:id/permissions/groups`               | the workspace's active groups to choose from, each `changeable` or not for the caller            |
 | `GET`   | `/design/forms/:id/permissions/:membershipId`        | one person and their groups on the form                                                          |
 | `POST`  | `/design/forms/:id/permissions`                      | put a user in `groupIds` on the form, keeping the groups they have there                         |
 | `PATCH` | `/design/forms/:id/permissions/:membershipId/groups` | add or remove groups for the person on the form; unlisted groups are left as they are            |
@@ -289,13 +292,22 @@ matches the person's name or email, a group name, or a permission code or role n
 are in on the form; a group holding `*` matches any permission. A user added who has no workspace
 membership joins the workspace as a `viewer` in no workspace group, so they hold nothing on its
 other forms. Adding a user whose workspace membership is `inactive` is refused with 409
-`member_inactive`, so form administrators cannot undo a workspace manager's removal. The writes only
+`member_inactive`, so the tab cannot undo a workspace manager's removal. The writes only
 add or remove `form_group_override_member` rows; they never change a workspace group.
+
+A group whose roles grant `*` or `team_update` is guarded (`GuardedGroupPermissions` in lib): only a
+caller holding `*` on the form puts people in it or takes them out, so a team manager cannot make
+themselves or anyone else a form administrator or team manager. The writes refuse anyone else with
+403 `guarded_group_denied`. They check what each group named in the request grants, not its name, so
+a workspace's own roles count, and they refuse a guarded group even when the person's place in it
+would not change. The groups list marks a guarded group `changeable: false` for such a caller, and
+the tab disables it with a note saying why.
 
 A form-level removal that leaves a form without an active member who holds `*` on it and has signed
 in at least once is refused with 409 `form_admin_required` (a form that had no such member before the
-write is not held to it). A workspace role protects no one here: a form's administrators can take an
-owner out of a group on that form, and only they can put the owner back.
+write is not held to it). A workspace role protects no one here: anyone with the tab can take an
+owner out of a group on that form, and only a form administrator can take them out of, or put them
+back in, a guarded group such as Form administrators.
 
 Workspace-level writes (changing a member's groups, removing a group member, removing a member from
 the workspace) check only that Form administrators keeps a member (`last_form_admin`), never

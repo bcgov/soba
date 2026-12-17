@@ -1,6 +1,6 @@
 # User search
 
-Finds people to add to a workspace or a form's team. Each enabled search plugin is asked, and
+Finds people to add to a workspace or to groups on a form. Each enabled search plugin is asked, and
 the people they return are merged into one list.
 
 ## API
@@ -20,8 +20,9 @@ the people they return are merged into one list.
   `azureidir` or `bceidbusiness`. Without it, every identity provider searchable here is searched.
   These codes are the SSO token's `identity_provider` claim, lowercased. Plugins map them to their
   own names.
-- Access: a workspace owner or admin, or a `team_update` holder on the form (on the workspace for
-  the workspace routes).
+- Access: whoever adds people in that scope. The workspace routes need a workspace owner or admin;
+  the form routes need `team_update` on the form, which opens its Permissions tab. A workspace role
+  grants nothing on a form, nor a form permission anything on the workspace.
 - The `user-search` feature gates every route; with it off they answer 404.
 
 A search goes to every enabled plugin, once for each identity provider searched for which it

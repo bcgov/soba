@@ -5,7 +5,6 @@ export const Permissions = {
   form_update: 'form_update',
   form_delete: 'form_delete',
   design_create: 'design_create',
-  design_read: 'design_read',
   design_update: 'design_update',
   design_delete: 'design_delete',
   submission_create: 'submission_create',
@@ -14,7 +13,6 @@ export const Permissions = {
   submission_delete: 'submission_delete',
   submission_review: 'submission_review',
   submission_print_upload: 'submission_print_upload',
-  team_read: 'team_read',
   team_update: 'team_update',
   document_template_create: 'document_template_create',
   document_template_read: 'document_template_read',
@@ -215,6 +213,8 @@ export const ApiErrorCodes = {
   last_owner: 'last_owner',
   // A form's permissions: it must keep a form administrator who has signed in.
   form_admin_required: 'form_admin_required',
+  // A form's permissions: only its administrators change a group that grants `*` or team_update.
+  guarded_group_denied: 'guarded_group_denied',
   // A Soba user made from a user search result.
   person_not_found: 'person_not_found',
   identity_unconfirmed: 'identity_unconfirmed',

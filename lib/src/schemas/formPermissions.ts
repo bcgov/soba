@@ -42,10 +42,14 @@ export type ListFormPermissionsResponse = z.infer<typeof ListFormPermissionsResp
 /** The most groups a member can be given on a form in one write, and the most offered. */
 export const FORM_PERMISSIONS_GROUPS_LIMIT = 500;
 
-/** A workspace group a member can be put in on the form. */
+/**
+ * A workspace group a member can be put in on the form. `changeable`: whether the caller may put
+ * people in it or take them out (canChangeFormGroup).
+ */
 export const FormPermissionsGroupChoiceSchema = z.object({
   id: z.string(),
   name: z.string(),
+  changeable: z.boolean(),
 });
 export type FormPermissionsGroupChoice = z.infer<typeof FormPermissionsGroupChoiceSchema>;
 

@@ -105,6 +105,25 @@ describe('WorkspaceRoleForm', () => {
     expect(screen.queryByTestId('role-load-error')).not.toBeInTheDocument();
   });
 
+  it('opens a role left with no permissions, saving once one is ticked with what it needs', async () => {
+    const user = userEvent.setup();
+    mockApi.getWorkspaceRole.mockResolvedValue({ ...AUDITOR, permissions: [] });
+    mockApi.updateWorkspaceRole.mockResolvedValue(undefined);
+    renderSignedIn(editForm(AUDITOR.roleCode));
+
+    await screen.findByDisplayValue(AUDITOR.name);
+    expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
+    expect(screen.getByTestId('role-submit-button')).toBeDisabled();
+
+    await user.click(permissionBox('team_update'));
+    expect(permissionBox('form_read')).toBeChecked();
+    await user.click(screen.getByTestId('role-submit-button'));
+
+    await waitFor(() => expect(mockApi.updateWorkspaceRole).toHaveBeenCalled());
+    const [, , , body] = mockApi.updateWorkspaceRole.mock.calls[0];
+    expect(new Set(body.permissionCodes)).toEqual(new Set(['form_read', 'team_update']));
+  });
+
   it('shows no fields when the first read fails', async () => {
     mockApi.getWorkspaceRole.mockRejectedValue(new ApiError('Request failed (500)', 500));
     renderSignedIn(editForm(AUDITOR.roleCode));
@@ -120,10 +139,10 @@ describe('WorkspaceRoleForm', () => {
     // Closed, as the tab closes it: the providers and their cache stay.
     await view.show(null);
 
-    mockApi.getWorkspaceRole.mockResolvedValue({ ...AUDITOR, permissions: ['team_read'] });
+    mockApi.getWorkspaceRole.mockResolvedValue({ ...AUDITOR, permissions: ['team_update'] });
     await view.show(editForm(AUDITOR.roleCode));
 
-    await waitFor(() => expect(permissionBox('team_read')).toBeChecked());
+    await waitFor(() => expect(permissionBox('team_update')).toBeChecked());
     expect(permissionBox('submission_read')).not.toBeChecked();
     expect(mockApi.getWorkspaceRole).toHaveBeenCalledTimes(2);
   });
@@ -132,7 +151,7 @@ describe('WorkspaceRoleForm', () => {
     const firstRead = pendingRead();
     mockApi.getWorkspaceRole
       .mockReturnValueOnce(firstRead.promise)
-      .mockResolvedValueOnce({ ...AUDITOR, permissions: ['team_read'] });
+      .mockResolvedValueOnce({ ...AUDITOR, permissions: ['team_update'] });
     const view = renderSignedIn(editForm(AUDITOR.roleCode));
     await waitFor(() => expect(mockApi.getWorkspaceRole).toHaveBeenCalledTimes(1));
 
@@ -140,7 +159,7 @@ describe('WorkspaceRoleForm', () => {
     await view.show(editForm(AUDITOR.roleCode));
     await act(async () => firstRead.finish(AUDITOR));
 
-    await waitFor(() => expect(permissionBox('team_read')).toBeChecked());
+    await waitFor(() => expect(permissionBox('team_update')).toBeChecked());
     expect(mockApi.getWorkspaceRole).toHaveBeenCalledTimes(2);
   });
 

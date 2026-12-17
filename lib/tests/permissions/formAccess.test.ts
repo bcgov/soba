@@ -1,9 +1,11 @@
 import {
   audienceAdmits,
+  canChangeFormGroup,
   canSaveSubmissionDraft,
   canStartSubmission,
   draftSaveStatusOf,
   formAccessAllows,
+  GuardedGroupPermissions,
   hasAllPermissions,
   isAudiencePermission,
   isIdentifiedCaller,
@@ -31,6 +33,25 @@ describe('hasAllPermissions', () => {
     expect(hasAllPermissions(['form_read'], ['form_read', 'form_update'])).toBe(false);
     expect(hasAllPermissions(new Set(['*']), ['form_update'])).toBe(true);
     expect(hasAllPermissions([], [])).toBe(true);
+  });
+});
+
+describe('canChangeFormGroup', () => {
+  it('lets anyone on the tab change a group that is not guarded', () => {
+    expect(canChangeFormGroup([Permissions.team_update], false)).toBe(true);
+    expect(canChangeFormGroup([Permissions.all], false)).toBe(true);
+  });
+
+  it('lets only a form administrator change a guarded group', () => {
+    expect(canChangeFormGroup([Permissions.all], true)).toBe(true);
+    expect(canChangeFormGroup([Permissions.form_read, Permissions.team_update], true)).toBe(false);
+    expect(canChangeFormGroup([], true)).toBe(false);
+    expect(canChangeFormGroup(new Set([Permissions.all]), true)).toBe(true);
+    expect(canChangeFormGroup(new Set([Permissions.team_update]), true)).toBe(false);
+  });
+
+  it('guards groups that grant the wildcard or team_update', () => {
+    expect(GuardedGroupPermissions).toEqual([Permissions.all, Permissions.team_update]);
   });
 });
 

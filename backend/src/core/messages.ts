@@ -29,5 +29,7 @@ export const OWNER_ROLE_DENIED = 'Only a workspace owner can make, change or rem
 export const LAST_OWNER = 'The workspace must keep at least one owner';
 export const FORM_ADMIN_REQUIRED =
   'The form must keep at least one form administrator who has signed in';
+export const GUARDED_GROUP_DENIED =
+  'Only a form administrator can change who is in a group that grants every permission or team_update';
 export const UPLOAD_CLOSED = 'Submission is not accepting file uploads';
 export const LENGTH_REQUIRED = 'Content-Length is required';
