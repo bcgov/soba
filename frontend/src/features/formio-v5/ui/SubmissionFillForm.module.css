@@ -1,0 +1,9 @@
+.version {
+  text-align: end;
+}
+
+@media print {
+  .notices {
+    display: none;
+  }
+}
