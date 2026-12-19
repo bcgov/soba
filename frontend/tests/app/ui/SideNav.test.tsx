@@ -145,14 +145,41 @@ describe('SideNav', () => {
     expect(iconPath(screen.getByTestId('my-forms-nav'))).toBe(file);
   });
 
-  it('marks my submissions active on its routes', async () => {
-    nav.pathname = '/en/my-submissions/abc';
-    signIn(false);
+  it.each([
+    ['/en/forms', 'forms-nav'],
+    ['/en/build/abc', 'forms-nav'],
+    ['/en/build/abc/submissions/def', 'forms-nav'],
+    ['/en/workspaces', 'workspaces-nav'],
+    ['/en/workspace/abc/jobs/def', 'workspaces-nav'],
+    ['/en/my-forms', 'my-forms-nav'],
+    ['/en/form/abc', 'my-forms-nav'],
+    ['/en/my-submissions', 'my-submissions-nav'],
+    ['/en/submit/abc', 'my-submissions-nav'],
+    ['/en/submission/abc/success', 'my-submissions-nav'],
+    ['/en/admin/jobs/abc', 'admin-nav'],
+  ])('on %s marks only %s active', async (pathname, testId) => {
+    nav.pathname = pathname;
+    signIn(true);
 
-    await renderNav(SUBMIT_ONLY);
+    await renderNav(COMBINED);
 
-    expect(screen.getByTestId('my-submissions-nav')).toHaveClass(styles.navActive);
-    expect(screen.getByTestId('my-forms-nav')).not.toHaveClass(styles.navActive);
+    const active = screen
+      .getAllByRole('link', { hidden: true })
+      .filter((link) => link.classList.contains(styles.navActive));
+    expect(active.map((link) => link.dataset.testid)).toEqual([testId]);
+    expect(screen.getByTestId(testId)).toHaveAttribute('aria-current', 'page');
+  });
+
+  it.each(['/en/formsx', '/en/onboarding'])('marks nothing active on %s', async (pathname) => {
+    nav.pathname = pathname;
+    signIn(true);
+
+    await renderNav(COMBINED);
+
+    for (const link of screen.getAllByRole('link', { hidden: true })) {
+      expect(link).not.toHaveClass(styles.navActive);
+      expect(link).not.toHaveAttribute('aria-current');
+    }
   });
 
   it('links an admin to administration', async () => {
