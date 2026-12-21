@@ -2,6 +2,8 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { act } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { SWRConfig, useSWRConfig } from 'swr';
 
@@ -40,8 +42,9 @@ vi.mock('@/app/[lang]/Providers', () => ({
 }));
 
 const push = vi.fn();
+let currentSubmissionId = 'sub-1';
 vi.mock('next/navigation', () => ({
-  useParams: () => ({ submissionId: 'sub-1' }),
+  useParams: () => ({ submissionId: currentSubmissionId }),
   usePathname: () => '/en/submission/sub-1/success',
   useRouter: () => ({ push }),
 }));
@@ -148,7 +151,9 @@ describe('SubmissionView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearSubmissionToken('sub-1');
+    clearSubmissionToken('sub-2');
     sessionStorage.clear();
+    currentSubmissionId = 'sub-1';
     store = makeStore();
     getSubmitSubmission.mockResolvedValue({
       id: 'sub-1',
@@ -168,7 +173,51 @@ describe('SubmissionView', () => {
     getSubmitSubmissionData.mockResolvedValue({ data: { field: 'value' } });
   });
 
-  it('shows not found immediately without a confirmation token or any submission reads', async () => {
+  it('hydrates a stored confirmation token without a mismatch', async () => {
+    initAnswered();
+    sessionStorage.setItem(
+      'submission-access-token:sub-1',
+      JSON.stringify({ token: 'confirmation-token', expiresAt: '2099-01-01T00:00:00Z' }),
+    );
+    const tree = (
+      <Provider store={store}>
+        <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+          <SubmissionView success />
+        </SWRConfig>
+      </Provider>
+    );
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Storage unavailable', 'SecurityError');
+    });
+    const html = renderToString(tree);
+    expect(getItem).not.toHaveBeenCalled();
+    getItem.mockRestore();
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    container.innerHTML = html;
+    expect(container.querySelector('[data-testid="loading-indicator"]')).toBeInTheDocument();
+    expect(container.querySelector('[data-testid="submission-view-notfound"]')).toBeNull();
+    const onRecoverableError = vi.fn();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, tree, { onRecoverableError });
+      });
+      await screen.findByTestId('submission-success');
+      expect(onRecoverableError).not.toHaveBeenCalled();
+      expect(getSubmitSubmission).toHaveBeenCalledWith(
+        undefined,
+        'sub-1',
+        'confirmation-token',
+      );
+    } finally {
+      await act(async () => root?.unmount());
+      container.remove();
+    }
+  });
+
+  it('shows not found after checking for a missing token without any submission reads', async () => {
     await act(async () => {
       render(
         <Provider store={store}>
@@ -178,11 +227,35 @@ describe('SubmissionView', () => {
         </Provider>,
       );
     });
+
     expect(screen.getByTestId('submission-view-notfound')).toBeInTheDocument();
     expect(getSubmitSubmission).not.toHaveBeenCalled();
     expect(getSubmitSubmissionSchema).not.toHaveBeenCalled();
     expect(getSubmitSubmissionData).not.toHaveBeenCalled();
     expect(kc.login).not.toHaveBeenCalled();
+  });
+
+  it('loads the matching token when the submission ID changes', async () => {
+    initAnswered();
+    storeSubmissionToken('sub-2', {
+      token: 'second-token',
+      expiresAt: '2099-01-01T00:00:00Z',
+    });
+    const view = await renderView(true);
+    await screen.findByTestId('submission-success');
+    getSubmitSubmission.mockClear();
+    currentSubmissionId = 'sub-2';
+    view.rerender(
+      <Provider store={store}>
+        <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+          <SubmissionView success />
+        </SWRConfig>
+      </Provider>,
+    );
+    await waitFor(() =>
+      expect(getSubmitSubmission).toHaveBeenCalledWith(undefined, 'sub-2', 'second-token'),
+    );
+    expect(getSubmitSubmission).not.toHaveBeenCalledWith(undefined, 'sub-2', 'confirmation-token');
   });
 
   it('shows the confirmation and receipt actions when session storage writes fail', async () => {

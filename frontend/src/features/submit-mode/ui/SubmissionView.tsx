@@ -1,13 +1,16 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { InlineAlert, Link } from '@bcgov/design-system-react-components';
 import { CenteredProgress } from '@/app/ui/base/CenteredProgress';
 import { useDictionary } from '@/app/[lang]/Providers';
 import { useKeycloak } from '@/lib/hooks/useKeycloak';
 import { withFilesUploadOnly } from '@/src/features/formio-v5/filesUploadOnly';
-import { readSubmissionToken } from '@/src/features/confirmation-screen/tokenStorage';
+import {
+  readSubmissionToken,
+  type SubmissionAccessToken,
+} from '@/src/features/confirmation-screen/tokenStorage';
 import { SubmissionDetail } from '@/src/features/submissions/ui/SubmissionDetail';
 import { SubmissionLoadAlert } from '@/src/features/submissions/ui/SubmissionLoadAlert';
 import { useSubmitSubmission } from '@/src/features/submit-mode/data/useSubmitSubmission';
@@ -30,7 +33,19 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
   const submissionId =
     typeof submissionIdRaw === 'string' ? decodeURIComponent(submissionIdRaw) : '';
 
-  const [submissionToken] = useState(() => (success ? readSubmissionToken(submissionId) : null));
+  const [tokenResult, setTokenResult] = useState<{
+    submissionId: string;
+    token: SubmissionAccessToken | null;
+  } | null>(null);
+  useEffect(() => {
+    if (success) {
+      // Read browser storage after hydration so the initial markup matches the server.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setTokenResult({ submissionId, token: readSubmissionToken(submissionId) });
+    }
+  }, [submissionId, success]);
+  const tokenPending = success && tokenResult?.submissionId !== submissionId;
+  const submissionToken = success && !tokenPending ? tokenResult?.token : null;
   const { data, isLoading, error } = useSubmitSubmission(
     submissionId,
     success,
@@ -153,13 +168,15 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
     return <SubmissionLoadAlert error={{ kind: 'notFound', cause: null }} />;
   };
 
+  let content: React.ReactNode;
+  if (tokenPending) content = <CenteredProgress label={dict.general.loading} />;
+  else if (success && !submissionToken) {
+    content = <SubmissionLoadAlert error={{ kind: 'notFound', cause: null }} />;
+  } else content = renderContent();
+
   return (
     <div className="mt-3" data-testid="submission-view">
-      {success && !submissionToken ? (
-        <SubmissionLoadAlert error={{ kind: 'notFound', cause: null }} />
-      ) : (
-        renderContent()
-      )}
+      {content}
     </div>
   );
 }
