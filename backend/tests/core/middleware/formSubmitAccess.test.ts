@@ -66,37 +66,44 @@ describe('submit guards decide from the stored read', () => {
     expect(mockValidate).toHaveBeenCalledWith('valid-token', 's1', 'u1');
   });
 
-  it('uses the answer-read operation for data, schema, and fill routes', async () => {
-    const stored = storedSubmission({
-      workflowState: 'submitted',
-      form: { showSubmissionAnswers: false },
-    });
-    const confirmation = await run(
-      requireSubmissionRead,
-      makeReq({ authed: true, stored, routePath: '/submissions/:id' }),
-    );
-    const data = await run(
-      requireSubmissionRead,
-      makeReq({ authed: true, stored, routePath: '/submissions/:id/data' }),
-    );
-    const schema = await run(
-      requireSubmissionRead,
-      makeReq({ authed: true, stored, routePath: '/submissions/:id/schema' }),
-    );
-    const fill = await run(
-      requireSubmissionRead,
-      makeReq({ authed: true, stored, routePath: '/submissions/:id/fill' }),
-    );
+  it.each(['/submissions/:id/data', '/submissions/:id/schema', '/submissions/:id/fill'])(
+    'applies answer visibility to token-based reads of %s, but not participant reads',
+    async (routePath) => {
+      mockValidate.mockReturnValue(true);
+      const stored = storedSubmission({
+        workflowState: 'submitted',
+        form: { showSubmissionAnswers: false },
+      });
+      const confirmation = await run(
+        requireSubmissionRead,
+        makeReq({ authed: true, stored, token: 'valid-token' }),
+      );
+      const participant = await run(
+        requireSubmissionRead,
+        makeReq({ authed: true, stored, routePath }),
+      );
+      const tokenRead = await run(
+        requireSubmissionRead,
+        makeReq({ authed: true, stored, routePath, token: 'valid-token' }),
+      );
 
-    expect(confirmation).toHaveBeenCalledWith();
-    for (const next of [data, schema, fill]) {
-      expect(next.mock.calls[0][0]).toBeInstanceOf(NotFoundError);
-      expect(next.mock.calls[0][0]).toMatchObject({
+      expect(confirmation).toHaveBeenCalledWith();
+      expect(participant).toHaveBeenCalledWith();
+      expect(tokenRead.mock.calls[0][0]).toBeInstanceOf(NotFoundError);
+      expect(tokenRead.mock.calls[0][0]).toMatchObject({
         statusCode: 404,
         code: 'submission_not_found',
       });
-    }
-  });
+
+      stored.form.showSubmissionAnswers = true;
+      expect(
+        await run(
+          requireSubmissionRead,
+          makeReq({ authed: true, stored, routePath, token: 'valid-token' }),
+        ),
+      ).toHaveBeenCalledWith();
+    },
+  );
 
   it('refuses a read without a grant, 403 signed in and 401 anonymous', async () => {
     const stored = storedSubmission({ role: null });

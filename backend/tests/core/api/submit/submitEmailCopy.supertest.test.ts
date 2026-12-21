@@ -7,6 +7,9 @@ jest.mock('../../../../src/core/services/submissionAccessToken', () => ({
   ...jest.requireActual('../../../../src/core/services/submissionAccessToken'),
   validate: jest.fn(),
 }));
+jest.mock('../../../../src/core/services/publicUser', () => ({
+  getPublicUser: jest.fn(),
+}));
 jest.mock('../../../../src/core/db/repos/submitterSubmissionRepo', () => ({
   findSubmitterSubmission: jest.fn(),
 }));
@@ -36,6 +39,7 @@ import { isFeatureAvailable } from '../../../../src/core/services/featureAvailab
 import { notificationService } from '../../../../src/features/notifications/service';
 import { queueEmailCopy } from '../../../../src/features/submitter-email-copy/repo';
 import { validate } from '../../../../src/core/services/submissionAccessToken';
+import { getPublicUser } from '../../../../src/core/services/publicUser';
 import { storedSubmission } from './storedSubmission';
 
 const mockRead = jest.mocked(findSubmitterSubmission);
@@ -85,6 +89,7 @@ const submittedWithCopy = (
 beforeEach(() => {
   jest.resetAllMocks();
   mockValidate.mockReturnValue(true);
+  jest.mocked(getPublicUser).mockResolvedValue({ id: 'public-user', displayLabel: null });
   mockAvailable.mockResolvedValue(true);
   mockFeature.mockResolvedValue(true);
   mockNotificationsOn.mockResolvedValue(true);
@@ -100,12 +105,14 @@ describe('GET /submit/submissions/:id canEmailCopy', () => {
     expect(mockAvailable).toHaveBeenCalledWith({ workspaceId: 'ws1', formId: 'f1' });
   });
 
-  // A public form's submitter reads through the public user's grant, and may ask too.
-  it('offers it to the public user on a public form', async () => {
+  it('offers it to the public user with a token on a public form', async () => {
     mockRead.mockResolvedValue(
-      submittedWithCopy({ form: { audienceMode: 'public', permissions: [] } }),
+      submittedWithCopy({
+        submittedBy: 'public-user',
+        form: { audienceMode: 'public', permissions: [] },
+      }),
     );
-    const res = await anonymous().get(`${BASE}/s1`);
+    const res = await anonymous().get(`${BASE}/s1`).set('X-Submission-Token', 'valid-token');
     expect(res.status).toBe(200);
     expect(res.body.canEmailCopy).toBe(true);
   });
@@ -158,8 +165,14 @@ describe('GET /submit/submissions/:id showConfirmationId', () => {
   });
 
   it('hides it where the form hides it and the setting is available', async () => {
-    mockRead.mockResolvedValue(hidden());
-    const res = await anonymous().get(`${BASE}/s1`);
+    mockRead.mockResolvedValue(
+      submittedWithCopy({
+        submittedBy: 'public-user',
+        form: { audienceMode: 'public', permissions: [], showConfirmationId: false },
+      }),
+    );
+    const res = await anonymous().get(`${BASE}/s1`).set('X-Submission-Token', 'valid-token');
+    expect(res.status).toBe(200);
     expect(res.body.showConfirmationId).toBe(false);
 
     expect(mockFeature).toHaveBeenCalledWith('confirmation-screen', {
