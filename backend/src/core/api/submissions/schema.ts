@@ -22,6 +22,7 @@ import {
   sortLocaleQueryField,
 } from '../shared/offsetPagination';
 import {
+  engineUnavailableResponse,
   workspaceIdQueryField,
   formIdQueryField,
   formVersionIdQueryField,
@@ -187,6 +188,7 @@ export const registerSubmissionsOpenApi = (registry: OpenAPIRegistry) => {
       404: {
         description: 'Submission or its engine content not found',
       },
+      ...engineUnavailableResponse,
     },
   });
 
@@ -215,6 +217,7 @@ export const registerSubmissionsOpenApi = (registry: OpenAPIRegistry) => {
         description:
           'Not submitted (edit_closed), the answers changed since they were loaded (data_changed), or the revision id is used by another write (revision_id_taken)',
       },
+      ...engineUnavailableResponse,
     },
   });
 

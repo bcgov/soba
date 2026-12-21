@@ -1123,6 +1123,7 @@
     "revision_base_invalid": "Vos modifications n’ont pas pu être envoyées. Rechargez la page et réessayez.",
     "form_not_ready": "Ce formulaire n’est pas prêt à accepter des soumissions.",
     "engine_document_missing": "Les données enregistrées de ce formulaire sont introuvables. Communiquez avec l’administrateur du formulaire.",
+    "engine_unavailable": "Le service de formulaires n’est pas disponible pour le moment. Veuillez réessayer plus tard.",
     "engine_data_rejected": "Le moteur de formulaire n’a pas accepté ces réponses. Vérifiez les champs et réessayez.",
     "engine_schema_rejected": "Le moteur de formulaire n’a pas accepté cette conception de formulaire. Vérifiez ses composants et réessayez.",
     "file_not_found": "Ce fichier est introuvable.",

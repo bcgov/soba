@@ -18,6 +18,11 @@ export const ApiErrorSchema = z
   })
   .openapi('Core_ApiError');
 
+/** For the responses of an operation that reads or writes a form engine document. */
+export const engineUnavailableResponse = {
+  503: { description: 'The form engine is unavailable (engine_unavailable)' },
+} as const;
+
 export const IdParamSchema = z.object({
   id: z.string().min(1),
 });

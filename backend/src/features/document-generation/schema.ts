@@ -61,7 +61,7 @@ const renderResponses = {
   429: { description: 'Too many render requests' },
   503: {
     description:
-      'No document generation backend available, generation busy, or template content unavailable',
+      'No document generation backend available, generation busy, form engine unavailable, or template content unavailable',
   },
 } as const;
 

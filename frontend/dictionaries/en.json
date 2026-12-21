@@ -1123,6 +1123,7 @@
     "revision_base_invalid": "Your changes could not be sent. Reload the page and try again.",
     "form_not_ready": "This form is not ready to accept submissions.",
     "engine_document_missing": "This form's saved data could not be found. Contact the form's administrator.",
+    "engine_unavailable": "The form service is not available right now. Please try again later.",
     "engine_data_rejected": "The form engine did not accept these answers. Check the fields and try again.",
     "engine_schema_rejected": "The form engine did not accept this form design. Check its components and try again.",
     "file_not_found": "This file could not be found.",

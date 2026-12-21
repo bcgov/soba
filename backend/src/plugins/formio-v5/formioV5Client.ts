@@ -5,9 +5,13 @@
 
 import type { PluginConfigReader } from '../../core/config/pluginConfig';
 import { resolveTimeoutMs } from '../../core/http/httpClient';
+import { findInOrder } from '../../core/inOrder';
 import { withoutTrailingSlashes } from '../../core/url';
 
 const TIMEOUT_LABEL = 'PLUGIN_FORMIO_V5_TIMEOUT_MS';
+
+/** Tried in order, stopping at the first that logs in. */
+const LOGIN_PATHS = ['/admin/login', '/user/login'];
 
 export class FormioApiError extends Error {
   readonly status: number;
@@ -23,10 +27,36 @@ export class FormioApiError extends Error {
   }
 }
 
-/** Form.io answers a read of a missing form or submission with 404, or 400 "Resource not found". */
+/** SOBA's Form.io admin session failed: a login did, or Form.io refused the token a login gave. */
+export class FormioAuthError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'FormioAuthError';
+  }
+}
+
+/** The whole body, as a validation error's body repeats the answers. */
+const NOT_FOUND_BODY = /^"?(?:Error: )?Resource not found"?$/i;
+
+/** Form.io answers for a missing form or submission with 404, or 400 "Resource not found". */
 export const isFormioNotFound = (err: unknown): boolean =>
   err instanceof FormioApiError &&
-  (err.status === 404 || (err.status === 400 && /resource not found/i.test(err.body)));
+  (err.status === 404 || (err.status === 400 && NOT_FOUND_BODY.test(err.body.trim())));
+
+interface FormioResponse {
+  ok: boolean;
+  status: number;
+  text: string;
+  /** The token the request was sent with. */
+  token: string | null;
+}
+
+/**
+ * Form.io refuses an expired token with 440, one it finds no user for with 401, and one signed with
+ * another secret with 400 "Bad Token".
+ */
+const isTokenRefusal = ({ status, text }: FormioResponse): boolean =>
+  status === 440 || status === 401 || (status === 400 && text.trim() === 'Bad Token');
 
 export type FormioQuery =
   | { params?: Record<string, string | number | boolean | null | undefined> }
@@ -61,7 +91,10 @@ export interface FormioCommunityEditionAPIv5Options {
   username: string;
   password: string;
   actor?: string;
-  /** Budget for one call, its re-login and its retry. Unset falls back to HTTP_OUTBOUND_TIMEOUT_MS. */
+  /**
+   * Budget for one call, its wait for a login and its retry. A login has its own of the same
+   * length. Unset falls back to HTTP_OUTBOUND_TIMEOUT_MS.
+   */
   timeoutMs?: number;
 }
 
@@ -74,6 +107,9 @@ export class FormioCommunityEditionAPIv5Client {
   private readonly actor: string | undefined;
   private readonly timeoutMs: number;
   private token: string | null = null;
+  private loginInFlight: Promise<void> | null = null;
+  /** Why each path of the latest login failed. */
+  private loginFailures: Error[] = [];
 
   constructor(options: FormioCommunityEditionAPIv5Options) {
     this._baseUrl = withoutTrailingSlashes(options.baseUrl);
@@ -89,64 +125,88 @@ export class FormioCommunityEditionAPIv5Client {
     return signal ? AbortSignal.any([own, signal]) : own;
   }
 
-  async login(budget = this.budget()): Promise<void> {
-    const body = JSON.stringify({ data: { email: this.username, password: this.password } });
-    const loginPaths = ['/admin/login', '/user/login'];
-    // In order, stopping at the first path that logs in.
-    const tryPath = async (index: number, lastError: Error | null): Promise<string> => {
-      if (index === loginPaths.length) throw lastError ?? new Error('Formio login failed');
-      const url = `${this._baseUrl}${loginPaths[index]}`;
-      const init = {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body,
-        signal: budget,
-      };
-      let res: Response;
-      let text: string;
+  /**
+   * Logs in, or joins the login already running. A login has its own budget, so a caller that gives
+   * up does not end it for the others. The token changes only when a login succeeds.
+   */
+  login(): Promise<void> {
+    this.loginInFlight ??= this.requestToken(this.budget())
+      .then((jwt) => {
+        this.token = jwt;
+      })
+      .finally(() => {
+        this.loginInFlight = null;
+      });
+    return this.loginInFlight;
+  }
+
+  private async requestToken(budget: AbortSignal): Promise<string> {
+    const failures: Error[] = [];
+    this.loginFailures = failures;
+    const jwt = await findInOrder(LOGIN_PATHS, async (path) => {
       try {
-        res = await fetch(url, init);
-        text = await res.text();
+        return await this.loginAt(path, budget);
       } catch (err) {
-        if (budget.aborted) throw timedOut('login');
-        const message = err instanceof Error ? err.message : err;
-        return tryPath(index + 1, new Error(`Formio login request failed: ${message}`));
+        if (budget.aborted) {
+          throw new FormioAuthError('Formio login timed out', { cause: failures[0] ?? err });
+        }
+        const message = err instanceof Error ? err.message : String(err);
+        failures.push(new Error(`${path} ${message}`, { cause: err }));
+        return undefined;
       }
-      if (!res.ok) {
-        return tryPath(index + 1, new Error(`Formio login failed ${res.status}: ${text}`));
-      }
-      const jwt = res.headers.get('x-jwt-token');
-      if (!jwt) {
-        return tryPath(index + 1, new Error('Formio login response missing x-jwt-token header'));
-      }
-      return jwt;
-    };
-    this.token = await tryPath(0, null);
-  }
-
-  getToken(): string | null {
-    return this.token;
-  }
-
-  static async loginWithCredentials(
-    baseUrl: string,
-    email: string,
-    password: string,
-  ): Promise<string> {
-    const client = new FormioCommunityEditionAPIv5Client({
-      baseUrl,
-      username: email,
-      password,
     });
-    await client.login();
-    const token = client.getToken();
-    if (!token) throw new Error('Formio login did not return a token');
-    return token;
+    if (jwt !== undefined) return jwt;
+    const reasons = failures.map((failure) => failure.message).join('; ');
+    throw new FormioAuthError(`Formio login failed: ${reasons}`, { cause: failures[0] });
   }
 
-  /** Used to avoid a login/retry loop for the Formio proxy’s no-admin fallback client (empty credentials). */
-  private hasAdminCredentials(): boolean {
-    return Boolean(this.username && this.password);
+  /** The JWT one login path answers with. */
+  private async loginAt(path: string, budget: AbortSignal): Promise<string> {
+    const res = await fetch(`${this._baseUrl}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: { email: this.username, password: this.password } }),
+      signal: budget,
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      // Other bodies can repeat the submitted login; a 401's is the login action's own message.
+      throw new Error(res.status === 401 ? `answered 401: ${text}` : `answered ${res.status}`);
+    }
+    const jwt = res.headers.get('x-jwt-token');
+    if (!jwt) throw new Error('answered without an x-jwt-token header');
+    return jwt;
+  }
+
+  /**
+   * Waits for a login within the call's budget. The budget can end before the login's own, so a
+   * login that hangs ends here; that is an auth failure unless the caller's signal ended the wait.
+   */
+  private joinLogin(budget: AbortSignal, signal?: AbortSignal): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const giveUp = () =>
+        reject(
+          signal?.aborted
+            ? timedOut('login')
+            : new FormioAuthError('Formio login did not finish within the budget of the call', {
+                cause: this.loginFailures[0],
+              }),
+        );
+      // An aborted signal does not fire again.
+      if (budget.aborted) {
+        giveUp();
+        return;
+      }
+      budget.addEventListener('abort', giveUp, { once: true });
+      this.login()
+        .then(resolve, reject)
+        .finally(() => budget.removeEventListener('abort', giveUp));
+    });
+  }
+
+  /** Logs in when there is no token yet. */
+  async ensureLoggedIn(signal?: AbortSignal): Promise<void> {
+    if (this.token === null) await this.joinLogin(this.budget(signal), signal);
   }
 
   private async performFetch(
@@ -154,8 +214,8 @@ export class FormioCommunityEditionAPIv5Client {
     method: string,
     body: string | undefined,
     budget: AbortSignal,
-  ): Promise<{ ok: boolean; status: number; text: string }> {
-    const token = this.token ?? undefined;
+  ): Promise<FormioResponse> {
+    const { token } = this;
     const headers: Record<string, string> = {
       Accept: 'application/json',
       'Content-Type': 'application/json',
@@ -164,7 +224,7 @@ export class FormioCommunityEditionAPIv5Client {
     try {
       const res = await fetch(url, { method, headers, body, signal: budget });
       const text = await res.text();
-      return { ok: res.ok, status: res.status, text };
+      return { ok: res.ok, status: res.status, text, token };
     } catch (err) {
       if (budget.aborted) throw timedOut(`${method} request`);
       throw err;
@@ -172,12 +232,11 @@ export class FormioCommunityEditionAPIv5Client {
   }
 
   /**
-   * Authenticates with `this.token` (the admin JWT from `login()`) as `x-jwt-token`.
+   * Sends the admin JWT as `x-jwt-token`. When Form.io refuses it, logs in and sends the request
+   * once more; a second refusal is a FormioAuthError. Form.io checks the token before it handles
+   * the request, so a refused write has written nothing.
    *
-   * **HTTP 440** is treated as admin JWT expiry: clear `this.token`, `login()` once, and retry the same
-   * request once.
-   *
-   * The call, the re-login and the retry share one budget; `signal` cuts it short.
+   * The call, the wait for a login and the retry share one budget; `signal` cuts it short.
    */
   private async request<T>(
     path: string,
@@ -190,11 +249,16 @@ export class FormioCommunityEditionAPIv5Client {
     const budget = this.budget(signal);
 
     let response = await this.performFetch(url, method, serializedBody, budget);
-    // An expired session (440) re-logs in and retries once.
-    if (!response.ok && response.status === 440 && this.hasAdminCredentials()) {
-      this.token = null;
-      await this.login(budget);
+    if (isTokenRefusal(response)) {
+      // A changed token means another request has logged in since this one was sent. A login still
+      // running means that token was refused too.
+      if (this.loginInFlight || this.token === response.token) await this.joinLogin(budget, signal);
       response = await this.performFetch(url, method, serializedBody, budget);
+      if (isTokenRefusal(response)) {
+        throw new FormioAuthError('Formio refused the token of a new login', {
+          cause: new FormioApiError(response.status, response.text, url),
+        });
+      }
     }
     const { ok, status, text } = response;
     if (!ok) throw new FormioApiError(status, text, url);
@@ -349,90 +413,26 @@ function getClientOptions(config: PluginConfigReader): FormioCommunityEditionAPI
   };
 }
 
-let authenticatedClient: FormioCommunityEditionAPIv5Client | null = null;
-let authenticatedClientConfigKey: string | null = null;
-let authenticatedClientInit: Promise<FormioCommunityEditionAPIv5Client | null> | null = null;
+let shared: { key: string; client: FormioCommunityEditionAPIv5Client } | null = null;
 
 /**
- * Returns a lazily-initialized authenticated client for the given plugin config.
- * Caches by config identity (same config reference reuses client). All options from config.
+ * The process's Form.io client, logged in; null when the admin config is missing. Throws
+ * FormioAuthError when the first login fails, and the next call tries again. `signal` cuts short
+ * the wait for that login.
  */
 export async function getAuthenticatedFormioClient(
   config: PluginConfigReader,
+  signal?: AbortSignal,
 ): Promise<FormioCommunityEditionAPIv5Client | null> {
   const baseUrl = config.getOptional('ADMIN_API_URL');
   const username = config.getOptional('ADMIN_USERNAME');
   const password = config.getOptional('ADMIN_PASSWORD');
   if (!baseUrl || !username || !password) return null;
   const key = `${baseUrl}:${username}`;
-  if (authenticatedClient && authenticatedClientConfigKey === key) return authenticatedClient;
-  if (authenticatedClientInit) {
-    try {
-      const client = await authenticatedClientInit;
-      if (client && authenticatedClientConfigKey === key) return client;
-    } catch {
-      authenticatedClientInit = null;
-      authenticatedClient = null;
-      authenticatedClientConfigKey = null;
-    }
+  if (shared?.key !== key) {
+    shared = { key, client: new FormioCommunityEditionAPIv5Client(getClientOptions(config)) };
   }
-  // Outside the guarded login, so a bad timeout setting throws instead of reading as unavailable.
-  const client = new FormioCommunityEditionAPIv5Client(getClientOptions(config));
-  authenticatedClientInit = (async () => {
-    await client.login();
-    authenticatedClient = client;
-    authenticatedClientConfigKey = key;
-    return client;
-  })();
-  try {
-    return await authenticatedClientInit;
-  } catch {
-    authenticatedClientInit = null;
-    authenticatedClient = null;
-    authenticatedClientConfigKey = null;
-    return null;
-  }
-}
-
-export async function verifyFormioAuth(config: PluginConfigReader): Promise<{
-  ok: boolean;
-  hasToken?: boolean;
-  error?: string;
-  baseUrl?: string;
-  username?: string;
-}> {
-  const baseUrl = config.getOptional('ADMIN_API_URL');
-  const username = config.getOptional('ADMIN_USERNAME');
-  const password = config.getOptional('ADMIN_PASSWORD');
-  if (!username || !password) {
-    return {
-      ok: false,
-      error: 'ADMIN_USERNAME or ADMIN_PASSWORD not set',
-      baseUrl: baseUrl ?? undefined,
-    };
-  }
-  if (!baseUrl) {
-    return { ok: false, error: 'ADMIN_API_URL not set' };
-  }
-  try {
-    const client = new FormioCommunityEditionAPIv5Client({
-      baseUrl,
-      username,
-      password,
-      timeoutMs: config.getOptionalNumber('TIMEOUT_MS'),
-    });
-    await client.login();
-    return {
-      ok: true,
-      hasToken: !!client.getToken(),
-      baseUrl,
-      username: `${username.slice(0, 3)}***`,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : String(err),
-      baseUrl,
-    };
-  }
+  const { client } = shared;
+  await client.ensureLoggedIn(signal);
+  return client;
 }
