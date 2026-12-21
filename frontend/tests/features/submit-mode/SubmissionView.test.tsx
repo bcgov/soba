@@ -206,11 +206,7 @@ describe('SubmissionView', () => {
       });
       await screen.findByTestId('submission-success');
       expect(onRecoverableError).not.toHaveBeenCalled();
-      expect(getSubmitSubmission).toHaveBeenCalledWith(
-        undefined,
-        'sub-1',
-        'confirmation-token',
-      );
+      expect(getSubmitSubmission).toHaveBeenCalledWith(undefined, 'sub-1', 'confirmation-token');
     } finally {
       await act(async () => root?.unmount());
       container.remove();
@@ -272,11 +268,7 @@ describe('SubmissionView', () => {
       expect(await screen.findByTestId('submission-success')).toBeInTheDocument();
       expect(screen.getByTestId('submission-email-receipt')).toBeInTheDocument();
       expect(screen.getByTestId('print-submission-button')).toBeInTheDocument();
-      expect(getSubmitSubmission).toHaveBeenCalledWith(
-        undefined,
-        'sub-1',
-        'confirmation-token',
-      );
+      expect(getSubmitSubmission).toHaveBeenCalledWith(undefined, 'sub-1', 'confirmation-token');
     } finally {
       setItem.mockRestore();
     }

@@ -23,7 +23,8 @@ export function storeSubmissionToken(submissionId: string, value: SubmissionAcce
 
 export function readSubmissionToken(submissionId: string): SubmissionAccessToken | null {
   const value =
-    tokenFallback.get(submissionId) ?? readSessionValue<SubmissionAccessToken>(keyFor(submissionId));
+    tokenFallback.get(submissionId) ??
+    readSessionValue<SubmissionAccessToken>(keyFor(submissionId));
   if (
     !value ||
     typeof value.token !== 'string' ||
