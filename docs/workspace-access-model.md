@@ -411,8 +411,13 @@ Once a submission exists, reading it in submit mode needs an active grant on it,
 needs a form permission. `submission_participant` holds one row per grant: `user_id`, `role` (`owner`
 or `collaborator`), `status` (`active` or `inactive`), `granted_by`, and `revoked_by`/`revoked_at`. A
 grant is revoked, never deleted, so the rows are the access history. Opening a submission makes the
-opener its owner. The shared public user owns anonymous submissions, so any anonymous caller holding
-the id has access to those except file downloads, which require sign-in.
+opener its owner. The shared public user owns anonymous submissions. Its grant permits access while
+the submission is in progress, but the id alone does not grant access after submission. A completed
+anonymous submission needs a valid `X-Submission-Token`, or URL sharing enabled by both the form's
+`allowSubmissionUrlSharing` setting and the `confirmation-screen` feature. A signed-in caller with
+an active grant may still read their own submission without a token; form ownership alone is not a
+submission grant. A supplied invalid or expired token returns 404 rather than falling back to
+grant-based or shared access. File downloads still require a signed-in caller with a read grant.
 
 The rules are pure functions in `@soba/lib` (`permissions/submitterSubmission.ts`), and the browser
 runs the same functions. A submit route on one submission reads it once with
@@ -424,12 +429,12 @@ reads and deletes, and document generation make the same read and decide by the 
 | operation                                | needs                                                                                                                |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `open`                                   | `submission_create` on the form (`hasFormSubmitAccess`)                                                              |
-| `read`: confirmation, data, schema, fill | an active grant                                                                                                      |
+| `read`: confirmation, data, schema, fill | before submission, an active grant; after submission, an identified participant, or an anonymous submission's valid token or enabled URL sharing; answers/schema/fill additionally need `showSubmissionAnswers` except for an identified participant reading without a token |
 | `download`: a file                       | a signed-in caller with an active grant                                                                              |
 | `write`: save, submit                    | an active grant and `submission_create` on the form; an anonymous caller writes only while opened, draft or revising |
 | `upload`: a file                         | `write`, on an opened or draft submission                                                                            |
 | `deleteFile`                             | `write` on an opened or draft submission; once submitted, `submission_update` on the form                            |
-| `render`: print, template list           | an active grant and `document_template_read` on the form                                                             |
+| `render`: print, template list           | before submission, an active grant and `document_template_read`; after submission, the submitted read access above and `document_template_read`, plus `allowSubmitterPrint` except for an identified participant reading without a token; independent of `showSubmissionAnswers` |
 | `delete`: the caller's own submission    | a signed-in caller with an active owner grant                                                                        |
 
 Owners and collaborators have the same access, except that only an owner deletes. A submitter
@@ -452,7 +457,8 @@ already recorded on the submission answers where it landed, given an active gran
 another actor or event is a 409. An anonymous write with a new revision id to a non-editable
 submission is refused with 409 (`submission_closed`); a signed-in caller's late write may still be
 kept as pending. An open of an id the caller already owns, on the same form, answers that
-submission.
+submission. For a completed submission, a repeated open first checks submitted read access,
+including any supplied `X-Submission-Token`; the public user's owner grant alone cannot reopen it.
 
 `GET /submit/submissions/mine` lists the draft and submitted submissions the caller holds an active
 grant on, across every workspace, with the caller's role on each. Submissions on a deleted form or
