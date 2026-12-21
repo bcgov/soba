@@ -18,7 +18,7 @@ import { useNotificationStore } from '@/lib/hooks/useNotificationStore';
 import {
   isSubmissionTokenExpired,
   type SubmissionAccessToken,
-} from '@/src/features/submission-confirmation/tokenStorage';
+} from '@/src/features/confirmation-screen/tokenStorage';
 import { useSendEmailCopy } from '../data/useSendEmailCopy';
 
 /** The signed-in submitter's address from their sign-in, to start the field with; else blank. */

@@ -96,7 +96,7 @@ import {
 import { ApiError } from '@/src/shared/api/sobaHelpers';
 import { SubmissionView } from '@/src/features/submit-mode/ui/SubmissionView';
 import { ReadOnlyFormView } from '@/src/features/formio-v5/ui/ReadOnlyFormView';
-import { storeSubmissionToken } from '@/src/features/submission-confirmation/tokenStorage';
+import { storeSubmissionToken } from '@/src/features/confirmation-screen/tokenStorage';
 
 let store: ReturnType<typeof makeStore>;
 

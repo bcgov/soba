@@ -14,7 +14,7 @@ import { StaffPrintDialog } from './StaffPrintDialog';
 import {
   isSubmissionTokenExpired,
   type SubmissionAccessToken,
-} from '@/src/features/submission-confirmation/tokenStorage';
+} from '@/src/features/confirmation-screen/tokenStorage';
 
 type PrintSubmissionButtonProps = {
   print: SubmissionPrint;

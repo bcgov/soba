@@ -14,7 +14,7 @@ import { withFilesUploadOnly } from '@/src/features/formio-v5/filesUploadOnly';
 import {
   storeSubmissionToken,
   clearSubmissionToken,
-} from '@/src/features/submission-confirmation/tokenStorage';
+} from '@/src/features/confirmation-screen/tokenStorage';
 import { useUnsavedEdits } from '@/src/features/formio-v5/ui/useUnsavedEdits';
 import {
   BLOCKED_REASON,

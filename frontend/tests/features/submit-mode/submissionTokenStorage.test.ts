@@ -3,7 +3,7 @@ import {
   clearSubmissionToken,
   readSubmissionToken,
   storeSubmissionToken,
-} from '@/src/features/submission-confirmation/tokenStorage';
+} from '@/src/features/confirmation-screen/tokenStorage';
 
 describe('submission token storage', () => {
   beforeEach(() => sessionStorage.clear());

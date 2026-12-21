@@ -7,7 +7,7 @@ import { CenteredProgress } from '@/app/ui/base/CenteredProgress';
 import { useDictionary } from '@/app/[lang]/Providers';
 import { useKeycloak } from '@/lib/hooks/useKeycloak';
 import { withFilesUploadOnly } from '@/src/features/formio-v5/filesUploadOnly';
-import { readSubmissionToken } from '@/src/features/submission-confirmation/tokenStorage';
+import { readSubmissionToken } from '@/src/features/confirmation-screen/tokenStorage';
 import { SubmissionDetail } from '@/src/features/submissions/ui/SubmissionDetail';
 import { SubmissionLoadAlert } from '@/src/features/submissions/ui/SubmissionLoadAlert';
 import { useSubmitSubmission } from '@/src/features/submit-mode/data/useSubmitSubmission';
