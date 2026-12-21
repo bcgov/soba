@@ -22,6 +22,9 @@ function getExpectedURL(depEnv: string): string {
     case 'test':
       return 'https://submit-test.apps.gold.devops.gov.bc.ca/designer/en';
 
+    case 'prod':
+      return 'https://submit.apps.gold.devops.gov.bc.ca/designer/en/';
+
     default:
       throw new Error(`Invalid DEP_ENV: ${depEnv}`);
   }
