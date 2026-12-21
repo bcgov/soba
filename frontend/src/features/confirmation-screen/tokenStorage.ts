@@ -7,18 +7,23 @@ import {
 export type SubmissionAccessToken = { token: string; expiresAt: string };
 
 const keyFor = (submissionId: string) => `submission-access-token:${submissionId}`;
+const tokenFallback = new Map<string, SubmissionAccessToken>();
 
 export function clearSubmissionToken(submissionId: string): void {
+  tokenFallback.delete(submissionId);
   const key = keyFor(submissionId);
   removeSessionValues((storedKey) => storedKey === key);
 }
 
 export function storeSubmissionToken(submissionId: string, value: SubmissionAccessToken): void {
+  if (typeof window === 'undefined') return;
+  tokenFallback.set(submissionId, value);
   writeSessionValue(keyFor(submissionId), value);
 }
 
 export function readSubmissionToken(submissionId: string): SubmissionAccessToken | null {
-  const value = readSessionValue<SubmissionAccessToken>(keyFor(submissionId));
+  const value =
+    tokenFallback.get(submissionId) ?? readSessionValue<SubmissionAccessToken>(keyFor(submissionId));
   if (
     !value ||
     typeof value.token !== 'string' ||

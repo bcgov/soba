@@ -96,7 +96,10 @@ import {
 import { ApiError } from '@/src/shared/api/sobaHelpers';
 import { SubmissionView } from '@/src/features/submit-mode/ui/SubmissionView';
 import { ReadOnlyFormView } from '@/src/features/formio-v5/ui/ReadOnlyFormView';
-import { storeSubmissionToken } from '@/src/features/confirmation-screen/tokenStorage';
+import {
+  clearSubmissionToken,
+  storeSubmissionToken,
+} from '@/src/features/confirmation-screen/tokenStorage';
 
 let store: ReturnType<typeof makeStore>;
 
@@ -144,6 +147,7 @@ describe('SubmissionView', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    clearSubmissionToken('sub-1');
     sessionStorage.clear();
     store = makeStore();
     getSubmitSubmission.mockResolvedValue({
@@ -179,6 +183,30 @@ describe('SubmissionView', () => {
     expect(getSubmitSubmissionSchema).not.toHaveBeenCalled();
     expect(getSubmitSubmissionData).not.toHaveBeenCalled();
     expect(kc.login).not.toHaveBeenCalled();
+  });
+
+  it('shows the confirmation and receipt actions when session storage writes fail', async () => {
+    initAnswered();
+    getSubmitSubmission.mockResolvedValue({
+      ...(await getSubmitSubmission()),
+      canEmailCopy: true,
+    });
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage full', 'QuotaExceededError');
+    });
+    try {
+      await renderView(true);
+      expect(await screen.findByTestId('submission-success')).toBeInTheDocument();
+      expect(screen.getByTestId('submission-email-receipt')).toBeInTheDocument();
+      expect(screen.getByTestId('print-submission-button')).toBeInTheDocument();
+      expect(getSubmitSubmission).toHaveBeenCalledWith(
+        undefined,
+        'sub-1',
+        'confirmation-token',
+      );
+    } finally {
+      setItem.mockRestore();
+    }
   });
 
   it.each([true, false])(
