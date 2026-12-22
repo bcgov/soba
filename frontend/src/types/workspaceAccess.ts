@@ -1,5 +1,6 @@
 export type {
   AddWorkspaceAccessBody,
+  AssignableWorkspaceRole,
   ListWorkspaceAccessResponse,
   WorkspaceAccessGroup,
   WorkspaceAccessInclude,

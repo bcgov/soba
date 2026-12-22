@@ -13,9 +13,9 @@ import {
   groupsPage,
   renderSignedIn,
 } from './workspaceGroupsTestKit';
-import { OWNER, REVIEWER, SELF, SELF_USER_ID, accessPage, member } from './workspaceAccessTestKit';
+import { OWNER, REVIEWER, SELF, accessPage, member } from './workspaceAccessTestKit';
 
-const { mockGroupsApi, mockAccessApi, mockAddNotification, search, session } = vi.hoisted(() => ({
+const { mockGroupsApi, mockAccessApi, mockAddNotification, search } = vi.hoisted(() => ({
   mockGroupsApi: { listWorkspaceGroups: vi.fn(), renameWorkspaceGroup: vi.fn() },
   mockAccessApi: {
     listWorkspaceAccess: vi.fn(),
@@ -26,8 +26,6 @@ const { mockGroupsApi, mockAccessApi, mockAddNotification, search, session } = v
   },
   mockAddNotification: vi.fn(),
   search: { allowed: true as boolean | null },
-  /** The signed-in user's id as /me reports it; undefined until it loads. */
-  session: { actorId: undefined as string | undefined },
 }));
 
 vi.mock('@/src/features/workspaces/data/api', () => mockGroupsApi);
@@ -39,10 +37,6 @@ vi.mock('@/src/features/user-search/data/useUserSearch', () => ({
 }));
 vi.mock('@/src/features/user-search/ui/UserSearchPicker', () => ({
   UserSearchPicker: () => <div data-testid="picker" />,
-}));
-
-vi.mock('@/src/shared/api/useCurrentUser', () => ({
-  useCurrentUser: () => ({ data: session.actorId ? { actor: { id: session.actorId } } : null }),
 }));
 
 vi.mock('@/lib/hooks/useKeycloak', () => ({
@@ -107,7 +101,6 @@ describe('WorkspaceAccessDrawer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     search.allowed = true;
-    session.actorId = SELF_USER_ID;
     window.history.replaceState(null, '', '/en/workspace/ws-1');
     window.sessionStorage.clear();
     mockAccessApi.listWorkspaceAccess.mockResolvedValue(accessPage([OWNER, SELF, REVIEWER]));
@@ -125,7 +118,7 @@ describe('WorkspaceAccessDrawer', () => {
     );
   });
 
-  it('reads people in a group by name and lists each with their email, role and groups', async () => {
+  it('reads people in a group by name and lists each with their email and groups', async () => {
     renderDrawer();
 
     expect(await screen.findByText('Rita Reviewer')).toBeInTheDocument();
@@ -138,20 +131,27 @@ describe('WorkspaceAccessDrawer', () => {
       locale: 'en',
     });
     expect(screen.getByText('rita@example.gov.bc.ca')).toBeInTheDocument();
-    expect(screen.getByTestId('member-role-m-owner')).toHaveTextContent('Owner');
     expect(screen.getByTestId(`member-group-m-reviewer-${REVIEWERS.id}`)).toHaveTextContent(
       REVIEWERS.name,
     );
+    // Workspace roles are under Workspace Permissions.
+    expect(screen.queryByTestId('member-role-m-owner')).not.toBeInTheDocument();
+    expect(screen.queryByText(en.workspaces.members.roleNames.owner)).not.toBeInTheDocument();
   });
 
-  it('offers no Remove for the owner or for the signed-in user', async () => {
+  it('offers Remove from Groups for everyone in a group, owners and the signed-in user too', async () => {
+    mockAccessApi.listWorkspaceAccess.mockResolvedValue(
+      accessPage([OWNER, SELF, REVIEWER, member({ membershipId: 'm-none', displayLabel: 'Nia' })]),
+    );
     renderDrawer();
     await screen.findByText('Rita Reviewer');
 
-    expect(screen.queryByTestId('remove-member-button-m-owner')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('remove-member-button-m-self')).not.toBeInTheDocument();
+    expect(screen.getByTestId('remove-member-button-m-owner')).toHaveTextContent(t.removeMember);
+    expect(screen.getByTestId('remove-member-button-m-self')).toBeInTheDocument();
     expect(screen.getByTestId('remove-member-button-m-reviewer')).toBeInTheDocument();
-    expect(screen.getByTestId('edit-member-button-m-owner')).toBeInTheDocument();
+    // Someone in no group has no groups to leave.
+    expect(screen.queryByTestId('remove-member-button-m-none')).not.toBeInTheDocument();
+    expect(screen.getByTestId('edit-member-button-m-none')).toBeInTheDocument();
   });
 
   it('asks for every workspace member when the filter says so, and shows one with no groups', async () => {
@@ -231,30 +231,16 @@ describe('WorkspaceAccessDrawer', () => {
     expect(await screen.findByText(message)).toBeInTheDocument();
   });
 
-  it.each([
-    ['an admin, naming the role they lose', 'admin', 'Admin'],
-    ['a viewer, with no role to name', 'viewer', null],
-  ])('asks before removing %s', async (_label, role, roleName) => {
+  it('asks before taking a person out of their groups, saying they stay in the workspace', async () => {
     const user = userEvent.setup();
-    mockAccessApi.listWorkspaceAccess.mockResolvedValue(accessPage([{ ...REVIEWER, role }]));
     renderDrawer();
     await screen.findByText('Rita Reviewer');
 
     await user.click(screen.getByTestId('remove-member-button-m-reviewer'));
 
-    const expected = roleName
-      ? t.removeConfirmRoleMessage.replace('{name}', 'Rita Reviewer').replace('{role}', roleName)
-      : t.removeConfirmMessage.replace('{name}', 'Rita Reviewer');
-    expect(await screen.findByTestId('confirm-modal-message')).toHaveTextContent(expected);
-  });
-
-  it('offers no Remove until it knows who is signed in', async () => {
-    session.actorId = undefined;
-    renderDrawer();
-    await screen.findByText('Rita Reviewer');
-
-    expect(screen.queryByTestId('remove-member-button-m-reviewer')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('remove-member-button-m-self')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('confirm-modal-message')).toHaveTextContent(
+      t.removeConfirmMessage.replace('{name}', 'Rita Reviewer'),
+    );
   });
 
   it('reads the people again when a group is renamed on the Permissions tab groups drawer', async () => {
@@ -317,9 +303,9 @@ describe('WorkspaceAccessDrawer', () => {
     expect(screen.getByText('Rita Reviewer')).toBeInTheDocument();
   });
 
-  it('removes a person once confirmed, then re-reads the list', async () => {
+  it('takes a person out of every group once confirmed, then re-reads the list', async () => {
     const user = userEvent.setup();
-    mockAccessApi.removeWorkspaceAccess.mockResolvedValue(undefined);
+    mockAccessApi.setWorkspaceAccessGroups.mockResolvedValue(REVIEWER);
     renderDrawer();
     await screen.findByText('Rita Reviewer');
     const readsBefore = mockAccessApi.listWorkspaceAccess.mock.calls.length;
@@ -332,18 +318,21 @@ describe('WorkspaceAccessDrawer', () => {
         expect.objectContaining({ type: 'success', text: t.removeSuccess }),
       ),
     );
-    expect(mockAccessApi.removeWorkspaceAccess).toHaveBeenCalledWith(
+    expect(mockAccessApi.setWorkspaceAccessGroups).toHaveBeenCalledWith(
       'token',
       WORKSPACE_ID,
       REVIEWER.membershipId,
+      [],
     );
+    // They stay in the workspace.
+    expect(mockAccessApi.removeWorkspaceAccess).not.toHaveBeenCalled();
     expect(mockAccessApi.listWorkspaceAccess.mock.calls.length).toBeGreaterThan(readsBefore);
   });
 
-  it('closes the edit form of a person once that person is removed', async () => {
+  it('closes the edit form of a person once that person is taken out of their groups', async () => {
     const user = userEvent.setup();
     mockAccessApi.getWorkspaceAccess.mockResolvedValue(REVIEWER);
-    mockAccessApi.removeWorkspaceAccess.mockResolvedValue(undefined);
+    mockAccessApi.setWorkspaceAccessGroups.mockResolvedValue(REVIEWER);
     renderDrawer();
     await screen.findByText('Rita Reviewer');
 
@@ -357,9 +346,9 @@ describe('WorkspaceAccessDrawer', () => {
     );
   });
 
-  it('says why a removal was refused', async () => {
+  it('says why taking a person out of their groups was refused', async () => {
     const user = userEvent.setup();
-    mockAccessApi.removeWorkspaceAccess.mockRejectedValue(
+    mockAccessApi.setWorkspaceAccessGroups.mockRejectedValue(
       new ApiError('Form administrators must keep at least one member', 409, 'last_form_admin'),
     );
     renderDrawer();

@@ -3,7 +3,12 @@
 import { useMemo, useCallback } from 'react';
 import { ButtonGroup, Button as DSButton } from '@bcgov/design-system-react-components';
 import { DataTable, type Column } from '@/src/components/DataTable';
-import { ListPageToolbar, ListPageAuthGate } from '@/src/components/ListPageLayout';
+import {
+  ListPageActions,
+  ListPageAuthGate,
+  ListPageToolbar,
+  ResetFiltersButton,
+} from '@/src/components/ListPageLayout';
 import { ListPageSearchField } from '@/src/components/ListPageSearchField';
 import { RowActionButton } from '@/src/components/RowActionButton';
 import { useKeycloak } from '@/lib/hooks/useKeycloak';
@@ -21,7 +26,7 @@ import { useListQuery } from '@/src/shared/list/useListQuery';
 import { useDataTable } from '@/src/shared/list/useDataTable';
 import type { WorkspaceItem } from '@/src/types/workspaces';
 import { WorkspaceRoleBadge } from './WorkspaceRoleBadge';
-import { isWorkspaceManageRole } from '../workspaceRoles';
+import { isWorkspaceManageRole } from '@soba/lib';
 
 const WorkspaceActionButtons = ({
   workspace,
@@ -134,11 +139,15 @@ function WorkspaceList() {
         key: 'roles',
         label: dictWorkspaces.columns.roles,
         render: (workspace: WorkspaceItem) => (
-          <WorkspaceRoleBadge role={workspace.role} data-testid={'role-' + workspace.id} />
+          <WorkspaceRoleBadge
+            dict={dict}
+            role={workspace.role}
+            data-testid={'role-' + workspace.id}
+          />
         ),
       },
     ],
-    [handleSelect, handleAction, dictWorkspaces],
+    [handleSelect, handleAction, dict, dictWorkspaces],
   );
 
   const showCreateAction = currentUser?.capabilities?.canCreateWorkspace === true;
@@ -156,14 +165,17 @@ function WorkspaceList() {
           onSubmit={query.commitSearch}
           testIdPrefix="workspaces"
         />
+        <ResetFiltersButton onPress={query.clear} testId="workspaces-clear-filters" />
         {showCreateAction ? (
-          <DSButton
-            variant="primary"
-            data-testid="create-workspace-button"
-            onPress={() => router.push(`/${locale}/workspace`)}
-          >
-            {dictWorkspaces.createAction}
-          </DSButton>
+          <ListPageActions>
+            <DSButton
+              variant="primary"
+              data-testid="create-workspace-button"
+              onPress={() => router.push(`/${locale}/workspace`)}
+            >
+              {dictWorkspaces.createAction}
+            </DSButton>
+          </ListPageActions>
         ) : null}
       </ListPageToolbar>
 

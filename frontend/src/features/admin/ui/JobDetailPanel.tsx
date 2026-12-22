@@ -15,6 +15,7 @@ import { isUuid } from '@/src/shared/util/uuid';
 import type { JobDetail, JobTypeItem } from '@/src/types/admin';
 import { useJob, useJobTypes, useJobWriter } from '../data/useAdminData';
 import { useIsSobaAdmin } from '../useIsSobaAdmin';
+import styles from './AdminPanel.module.css';
 
 type AdminJobFactsProps = Readonly<{
   job: JobDetail;
@@ -42,14 +43,14 @@ function AdminJobFacts({ job, locale, types }: AdminJobFactsProps) {
       scopeFacts={
         <>
           <Fact name={dictAdmin.detail.facts.workspace} testId="workspace">
-            <span className="d-inline-flex flex-column">
+            <span className={styles.cellStack}>
               <span>{job.workspaceName}</span>
               <SecondaryText>{job.workspaceId}</SecondaryText>
             </span>
           </Fact>
           <Fact name={facts.form} testId="form">
             {job.formId ? (
-              <span className="d-inline-flex flex-column">
+              <span className={styles.cellStack}>
                 <span>{job.formName ?? unknown}</span>
                 <SecondaryText>{job.formId}</SecondaryText>
                 <Link href={jobsLink({ formId: job.formId })} data-testid="job-form-jobs">
@@ -62,7 +63,7 @@ function AdminJobFacts({ job, locale, types }: AdminJobFactsProps) {
           </Fact>
           <Fact name={facts.submission} testId="submission">
             {job.submissionId ? (
-              <span className="d-inline-flex flex-column">
+              <span className={styles.cellStack}>
                 <SecondaryText>{job.submissionId}</SecondaryText>
                 <Link
                   href={jobsLink({ submissionId: job.submissionId })}

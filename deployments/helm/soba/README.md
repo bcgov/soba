@@ -337,10 +337,18 @@ To retire an action, take its code off the list first and remove its plugin in a
 Jobs already queued for a plugin that no pod has stay queued.
 
 The confirmation screen settings are gated by `backend.features.confirmation-screen`, and each
-setting by a feature of its own: `confirmation-email-copy` lets submitters email themselves a copy
-of their confirmation, and `confirmation-id-visibility` lets a form hide the Confirmation ID on its
-success page. All three are on in every environment. Both settings default
-on. Copies send only while `backend.features.notifications` is enabled.
+setting by a feature of its own: `showConfirmationId` shows the Confirmation ID on the success page.
+`allowSubmitterEmailCopy` lets submitters request an email containing their Confirmation ID and
+applicable submission links, but never their answers. `showSubmissionAnswers` shows submitted answers
+on the confirmation screen. `allowSubmitterPrint` lets submitters print their submission.
+`allowSubmissionUrlSharing` lets anyone with the submission URL to view a completed submission on
+public forms.
+
+The confirmation screen feature is enabled in every environment. Copies send only while
+`backend.features.notifications` is enabled. A signed in requester receives a link to their submission
+and, on non-public forms, a link to their past submissions. An anonymous requester on a public
+form receives a submission link only when `allowSubmissionUrlSharing` is enabled. Submission
+answers are never included in email copies.
 
 Copy requests are checked against hourly limits of their own; a request past one is refused with
 429 `email_copy_limit_reached`. Sent copies also count toward the daily email limit. Set
@@ -422,14 +430,14 @@ with a copy of any upload whose size is not known. With tempstorage-os that is t
 backend's `/tmp`, an emptyDir of `backend.tempStorage.tmpSizeLimit` (default 2Gi); past it the
 kubelet evicts the pod.
 
-| Helm value                                 | Env var                       | Default       |
-| ------------------------------------------ | ----------------------------- | ------------- |
-| `backend.jobs.progressIntervalMs`          | `JOB_PROGRESS_INTERVAL_MS`    | 5000          |
-| `backend.jobs.resultMaxBytes`              | `JOB_RESULT_MAX_BYTES`        | 209715200     |
-| `backend.jobs.resultRetentionDays`         | `JOB_RESULT_RETENTION_DAYS`   | 7             |
-| `backend.jobs.resultSweepBatch`            | `JOB_RESULT_SWEEP_BATCH`      | 100           |
-| `backend.storage.jobResultsStorageProfile` | `JOB_RESULTS_STORAGE_PROFILE` | `s3`          |
-| `backend.storage.jobResultsStoragePrefix`  | `JOB_RESULTS_STORAGE_PREFIX`  | `jobs`        |
+| Helm value                                 | Env var                       | Default   |
+| ------------------------------------------ | ----------------------------- | --------- |
+| `backend.jobs.progressIntervalMs`          | `JOB_PROGRESS_INTERVAL_MS`    | 5000      |
+| `backend.jobs.resultMaxBytes`              | `JOB_RESULT_MAX_BYTES`        | 209715200 |
+| `backend.jobs.resultRetentionDays`         | `JOB_RESULT_RETENTION_DAYS`   | 7         |
+| `backend.jobs.resultSweepBatch`            | `JOB_RESULT_SWEEP_BATCH`      | 100       |
+| `backend.storage.jobResultsStorageProfile` | `JOB_RESULTS_STORAGE_PROFILE` | `s3`      |
+| `backend.storage.jobResultsStoragePrefix`  | `JOB_RESULTS_STORAGE_PREFIX`  | `jobs`    |
 
 Dev, test, UAT and prod keep results in the `s3` profile, PR slots in `default`. The backend refuses
 to start with a results profile that is not configured, and the chart fails on one that
@@ -627,13 +635,13 @@ being lost on uninstall.
 
 ## Environment Value Files
 
-| File               | Purpose        | Replicas    | Form.io  | MongoDB          |
-| ------------------ | -------------- | ----------- | -------- | ---------------- |
-| `values.yaml`      | Base defaults  | 1           | Internal | Internal         |
-| `values-pr.yaml`   | PR review apps | 1           | Dev's    | None             |
-| `values-dev.yaml`  | Development    | 1           | Internal | Internal         |
-| `values-test.yaml` | Test / UAT     | 2           | Internal | Internal (2Gi)   |
-| `values-prod.yaml` | Production     | 3 (HPA 3–6) | External | External         |
+| File               | Purpose        | Replicas    | Form.io  | MongoDB        |
+| ------------------ | -------------- | ----------- | -------- | -------------- |
+| `values.yaml`      | Base defaults  | 1           | Internal | Internal       |
+| `values-pr.yaml`   | PR review apps | 1           | Dev's    | None           |
+| `values-dev.yaml`  | Development    | 1           | Internal | Internal       |
+| `values-test.yaml` | Test / UAT     | 2           | Internal | Internal (2Gi) |
+| `values-prod.yaml` | Production     | 3 (HPA 3–6) | External | External       |
 
 ## Examples
 
@@ -722,14 +730,14 @@ removed from Secrets and PVCs. This allows `helm uninstall` to delete them norma
 
 ### Credential issuer
 
-| Value | Purpose |
-| --- | --- |
-| `backend.config.credentialIssuerDefaultCode` | `credential-issuer-noop` (default) or `aps-credential-issuer-v3` |
-| `backend.credentialIssuer.apsCredentialIssuerV3.apiBaseUrl` | Directory API URL including `/ds/api/v3` |
-| `backend.credentialIssuer.apsCredentialIssuerV3.gatewayId` | Gateway ID; required with APS |
+| Value                                                             | Purpose                                                             |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `backend.config.credentialIssuerDefaultCode`                      | `credential-issuer-noop` (default) or `aps-credential-issuer-v3`    |
+| `backend.credentialIssuer.apsCredentialIssuerV3.apiBaseUrl`       | Directory API URL including `/ds/api/v3`                            |
+| `backend.credentialIssuer.apsCredentialIssuerV3.gatewayId`        | Gateway ID; required with APS                                       |
 | `backend.credentialIssuer.apsCredentialIssuerV3.environmentAppId` | Product environment appId, not the product appId; required with APS |
-| `backend.credentialIssuer.apsCredentialIssuerV3.tokenUrl` | Service-account token endpoint |
-| `backend.credentialIssuer.apsCredentialIssuerV3.timeoutMs` | Shared operation deadline in milliseconds |
+| `backend.credentialIssuer.apsCredentialIssuerV3.tokenUrl`         | Service-account token endpoint                                      |
+| `backend.credentialIssuer.apsCredentialIssuerV3.timeoutMs`        | Shared operation deadline in milliseconds                           |
 
 When APS is selected with Vault enabled, the backend sources only `PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_ID`
 and `PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_SECRET` from Vault. A missing key keeps the backend pod
@@ -758,14 +766,14 @@ values file and add `PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_ID` and
 
 ### Integration API gateway
 
-| Value | Environment variable | Purpose |
-| --- | --- | --- |
-| `backend.service.integrationPort` | `INTEGRATION_PORT` | Integration API listener (default 4001); the Route and router NetworkPolicy cover only `backend.service.port` |
-| `backend.integrationGateway.issuer` | `INTEGRATION_GATEWAY_ISSUER` | APS upstream JWT issuer |
-| `backend.integrationGateway.jwksUri` | `INTEGRATION_GATEWAY_JWKS_URI` | APS upstream JWT signing keys |
-| `backend.integrationGateway.audience` | `INTEGRATION_GATEWAY_AUDIENCE` | The protected Kong service name; defaults to `<release>-integrations-v2` |
-| `backend.integrationGateway.clientIdClaim` | `INTEGRATION_GATEWAY_CLIENT_ID_CLAIM` | `consumername` (default) or `consumerid` |
-| `backend.integrationGateway.publicUrl` | `INTEGRATION_API_PUBLIC_URL` | Gateway URL consumers call; the published spec's server, shown with API keys. The gateway job publishes on its host |
+| Value                                      | Environment variable                  | Purpose                                                                                                             |
+| ------------------------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `backend.service.integrationPort`          | `INTEGRATION_PORT`                    | Integration API listener (default 4001); the Route and router NetworkPolicy cover only `backend.service.port`       |
+| `backend.integrationGateway.issuer`        | `INTEGRATION_GATEWAY_ISSUER`          | APS upstream JWT issuer                                                                                             |
+| `backend.integrationGateway.jwksUri`       | `INTEGRATION_GATEWAY_JWKS_URI`        | APS upstream JWT signing keys                                                                                       |
+| `backend.integrationGateway.audience`      | `INTEGRATION_GATEWAY_AUDIENCE`        | The protected Kong service name; defaults to `<release>-integrations-v2`                                            |
+| `backend.integrationGateway.clientIdClaim` | `INTEGRATION_GATEWAY_CLIENT_ID_CLAIM` | `consumername` (default) or `consumerid`                                                                            |
+| `backend.integrationGateway.publicUrl`     | `INTEGRATION_API_PUBLIC_URL`          | Gateway URL consumers call; the published spec's server, shown with API keys. The gateway job publishes on its host |
 
 These values are rendered as templates: `values-pr.yaml` builds its `publicUrl` from
 `global.prNumber`. Empty issuer, JWKS URI or audience leaves integration authentication off: `/me`

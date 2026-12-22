@@ -19,7 +19,13 @@ import { CONFIRMATION_DRAWER_ID } from '../constants';
 import type { ConfirmationScreenAvailability } from '../data/useConfirmationScreenAvailable';
 import ConfirmationSettingControls from './ConfirmationSettingControls';
 
-const OFF: ConfirmationSettings = { allowSubmitterEmailCopy: false, showConfirmationId: false };
+const OFF: ConfirmationSettings = {
+  allowSubmitterEmailCopy: false,
+  showConfirmationId: false,
+  showSubmissionAnswers: false,
+  allowSubmitterPrint: false,
+  allowSubmissionUrlSharing: false,
+};
 
 const sameSettings = (a: ConfirmationSettings, b: ConfirmationSettings): boolean =>
   CONFIRMATION_SETTINGS.every((setting) => a[setting] === b[setting]);

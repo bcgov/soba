@@ -22,12 +22,15 @@ jest.mock('../../../../src/core/api/access/service', () => ({
     get: jest.fn(),
     add: jest.fn(),
     setGroups: jest.fn(),
+    setRole: jest.fn(),
     remove: jest.fn(),
   },
 }));
 
+import { ApiErrorCodes } from '@soba/lib';
 import { accessRouter } from '../../../../src/core/api/access';
 import { accessApiService } from '../../../../src/core/api/access/service';
+import { ConflictError, ForbiddenError } from '../../../../src/core/errors';
 import { coreErrorHandler } from '../../../../src/core/middleware/errorHandler';
 
 const WORKSPACE = '01a0dc24-1f2e-7a3b-8c4d-5e6f7a8b9c0d';
@@ -50,6 +53,7 @@ describe('workspace access routes', () => {
     service.get.mockResolvedValue({ membershipId: 'm-1' } as never);
     service.add.mockResolvedValue({ membershipId: 'm-1' } as never);
     service.setGroups.mockResolvedValue({ membershipId: 'm-1' } as never);
+    service.setRole.mockResolvedValue({ membershipId: 'm-1' } as never);
     service.remove.mockResolvedValue(undefined);
   });
 
@@ -75,9 +79,20 @@ describe('workspace access routes', () => {
     );
   });
 
+  it('passes the user ids filter', async () => {
+    await request(app).get(`${MEMBERS}?include=all&userIds=${USER_ID},${GROUP_ID}`);
+    expect(service.list).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ userIds: `${USER_ID},${GROUP_ID}` }),
+    );
+  });
+
   it.each([
     ['an unknown include', 'include=none'],
     ['an undeclared sort', 'sort=email:asc'],
+    ['a user id that is not a uuid', `userIds=${USER_ID},nope`],
+    ['an empty user ids filter', 'userIds='],
+    ['over 100 user ids', `userIds=${Array.from({ length: 101 }, () => USER_ID).join(',')}`],
   ])('rejects %s on the list', async (_label, query) => {
     expect((await request(app).get(`${MEMBERS}?${query}`)).status).toBe(400);
     expect(service.list).not.toHaveBeenCalled();
@@ -93,10 +108,13 @@ describe('workspace access routes', () => {
       request(app)
         .put(`${MEMBER}/groups`)
         .send({ groupIds: [GROUP_ID] }),
+      request(app).put(`${MEMBER}/role`).send({ role: 'viewer' }),
       request(app).delete(MEMBER),
     ];
     for (const call of calls) {
-      expect((await call.set('x-test-role', role)).status).toBe(403);
+      const res = await call.set('x-test-role', role);
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe(ApiErrorCodes.workspace_manage_denied);
     }
     for (const fn of Object.values(service)) expect(fn).not.toHaveBeenCalled();
   });
@@ -114,13 +132,42 @@ describe('workspace access routes', () => {
     expect(service.add).toHaveBeenCalledWith(expect.anything(), {
       userId: USER_ID,
       groupIds: [GROUP_ID],
+      role: 'viewer',
+    });
+  });
+
+  it.each(['owner', 'admin', 'viewer'])('adds with the role %s', async (role) => {
+    const res = await request(app)
+      .post(MEMBERS)
+      .send({ userId: USER_ID, groupIds: [GROUP_ID], role });
+    expect(res.status).toBe(201);
+    expect(service.add).toHaveBeenCalledWith(expect.anything(), {
+      userId: USER_ID,
+      groupIds: [GROUP_ID],
+      role,
     });
   });
 
   it.each([
-    ['no groups', { userId: USER_ID, groupIds: [] }],
+    ['groups left out', { userId: USER_ID, role: 'admin' }],
+    ['no groups', { userId: USER_ID, groupIds: [], role: 'admin' }],
+  ])('adds with a role and %s, in no group', async (_label, body) => {
+    expect((await request(app).post(MEMBERS).send(body)).status).toBe(201);
+    expect(service.add).toHaveBeenCalledWith(expect.anything(), {
+      userId: USER_ID,
+      groupIds: [],
+      role: 'admin',
+    });
+  });
+
+  it.each([
     ['a group id that is not a uuid', { userId: USER_ID, groupIds: ['grp-1'] }],
     ['no user', { groupIds: [GROUP_ID] }],
+    [
+      'the member role, which is not assignable',
+      { userId: USER_ID, groupIds: [GROUP_ID], role: 'member' },
+    ],
+    ['an unknown role', { userId: USER_ID, groupIds: [GROUP_ID], role: 'superuser' }],
   ])('rejects an add with %s', async (_label, body) => {
     expect((await request(app).post(MEMBERS).send(body)).status).toBe(400);
     expect(service.add).not.toHaveBeenCalled();
@@ -132,6 +179,60 @@ describe('workspace access routes', () => {
       .send({ groupIds: [GROUP_ID] });
     expect(res.status).toBe(200);
     expect(service.setGroups).toHaveBeenCalledWith(expect.anything(), 'm-1', [GROUP_ID]);
+  });
+
+  it('takes a member out of every group with an empty list', async () => {
+    const res = await request(app).put(`${MEMBER}/groups`).send({ groupIds: [] });
+    expect(res.status).toBe(200);
+    expect(service.setGroups).toHaveBeenCalledWith(expect.anything(), 'm-1', []);
+  });
+
+  it('rejects a group set with no list', async () => {
+    expect((await request(app).put(`${MEMBER}/groups`).send({})).status).toBe(400);
+    expect(service.setGroups).not.toHaveBeenCalled();
+  });
+
+  it.each(['owner', 'admin', 'viewer'])("sets a member's role to %s", async (role) => {
+    const res = await request(app).put(`${MEMBER}/role`).send({ role });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ membershipId: 'm-1' });
+    expect(service.setRole).toHaveBeenCalledWith(expect.anything(), 'm-1', role);
+  });
+
+  it.each([
+    ['no role', {}],
+    ['the member role, which is not assignable', { role: 'member' }],
+    ['an unknown role', { role: 'superuser' }],
+  ])('rejects a role change with %s', async (_label, body) => {
+    expect((await request(app).put(`${MEMBER}/role`).send(body)).status).toBe(400);
+    expect(service.setRole).not.toHaveBeenCalled();
+  });
+
+  // The rule is decided under the workspace lock, in the repo; the routes pass its refusals on.
+  it.each([
+    [
+      ApiErrorCodes.owner_role_denied,
+      new ForbiddenError('x', ApiErrorCodes.owner_role_denied),
+      403,
+    ],
+    [ApiErrorCodes.member_protected, new ConflictError('x', ApiErrorCodes.member_protected), 409],
+    [ApiErrorCodes.last_owner, new ConflictError('x', ApiErrorCodes.last_owner), 409],
+  ])('answers a %s refusal from the service with its status', async (_code, error, status) => {
+    service.setRole.mockRejectedValue(error);
+    service.add.mockRejectedValue(error);
+    service.remove.mockRejectedValue(error);
+    const calls = [
+      request(app).put(`${MEMBER}/role`).send({ role: 'owner' }),
+      request(app)
+        .post(MEMBERS)
+        .send({ userId: USER_ID, groupIds: [GROUP_ID], role: 'owner' }),
+      request(app).delete(MEMBER),
+    ];
+    for (const call of calls) {
+      const res = await call;
+      expect(res.status).toBe(status);
+      expect(res.body.code).toBe(error.code);
+    }
   });
 
   it('removes a member with no body', async () => {

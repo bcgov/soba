@@ -27,7 +27,7 @@ vi.mock('@/src/features/formio-v5/data/uploadToken', () => ({ uploadToken: vi.fn
 vi.mock('@formio/js', () => ({
   Formio: { use: vi.fn(), Providers: { addProvider: h.addProvider } },
 }));
-vi.mock('formio-components@0.0.4', () => ({
+vi.mock('formio-components@0.0.5', () => ({
   default: {},
   createChefsProvider: (config: ProviderConfig) => {
     h.config = config;

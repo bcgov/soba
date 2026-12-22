@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNotificationStore } from '@/lib/hooks/useNotificationStore';
 import type { WriteOutcome } from '@/src/shared/api/dataContracts';
 import { apiErrorMessage } from '@/src/shared/api/dataError';
@@ -73,13 +73,13 @@ export interface AddPickedOps {
 /**
  * The people picked in user search to add somewhere, and adding them. Someone who has never signed
  * in has no user; adding them makes one from the directory, which needs the directory's guid for
- * them.
+ * them. From then on `picked` gives them that user, as for someone who has signed in.
  */
 export function usePickedPeople(dict: Dictionary, scope: UserSearchScope) {
   const { addNotification } = useNotificationStore();
   const userWriter = useUserFromSearchWriter(scope);
 
-  const [picked, setPicked] = useState<UserSearchUser[]>([]);
+  const [pickedAsFound, setPickedAsFound] = useState<UserSearchUser[]>([]);
   /** Users made for picked people, so trying again after a failed add only adds. */
   const [madeIds, setMadeIds] = useState<Record<string, string>>({});
   /**
@@ -88,7 +88,15 @@ export function usePickedPeople(dict: Dictionary, scope: UserSearchScope) {
    */
   const [addedPeople, setAddedPeople] = useState<Record<string, AddedPerson>>({});
 
-  const notSignedIn = picked.filter((person) => !(person.sobaUserId ?? madeIds[personKey(person)]));
+  const picked = useMemo(
+    () =>
+      pickedAsFound.map((person) => {
+        const made = madeIds[personKey(person)];
+        return person.sobaUserId || !made ? person : { ...person, sobaUserId: made };
+      }),
+    [pickedAsFound, madeIds],
+  );
+  const notSignedIn = picked.filter((person) => !person.sobaUserId);
   const withGuid = notSignedIn.filter((person) => person.guid);
   const withoutGuid = notSignedIn.filter((person) => !person.guid);
   const tooManyPicked = picked.length > MAX_PEOPLE_PER_ADD;
@@ -116,22 +124,24 @@ export function usePickedPeople(dict: Dictionary, scope: UserSearchScope) {
   };
 
   /**
-   * Saves each picked person not already saved in `groupIds`, in batches, and refreshes once at
-   * the end. Each person is saved on their own, so one refusal leaves the others saved.
+   * Saves each of `people` (by default everyone picked) not already saved in `groupIds`, in
+   * batches, and refreshes once at the end. Each person is saved on their own, so one refusal
+   * leaves the others saved.
    *
-   * @returns whether every picked person is now saved without failures.
+   * @returns whether every one of them is now saved without failures.
    */
   const addPicked = async (
     token: string,
     groupIds: string[],
     ops: AddPickedOps,
     text: AddPickedTexts,
+    people: readonly UserSearchUser[] = picked,
   ) => {
     const made = { ...madeIds };
     const added = { ...addedPeople };
     const failures: { person: UserSearchUser; err: unknown }[] = [];
     // Someone already added in the groups checked has nothing left to save.
-    const toSave = picked.filter((person) => {
+    const toSave = people.filter((person) => {
       const earlier = added[personKey(person)];
       if (!earlier) return true;
       if (ops.additive) return groupIds.some((id) => !earlier.groupIds.includes(id));
@@ -199,5 +209,13 @@ export function usePickedPeople(dict: Dictionary, scope: UserSearchScope) {
     return failures.length === 0;
   };
 
-  return { picked, setPicked, withGuid, withoutGuid, tooManyPicked, severalPicked, addPicked };
+  return {
+    picked,
+    setPicked: setPickedAsFound,
+    withGuid,
+    withoutGuid,
+    tooManyPicked,
+    severalPicked,
+    addPicked,
+  };
 }

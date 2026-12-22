@@ -24,7 +24,6 @@ import {
   WorkspaceGroupMembershipStatus,
   WorkspaceGroupRoleStatus,
   WorkspaceGroupStatus,
-  WorkspaceMembershipRole,
   WorkspaceMembershipStatus,
 } from '../codes';
 import { ConflictError, NotFoundError, ValidationError } from '../../errors';
@@ -34,7 +33,6 @@ import {
   LAST_FORM_ADMIN,
   MEMBER_IN_GROUP,
   MEMBERSHIP_NOT_ACTIVE,
-  OWNER_FORM_ADMIN_PROTECTED,
 } from '../../messages';
 import { lockRolesForWorkspace } from './roleRepo';
 
@@ -527,7 +525,7 @@ export const addGroupMember = (args: {
 
 /**
  * Removes a member from a group by its row id; false when it wasn't present. Refuses to take the
- * workspace owner or the last active user member out of Form administrators.
+ * last active user member out of Form administrators.
  */
 export const removeGroupMember = (args: {
   workspaceId: string;
@@ -542,13 +540,8 @@ export const removeGroupMember = (args: {
           membershipId: workspaceGroupMemberships.workspaceMembershipId,
           memberKind: workspaceGroupMemberships.memberKind,
           status: workspaceGroupMemberships.status,
-          role: workspaceMemberships.role,
         })
         .from(workspaceGroupMemberships)
-        .leftJoin(
-          workspaceMemberships,
-          eq(workspaceMemberships.id, workspaceGroupMemberships.workspaceMembershipId),
-        )
         .where(
           and(
             eq(workspaceGroupMemberships.id, args.memberId),
@@ -560,12 +553,6 @@ export const removeGroupMember = (args: {
         member.memberKind === GroupMemberKind.user &&
         member.status === WorkspaceGroupMembershipStatus.active
       ) {
-        if (member.role === WorkspaceMembershipRole.owner) {
-          throw new ConflictError(
-            OWNER_FORM_ADMIN_PROTECTED,
-            ApiErrorCodes.owner_form_admin_protected,
-          );
-        }
         await assertFormAdminsKeepMember(tx, formAdminsId, member.membershipId);
       }
     }

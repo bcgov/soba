@@ -82,9 +82,9 @@ describe('FormPermissionsTab', () => {
     mockApi.listFormPermissions.mockResolvedValue(page([RITA]));
     mockApi.listFormPermissionsGroups.mockResolvedValue({
       items: [
-        { id: 'g-admins', name: 'Form administrators' },
-        { id: 'g-reviewers', name: 'Reviewers' },
-        { id: 'g-submitters', name: 'Form submitters' },
+        { id: 'g-admins', name: 'Form administrators', changeable: true },
+        { id: 'g-reviewers', name: 'Reviewers', changeable: true },
+        { id: 'g-submitters', name: 'Form submitters', changeable: true },
       ],
       truncated: false,
     });
@@ -131,8 +131,7 @@ describe('FormPermissionsTab', () => {
     const view = renderTab();
     await screen.findByText('Rita Reviewer');
 
-    await user.type(screen.getByRole('textbox', { name: /search/i }), 'submission_read');
-    await user.click(screen.getByTestId('search-form-permissions-button'));
+    await user.type(screen.getByRole('textbox', { name: /search/i }), 'submission_read{Enter}');
     // The stand-in search params do not see the URL the list wrote until a render.
     await view.rerender();
 

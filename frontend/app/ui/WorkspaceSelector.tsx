@@ -12,11 +12,9 @@ export function WorkspaceSelector({
   size = 'small',
   allLabel,
   description,
-  className = '',
   isRequired = false,
 }: Readonly<{
   workspaces: WorkspaceSelectorItem[];
-  className?: string;
   selectedWorkspaceId: string | null;
   label: string;
   size?: 'small' | 'medium';
@@ -33,7 +31,6 @@ export function WorkspaceSelector({
       data-testid="workspace-select"
       label={label}
       description={description}
-      className={`mr-2 ${className}`}
       isRequired={isRequired}
       selectedKey={selectedWorkspaceId || (allLabel ? 'all' : null)}
       onSelectionChange={(key) => onChange(key === 'all' ? null : key)}

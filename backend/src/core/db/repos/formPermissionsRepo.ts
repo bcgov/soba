@@ -15,7 +15,9 @@ import {
 import { unionAll } from 'drizzle-orm/pg-core';
 import {
   ApiErrorCodes,
+  canChangeFormGroup,
   FORM_PERMISSIONS_SORT_FIELDS,
+  GuardedGroupPermissions,
   type FormGroupSource,
   type SortLocale,
   type SortToken,
@@ -45,8 +47,8 @@ import {
   WorkspaceMembershipStatus,
   type FormGroupOverrideEffectCode,
 } from '../codes';
-import { ConflictError } from '../../errors';
-import { FORM_ADMIN_REQUIRED, OWNER_FORM_ADMIN_PROTECTED } from '../../messages';
+import { ConflictError, ForbiddenError } from '../../errors';
+import { FORM_ADMIN_REQUIRED, GUARDED_GROUP_DENIED } from '../../messages';
 import {
   activeGroup,
   activeOverrideMember,
@@ -325,15 +327,31 @@ export const getFormPermissionsMember = async (
   return member ?? null;
 };
 
+/** The groups among `groupIds` whose active roles grant a permission in GuardedGroupPermissions. */
+const guardedGroupsAmong = async (executor: DbOrTx, groupIds: string[]): Promise<Set<string>> => {
+  if (!groupIds.length) return new Set();
+  const rows = await withRolePermissions(
+    executor.selectDistinct({ groupId: workspaceGroups.id }).from(workspaceGroups).$dynamic(),
+    workspaceGroups.id,
+  ).where(
+    and(
+      inArray(workspaceGroups.id, groupIds),
+      inArray(rolePermissions.permissionCode, [...GuardedGroupPermissions]),
+    ),
+  );
+  return new Set(rows.map((row) => row.groupId));
+};
+
 /**
  * The workspace's active groups by name, up to `limit`, for choosing a member's groups on a form.
- * `truncated` when there are more.
+ * `guarded`: the group's roles grant a permission in GuardedGroupPermissions. `truncated` when
+ * there are more.
  */
 export const listFormGroupChoices = async (
   workspaceId: string,
   limit: number,
   locale: SortLocale,
-): Promise<{ items: { id: string; name: string }[]; truncated: boolean }> => {
+): Promise<{ items: { id: string; name: string; guarded: boolean }[]; truncated: boolean }> => {
   const rows = await db
     .select({ id: workspaceGroups.id, name: workspaceGroups.name })
     .from(workspaceGroups)
@@ -345,7 +363,29 @@ export const listFormGroupChoices = async (
     )
     .orderBy(asc(collated(workspaceGroups.name, locale)), asc(workspaceGroups.id))
     .limit(limit + 1);
-  return { items: rows.slice(0, limit), truncated: rows.length > limit };
+  const items = rows.slice(0, limit);
+  const guarded = await guardedGroupsAmong(
+    db,
+    items.map((row) => row.id),
+  );
+  return {
+    items: items.map((row) => ({ ...row, guarded: guarded.has(row.id) })),
+    truncated: rows.length > limit,
+  };
+};
+
+/** Refuses with 403 when the caller may not change one of `groupIds` (canChangeFormGroup). */
+const assertMayChangeGroups = async (
+  tx: Tx,
+  groupIds: string[],
+  callerPermissions: ReadonlySet<string>,
+): Promise<void> => {
+  // A form administrator may change any group, so only others need the groups' grants read.
+  if (canChangeFormGroup(callerPermissions, true)) return;
+  const guarded = await guardedGroupsAmong(tx, groupIds);
+  if (groupIds.some((id) => !canChangeFormGroup(callerPermissions, guarded.has(id)))) {
+    throw new ForbiddenError(GUARDED_GROUP_DENIED, ApiErrorCodes.guarded_group_denied);
+  }
 };
 
 interface FormGroupChangesArgs extends FormRef {
@@ -353,6 +393,8 @@ interface FormGroupChangesArgs extends FormRef {
   add: string[];
   remove: string[];
   displayLabel: string | null;
+  /** The caller's permission codes on the form. */
+  callerPermissions: ReadonlySet<string>;
 }
 
 /**
@@ -360,12 +402,14 @@ interface FormGroupChangesArgs extends FormRef {
  * named in `add` or `remove`. For a group in `add`: clears any `remove` override if the member is
  * in the workspace group, otherwise writes an `add` override. For a group in `remove`: writes a
  * `remove` override if the member is in the workspace group, otherwise clears any `add` override.
+ * Refuses a group the caller may not change, even when the member's place in it would not change.
  */
 const applyFormGroupChanges = async (tx: Tx, args: FormGroupChangesArgs): Promise<void> => {
   const toAdd = new Set(args.add);
   const toRemove = new Set(args.remove);
   const touched = await lockActiveGroups(tx, args.workspaceId, [...toAdd, ...toRemove]);
   if (!touched.length) return;
+  await assertMayChangeGroups(tx, touched, args.callerPermissions);
 
   const workspaceRows = await tx
     .select({ groupId: workspaceGroups.id })
@@ -464,32 +508,15 @@ const keepingSignedInFormAdmin = async (
 
 /**
  * Adds and removes groups for an active member on the form, on that form only, leaving unlisted
- * groups as they are. Refuses to remove the workspace owner from Form administrators, or to leave
- * the form without a form administrator who has signed in.
+ * groups as they are. Refuses a group the caller may not change, and to leave the form without a
+ * form administrator who has signed in.
  */
-export const patchFormMemberGroups = (
-  args: FormRef & {
-    membershipId: string;
-    add: string[];
-    remove: string[];
-    displayLabel: string | null;
-  },
-): Promise<void> =>
+export const patchFormMemberGroups = (args: FormGroupChangesArgs): Promise<void> =>
   db.transaction(async (tx) => {
-    const membership = await lockActiveMembership(tx, args.workspaceId, args.membershipId);
+    await lockActiveMembership(tx, args.workspaceId, args.membershipId);
     if (!args.add.length && !args.remove.length) return;
     if (args.remove.length) {
-      const formAdminsId = await lockFormAdmins(tx, args.workspaceId);
-      if (
-        membership.role === WorkspaceMembershipRole.owner &&
-        formAdminsId &&
-        args.remove.includes(formAdminsId)
-      ) {
-        throw new ConflictError(
-          OWNER_FORM_ADMIN_PROTECTED,
-          ApiErrorCodes.owner_form_admin_protected,
-        );
-      }
+      await lockFormAdmins(tx, args.workspaceId);
       await keepingSignedInFormAdmin(tx, args, () => applyFormGroupChanges(tx, args));
       return;
     }
@@ -499,8 +526,9 @@ export const patchFormMemberGroups = (
 /**
  * Puts the user in `groupIds` on the form, on that form only, keeping the groups they already have
  * there. A user who has no membership in the workspace joins as a viewer in no workspace group,
- * which gives them nothing on any other form. Refuses an inactive workspace membership so form
- * administrators cannot undo a workspace manager's removal. Returns the membership id.
+ * which gives them nothing on any other form. Refuses an inactive workspace membership so the tab
+ * cannot undo a workspace manager's removal, and a group the caller may not change.
+ * Returns the membership id.
  */
 export const addFormMember = (
   args: FormRef & {
@@ -508,6 +536,7 @@ export const addFormMember = (
     groupIds: string[];
     actorId: string;
     displayLabel: string | null;
+    callerPermissions: ReadonlySet<string>;
   },
 ): Promise<string> =>
   db.transaction(async (tx) => {

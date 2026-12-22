@@ -6,7 +6,7 @@ import { Provider } from 'react-redux';
 import { SWRConfig } from 'swr';
 import en from '@/dictionaries/en.json';
 import type { Dictionary } from '@/src/types/dictionary';
-import type { FormConfirmationSettings } from '@/src/types/formSettings';
+import type { ConfirmationSettings, FormConfirmationSettings } from '@/src/types/formSettings';
 import { ApiError } from '@/src/shared/api/sobaHelpers';
 
 const {
@@ -64,8 +64,16 @@ const input = (testId: string) =>
 const saveButton = () => screen.getByTestId('form-settings-confirmation-screen-save');
 
 const EVERYTHING: ConfirmationScreenAvailability = {
-  settings: { allowSubmitterEmailCopy: true, showConfirmationId: true },
+  enabled: true,
   notifications: true,
+};
+
+const SETTINGS: ConfirmationSettings = {
+  showConfirmationId: true,
+  allowSubmitterEmailCopy: true,
+  showSubmissionAnswers: false,
+  allowSubmitterPrint: false,
+  allowSubmissionUrlSharing: false,
 };
 
 beforeEach(() => {
@@ -84,7 +92,7 @@ describe('WorkspaceConfirmationDrawer', () => {
 
   it('shows the saved setting under the Confirmation Screen card', async () => {
     mockGetWorkspaceSettings.mockResolvedValue({
-      values: { allowSubmitterEmailCopy: true, showConfirmationId: true },
+      values: SETTINGS,
       version: 3,
     });
     renderDrawer();
@@ -98,11 +106,11 @@ describe('WorkspaceConfirmationDrawer', () => {
   it('keeps Save off until something changes, then saves with the version read', async () => {
     const user = userEvent.setup();
     mockGetWorkspaceSettings.mockResolvedValue({
-      values: { allowSubmitterEmailCopy: true, showConfirmationId: true },
+      values: SETTINGS,
       version: 3,
     });
     mockSetWorkspaceSettings.mockResolvedValue({
-      values: { allowSubmitterEmailCopy: false, showConfirmationId: true },
+      values: { ...SETTINGS, allowSubmitterEmailCopy: false },
       version: 4,
     });
     renderDrawer();
@@ -114,7 +122,7 @@ describe('WorkspaceConfirmationDrawer', () => {
 
     await waitFor(() =>
       expect(mockSetWorkspaceSettings).toHaveBeenCalledWith('token', 'ws1', 'confirmation', {
-        values: { allowSubmitterEmailCopy: false, showConfirmationId: true },
+        values: { ...SETTINGS, allowSubmitterEmailCopy: false },
         version: 3,
       }),
     );
@@ -127,7 +135,7 @@ describe('WorkspaceConfirmationDrawer', () => {
   it('turns Save off again when the change is undone', async () => {
     const user = userEvent.setup();
     mockGetWorkspaceSettings.mockResolvedValue({
-      values: { allowSubmitterEmailCopy: true, showConfirmationId: true },
+      values: SETTINGS,
       version: 3,
     });
     renderDrawer();
@@ -142,7 +150,7 @@ describe('WorkspaceConfirmationDrawer', () => {
   it('says someone else saved first, and drops the stale edit', async () => {
     const user = userEvent.setup();
     mockGetWorkspaceSettings.mockResolvedValue({
-      values: { allowSubmitterEmailCopy: true, showConfirmationId: true },
+      values: SETTINGS,
       version: 3,
     });
     mockSetWorkspaceSettings.mockRejectedValue(new ApiError('changed', 409));
@@ -161,23 +169,38 @@ describe('WorkspaceConfirmationDrawer', () => {
     await waitFor(() => expect(allow()).toBeChecked());
   });
 
-  it('shows only the settings whose features are available', async () => {
+  it('renders all five confirmation settings', async () => {
     mockGetWorkspaceSettings.mockResolvedValue({
-      values: { allowSubmitterEmailCopy: true, showConfirmationId: true },
+      values: SETTINGS,
       version: 3,
     });
-    renderDrawer({
-      ...EVERYTHING,
-      settings: { ...EVERYTHING.settings, allowSubmitterEmailCopy: false },
-    });
-    await waitFor(() => expect(input('workspace-confirmation-show-confirmation-id')).toBeEnabled());
+
+    renderDrawer();
+
+    await waitFor(() => expect(allow()).toBeEnabled());
+
+    const controls = [
+      'show-confirmation-id',
+      'show-submission-answers',
+      'allow-email-copy',
+      'allow-print',
+      'allow-submission-url-sharing',
+    ];
+
+    for (const control of controls) {
+      expect(screen.getByTestId(`workspace-confirmation-${control}`)).toBeInTheDocument();
+    }
+
     expect(screen.getByText(t.showConfirmationIdHelp)).toBeInTheDocument();
-    expect(screen.queryByTestId('workspace-confirmation-allow-email-copy')).not.toBeInTheDocument();
+    expect(screen.getByText(t.showSubmissionAnswersHelp)).toBeInTheDocument();
+    expect(screen.getByText(t.allowEmailCopyHelp)).toBeInTheDocument();
+    expect(screen.getByText(t.allowSubmitterPrintHelp)).toBeInTheDocument();
+    expect(screen.getByText(t.allowSubmissionUrlSharingHelp)).toBeInTheDocument();
   });
 
   it('says copies are not sent while notifications are off', async () => {
     mockGetWorkspaceSettings.mockResolvedValue({
-      values: { allowSubmitterEmailCopy: true, showConfirmationId: true },
+      values: SETTINGS,
       version: 3,
     });
     renderDrawer({ ...EVERYTHING, notifications: false });
@@ -191,11 +214,11 @@ describe('WorkspaceConfirmationDrawer', () => {
   it('saves every setting, with the one changed', async () => {
     const user = userEvent.setup();
     mockGetWorkspaceSettings.mockResolvedValue({
-      values: { allowSubmitterEmailCopy: true, showConfirmationId: true },
+      values: SETTINGS,
       version: 3,
     });
     mockSetWorkspaceSettings.mockResolvedValue({
-      values: { allowSubmitterEmailCopy: true, showConfirmationId: false },
+      values: { ...SETTINGS, showConfirmationId: false },
       version: 4,
     });
     renderDrawer();
@@ -206,7 +229,7 @@ describe('WorkspaceConfirmationDrawer', () => {
 
     await waitFor(() =>
       expect(mockSetWorkspaceSettings).toHaveBeenCalledWith('token', 'ws1', 'confirmation', {
-        values: { allowSubmitterEmailCopy: true, showConfirmationId: false },
+        values: { ...SETTINGS, showConfirmationId: false },
         version: 3,
       }),
     );
@@ -220,6 +243,53 @@ describe('WorkspaceConfirmationDrawer', () => {
     );
     expect(allow()).toBeDisabled();
   });
+
+  it.each([
+    ['show-confirmation-id', 'showConfirmationId'],
+    ['show-submission-answers', 'showSubmissionAnswers'],
+    ['allow-email-copy', 'allowSubmitterEmailCopy'],
+    ['allow-print', 'allowSubmitterPrint'],
+    ['allow-submission-url-sharing', 'allowSubmissionUrlSharing'],
+  ] as const)('saves %s when toggled', async (testId, setting) => {
+    const user = userEvent.setup();
+
+    mockGetWorkspaceSettings.mockResolvedValue({
+      values: SETTINGS,
+      version: 3,
+    });
+
+    mockSetWorkspaceSettings.mockResolvedValue({
+      values: {
+        ...SETTINGS,
+        [setting]: !SETTINGS[setting],
+      },
+      version: 4,
+    });
+
+    renderDrawer();
+
+    const checkbox = input(`workspace-confirmation-${testId}`);
+
+    await waitFor(() => expect(checkbox).toBeEnabled());
+
+    expect(checkbox.checked).toBe(SETTINGS[setting]);
+
+    await user.click(checkbox);
+
+    expect(checkbox.checked).toBe(!SETTINGS[setting]);
+
+    await user.click(saveButton());
+
+    await waitFor(() =>
+      expect(mockSetWorkspaceSettings).toHaveBeenCalledWith('token', 'ws1', 'confirmation', {
+        values: {
+          ...SETTINGS,
+          [setting]: !SETTINGS[setting],
+        },
+        version: 3,
+      }),
+    );
+  });
 });
 
 describe('FormConfirmationDrawer', () => {
@@ -228,13 +298,20 @@ describe('FormConfirmationDrawer', () => {
   const renderDrawer = (availability = EVERYTHING) =>
     renderOpen(<FormConfirmationDrawer dict={dict} formId="f1" availability={availability} />);
 
-  const inherited = (allowSubmitterEmailCopy: boolean): FormConfirmationSettings => ({
-    inherit: true,
-    own: null,
-    workspace: { allowSubmitterEmailCopy, showConfirmationId: true },
-    effective: { allowSubmitterEmailCopy, showConfirmationId: true },
-    version: 1,
-  });
+  const inherited = (allowSubmitterEmailCopy: boolean): FormConfirmationSettings => {
+    const values = {
+      ...SETTINGS,
+      allowSubmitterEmailCopy,
+    };
+
+    return {
+      inherit: true,
+      own: null,
+      workspace: values,
+      effective: values,
+      version: 1,
+    };
+  };
 
   it('shows the workspace value read-only while the form inherits', async () => {
     mockGetFormSettings.mockResolvedValue(inherited(true));
@@ -250,9 +327,9 @@ describe('FormConfirmationDrawer', () => {
     mockGetFormSettings.mockResolvedValue(inherited(true));
     mockSetFormSettings.mockResolvedValue({
       inherit: false,
-      own: { allowSubmitterEmailCopy: false, showConfirmationId: true },
-      workspace: { allowSubmitterEmailCopy: true, showConfirmationId: true },
-      effective: { allowSubmitterEmailCopy: false, showConfirmationId: true },
+      own: { ...SETTINGS, allowSubmitterEmailCopy: false },
+      workspace: SETTINGS,
+      effective: { ...SETTINGS, allowSubmitterEmailCopy: false },
       version: 2,
     });
     renderDrawer();
@@ -266,7 +343,7 @@ describe('FormConfirmationDrawer', () => {
     await waitFor(() =>
       expect(mockSetFormSettings).toHaveBeenCalledWith('token', 'f1', 'confirmation', {
         inherit: false,
-        values: { allowSubmitterEmailCopy: false, showConfirmationId: true },
+        values: { ...SETTINGS, allowSubmitterEmailCopy: false },
         version: 1,
       }),
     );
@@ -276,9 +353,9 @@ describe('FormConfirmationDrawer', () => {
     const user = userEvent.setup();
     mockGetFormSettings.mockResolvedValue({
       inherit: false,
-      own: { allowSubmitterEmailCopy: false, showConfirmationId: true },
-      workspace: { allowSubmitterEmailCopy: true, showConfirmationId: true },
-      effective: { allowSubmitterEmailCopy: false, showConfirmationId: true },
+      own: { ...SETTINGS, allowSubmitterEmailCopy: false },
+      workspace: SETTINGS,
+      effective: { ...SETTINGS, allowSubmitterEmailCopy: false },
       version: 2,
     });
     mockSetFormSettings.mockResolvedValue(inherited(true));
@@ -325,5 +402,31 @@ describe('FormConfirmationDrawer', () => {
     expect(await screen.findByTestId('form-confirmation-error')).toHaveTextContent(t.loadError);
     expect(inheritBox()).toBeDisabled();
     expect(allow()).toBeDisabled();
+  });
+
+  it('inherits all five workspace settings', async () => {
+    mockGetFormSettings.mockResolvedValue(inherited(true));
+
+    renderDrawer();
+
+    await waitFor(() => expect(inheritBox()).toBeEnabled());
+
+    expect(inheritBox()).toBeChecked();
+
+    const controls = [
+      ['show-confirmation-id', SETTINGS.showConfirmationId],
+      ['show-submission-answers', SETTINGS.showSubmissionAnswers],
+      ['allow-email-copy', SETTINGS.allowSubmitterEmailCopy],
+      ['allow-print', SETTINGS.allowSubmitterPrint],
+      ['allow-submission-url-sharing', SETTINGS.allowSubmissionUrlSharing],
+    ] as const;
+
+    for (const [testId, expected] of controls) {
+      const checkbox = input(`form-confirmation-${testId}`);
+
+      expect(checkbox).toBeInTheDocument();
+      expect(checkbox.checked).toBe(expected);
+      expect(checkbox).toBeDisabled();
+    }
   });
 });

@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from 'eslint/config';
 import nextVitals from 'eslint-config-next/core-web-vitals';
 import nextTs from 'eslint-config-next/typescript';
+import react from 'eslint-plugin-react';
 import sonarjs from 'eslint-plugin-sonarjs';
 import unicorn from 'eslint-plugin-unicorn';
 import { sonarParityRules, sonarParityTestRules } from '../eslint.sonar-parity.mjs';
@@ -28,6 +29,37 @@ const DESIGN_SYSTEM_PATH = {
   message: 'Server Components cannot import the design system. Use a client wrapper component.',
 };
 
+const reactHookUseState = react.rules['hook-use-state'];
+
+/** The useState patterns SonarCloud's S6754 lets through that react/hook-use-state does not. */
+const sonarAcceptsUseState = (pattern) => {
+  // A value kept from the first render, with no setter.
+  if (pattern.elements.length === 1) return true;
+  const [value, setter] = pattern.elements;
+  if (value?.type !== 'Identifier' || setter?.type !== 'Identifier') return false;
+  if (!setter.name.startsWith('set')) return false;
+  const suffix = setter.name.slice('set'.length);
+  // [Foo, setFoo], and [isReady, setReady].
+  if (suffix === value.name) return true;
+  return (
+    value.name.startsWith('is') &&
+    value.name.length > 'is'.length &&
+    suffix === value.name.slice('is'.length)
+  );
+};
+
+// S6754: react/hook-use-state, without the reports SonarCloud drops.
+const hookUseState = {
+  meta: reactHookUseState.meta,
+  create(context) {
+    const report = (descriptor) => {
+      if (descriptor.node?.type === 'ArrayPattern' && sonarAcceptsUseState(descriptor.node)) return;
+      context.report(descriptor);
+    };
+    return reactHookUseState.create(Object.create(context, { report: { value: report } }));
+  },
+};
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -47,7 +79,7 @@ const eslintConfig = defineConfig([
   {
     files: ['**/*.{ts,tsx,mts}'],
     ignores: TEST_FILES,
-    plugins: { sonarjs, unicorn },
+    plugins: { sonarjs, unicorn, 'sonar-parity': { rules: { 'hook-use-state': hookUseState } } },
     languageOptions: typeInformation,
     rules: {
       ...sonarjs.configs.recommended.rules,
@@ -55,6 +87,8 @@ const eslintConfig = defineConfig([
       'react/no-unused-prop-types': 'error',
       // S6479: a list item's key is not its index.
       'react/no-array-index-key': 'error',
+      // S6754: a useState pair is named [value, setValue].
+      'sonar-parity/hook-use-state': ['error', { allowDestructuredState: true }],
     },
   },
   { files: TEST_FILES, languageOptions: typeInformation, rules: sonarParityTestRules },

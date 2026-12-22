@@ -59,6 +59,22 @@ export const hasAllPermissions = (
 };
 
 /**
+ * The permissions that let their holders change who is in which group on a form. A group whose roles
+ * grant any of them is guarded: only a form administrator puts people in it or takes them out, so no
+ * one else can make themselves or anyone else a form administrator or team manager.
+ */
+export const GuardedGroupPermissions = [Permissions.all, Permissions.team_update] as const;
+
+/**
+ * True when a caller holding `callerPermissions` on a form may put people in a group there or take
+ * them out. `groupGuarded`: the group's roles grant a permission in GuardedGroupPermissions.
+ */
+export const canChangeFormGroup = (
+  callerPermissions: readonly string[] | ReadonlySet<string>,
+  groupGuarded: boolean,
+): boolean => !groupGuarded || hasAllPermissions(callerPermissions, [Permissions.all]);
+
+/**
  * A signed-in caller. The shared public user owns every anonymous submission, so its ownership
  * grants nothing and it has no submissions of its own.
  */

@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { OffsetPageSchema, makeSortEnum } from './pagination';
 import { WORKSPACE_ACCESS_SORT_FIELDS } from '../sort';
+import {
+  ASSIGNABLE_WORKSPACE_ROLES,
+  WORKSPACE_MEMBERSHIP_ROLES,
+  WorkspaceMembershipRole,
+} from '../permissions/workspaceRoles';
 
 export const WorkspaceAccessSortSchema = makeSortEnum(WORKSPACE_ACCESS_SORT_FIELDS);
 export type WorkspaceAccessSort = z.infer<typeof WorkspaceAccessSortSchema>;
@@ -22,8 +27,7 @@ export const WorkspaceAccessMemberSchema = z.object({
   userId: z.string(),
   displayLabel: z.string().nullable(),
   email: z.string().nullable(),
-  /** The workspace membership role: owner, admin, member or viewer. */
-  role: z.string(),
+  role: z.enum(WORKSPACE_MEMBERSHIP_ROLES),
   groups: z.array(WorkspaceAccessGroupSchema),
 });
 export type WorkspaceAccessMember = z.infer<typeof WorkspaceAccessMemberSchema>;
@@ -31,20 +35,32 @@ export type WorkspaceAccessMember = z.infer<typeof WorkspaceAccessMemberSchema>;
 export const ListWorkspaceAccessResponseSchema = z.object({
   items: z.array(WorkspaceAccessMemberSchema),
   page: OffsetPageSchema,
-  filters: z.object({ q: z.string().optional(), include: WorkspaceAccessIncludeSchema }),
+  filters: z.object({
+    q: z.string().optional(),
+    include: WorkspaceAccessIncludeSchema,
+    userIds: z.array(z.string()).optional(),
+  }),
   sort: WorkspaceAccessSortSchema,
 });
 export type ListWorkspaceAccessResponse = z.infer<typeof ListWorkspaceAccessResponseSchema>;
 
-const GroupIdsSchema = z.array(z.uuid().toLowerCase()).min(1).max(500);
+const GroupIdsSchema = z.array(z.uuid().toLowerCase()).max(500);
+
+const AssignableRoleSchema = z.enum(ASSIGNABLE_WORKSPACE_ROLES);
 
 export const AddWorkspaceAccessBodySchema = z.object({
   userId: z.uuid().toLowerCase(),
-  groupIds: GroupIdsSchema,
+  groupIds: GroupIdsSchema.default([]),
+  role: AssignableRoleSchema.default(WorkspaceMembershipRole.viewer),
 });
-export type AddWorkspaceAccessBody = z.infer<typeof AddWorkspaceAccessBodySchema>;
+export type AddWorkspaceAccessBody = z.input<typeof AddWorkspaceAccessBodySchema>;
 
 export const SetWorkspaceAccessGroupsBodySchema = z.object({
   groupIds: GroupIdsSchema,
 });
 export type SetWorkspaceAccessGroupsBody = z.infer<typeof SetWorkspaceAccessGroupsBodySchema>;
+
+export const SetWorkspaceAccessRoleBodySchema = z.object({
+  role: AssignableRoleSchema,
+});
+export type SetWorkspaceAccessRoleBody = z.infer<typeof SetWorkspaceAccessRoleBodySchema>;

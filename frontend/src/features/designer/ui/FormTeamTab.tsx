@@ -7,7 +7,11 @@ import type { TeamMember } from '@/src/types/formTeam';
 import { DataTable, type Column } from '@/src/components/DataTable';
 import { ConfirmModal } from '@/src/components/ConfirmModal';
 import { ListPageSearchField } from '@/src/components/ListPageSearchField';
-import { ListPageToolbar } from '@/src/components/ListPageLayout';
+import {
+  ListPageActions,
+  ListPageToolbar,
+  ResetFiltersButton,
+} from '@/src/components/ListPageLayout';
 import { RowActionButton } from '@/src/components/RowActionButton';
 import { Tag } from '@/src/components/Tag';
 import { useNotificationStore } from '@/lib/hooks/useNotificationStore';
@@ -130,17 +134,20 @@ export default function FormTeamTab({ dict, formId }: Readonly<FormTeamTabProps>
   return (
     <div data-testid="team-list">
       {sampleNotice}
-      <ListPageToolbar align="between">
+      <ListPageToolbar>
         <ListPageSearchField
           value={query.searchInput}
           onChange={query.setSearchInput}
           onSubmit={query.commitSearch}
           testIdPrefix="team"
         />
+        <ResetFiltersButton onPress={query.clear} testId="team-clear-filters" />
         {searchAllowed && (
-          <Button variant="primary" data-testid="team-add-button" onPress={() => setView('add')}>
-            {t.addMember}
-          </Button>
+          <ListPageActions>
+            <Button variant="primary" data-testid="team-add-button" onPress={() => setView('add')}>
+              {t.addMember}
+            </Button>
+          </ListPageActions>
         )}
       </ListPageToolbar>
       <DataTable<TeamMember>

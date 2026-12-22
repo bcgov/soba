@@ -9,11 +9,13 @@ import {
   AddAccessBodySchema,
   ListAccessQuerySchema,
   SetAccessGroupsBodySchema,
+  SetAccessRoleBodySchema,
 } from './schema';
 
 type ListAccessQuery = z.infer<typeof ListAccessQuerySchema>;
 type AddAccessBody = z.infer<typeof AddAccessBodySchema>;
 type SetAccessGroupsBody = z.infer<typeof SetAccessGroupsBodySchema>;
+type SetAccessRoleBody = z.infer<typeof SetAccessRoleBodySchema>;
 type AccessMemberParams = z.infer<typeof AccessMemberParamsSchema>;
 
 export const listAccess = asyncHandler(async (req: Request, res: Response) => {
@@ -42,6 +44,17 @@ export const setAccessGroups = asyncHandler(
       withSortLocale(req),
       req.params.membershipId,
       req.body.groupIds,
+    );
+    res.json(result);
+  },
+);
+
+export const setAccessRole = asyncHandler(
+  async (req: Request<AccessMemberParams, unknown, SetAccessRoleBody>, res: Response) => {
+    const result = await accessApiService.setRole(
+      withSortLocale(req),
+      req.params.membershipId,
+      req.body.role,
     );
     res.json(result);
   },
