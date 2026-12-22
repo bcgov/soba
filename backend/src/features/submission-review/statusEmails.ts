@@ -1,4 +1,8 @@
-import { SubmissionReviewStatuses, type SubmissionReviewStatus } from '@soba/lib';
+import {
+  SUBMISSION_REVIEW_STATUSES,
+  SubmissionReviewStatuses,
+  type SubmissionReviewStatus,
+} from '@soba/lib';
 import { env } from '../../core/config/env';
 import {
   DEFAULT_EMAIL_LANGUAGE,
@@ -74,6 +78,11 @@ const STATUS_EMAILS: Partial<Record<SubmissionReviewStatus, StatusEmail>> = {
 /** The email moving to `status` sends, or undefined when it sends none. */
 export const statusEmailFor = (status: SubmissionReviewStatus): StatusEmail | undefined =>
   STATUS_EMAILS[status];
+
+/** The statuses whose email goes to the submitters. */
+export const SUBMITTER_EMAIL_STATUSES = SUBMISSION_REVIEW_STATUSES.filter(
+  (status) => STATUS_EMAILS[status]?.audience === StatusEmailAudience.submitters,
+);
 
 /** The status email for a submission in both languages, with the comment when it goes in. */
 export const renderStatusEmail = (

@@ -120,6 +120,8 @@ vi.mock('@/lib/slices/keycloakSlice', async (importOriginal) => ({
   signInAfterRefusal: (redirectUri: string) => () => h.signInAfterRefusal(redirectUri),
 }));
 
+vi.mock('@/src/app/routing/useRouteOpens', () => ({ useRouteOpens: () => true }));
+
 vi.mock('@/src/features/formio-v5/useBcgovFileOption', () => ({
   useBcgovFileOption: () => h.files,
 }));
@@ -1554,6 +1556,19 @@ describe('SubmissionFillForm', () => {
       await saveDraft();
       await waitFor(() => expect(h.saveSobaFormSubmission).toHaveBeenCalledTimes(1));
       expect(h.saveSobaFormSubmission.mock.calls[0][0]).toBe('token-2');
+    });
+
+    it('links to the submissions of this form when signed in only', async () => {
+      const rendered = await renderForm();
+      expect(screen.queryByTestId('submission-fill-my-submissions')).toBeNull();
+      rendered.unmount();
+
+      await signIn('token');
+      await renderForm(true);
+      expect(screen.getByTestId('submission-fill-my-submissions')).toHaveAttribute(
+        'href',
+        '/en/my-submissions?mySubmissions.formId=form-1',
+      );
     });
 
     it('never sends a save anonymously for a form mounted signed in', async () => {

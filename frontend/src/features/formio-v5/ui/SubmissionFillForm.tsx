@@ -32,6 +32,7 @@ import { useSubmitterPrint } from '@/src/features/templates/data/useSubmissionPr
 import { printBaseName } from '@/src/features/templates/printFileName';
 import { PrintMarks } from '@/src/features/templates/ui/PrintMarks';
 import { PrintSubmissionButton } from '@/src/features/templates/ui/PrintSubmissionButton';
+import { MyFormSubmissionsLink } from '@/src/features/formio-v5/ui/MyFormSubmissionsLink';
 import { LeaveGuard } from '@/src/components/LeaveGuard';
 import { usePageHeading } from '@/src/components/PageHeader';
 import type {
@@ -66,6 +67,8 @@ export type FillLabels = {
   requestFailed: string;
   formUpdated: string;
   continueUpdated: string;
+  /** The link to the filler's drafts and submissions of this form. */
+  mySubmissions: string;
   version: string;
   errors: Record<ApiErrorCode, string>;
 };
@@ -367,6 +370,11 @@ export function SubmissionFillForm({
     />
   );
 
+  // Signed in only: every anonymous filler shares one user, whose submissions are not theirs.
+  const mySubmissionsLink = signedIn ? (
+    <MyFormSubmissionsLink formId={snapshot.form.id} label={labels.mySubmissions} />
+  ) : null;
+
   return (
     <>
       <LeaveGuard active={edited} />
@@ -445,7 +453,7 @@ export function SubmissionFillForm({
       ) : null}
       {canSaveDraft ? (
         <div
-          className="mb-3 d-flex gap-2 align-items-center d-print-none"
+          className="mb-3 d-flex flex-wrap gap-2 align-items-center d-print-none"
           data-testid="submission-fill-actions"
         >
           <Button
@@ -461,10 +469,16 @@ export function SubmissionFillForm({
           <output className="align-self-center" data-testid="submission-fill-save-status">
             {saveStatusText(saveStatus)}
           </output>
-          <div className="ms-auto">{printButton}</div>
+          <div className="ms-auto d-flex flex-wrap gap-3 align-items-center">
+            {mySubmissionsLink}
+            {printButton}
+          </div>
         </div>
       ) : (
-        <div className="mb-3 d-flex justify-content-end d-print-none">{printButton}</div>
+        <div className="mb-3 d-flex flex-wrap gap-3 align-items-center justify-content-end d-print-none">
+          {mySubmissionsLink}
+          {printButton}
+        </div>
       )}
       <FormioV5FormRenderErrorBoundary
         fallback={

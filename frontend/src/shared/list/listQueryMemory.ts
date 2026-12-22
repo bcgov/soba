@@ -90,7 +90,8 @@ export const FORM_SUBMISSIONS_LIST_QUERY: ListQuerySpec = {
 /** The caller's own submissions in submit mode. */
 export const MY_SUBMISSIONS_LIST_QUERY: ListQuerySpec = {
   resource: 'mySubmissions',
-  filters: ['state'],
+  // The state, and `formId` for the submissions of one form, set by a link from its fill page.
+  filters: ['state', 'formId'],
   sortOptions: sortTokensFor(SUBMISSION_SORT_FIELDS),
   defaultSort: UPDATED_DESC,
 };

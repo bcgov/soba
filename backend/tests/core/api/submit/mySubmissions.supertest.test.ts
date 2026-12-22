@@ -29,6 +29,7 @@ function buildApp(caller: 'signedIn' | 'anonymous') {
   return app;
 }
 
+const FORM_ID = '01a0a276-8dee-71e4-8951-5effdc491be0';
 const MINE = '/api/v1/submit/submissions/mine';
 
 const PAGE = {
@@ -47,7 +48,7 @@ describe('GET /submit/submissions/mine', () => {
   it("lists the caller's own submissions, never a user named in the query", async () => {
     const res = await request(buildApp('signedIn'))
       .get(MINE)
-      .query({ workflowState: 'draft', q: 'tax', userId: 'someone-else' });
+      .query({ workflowState: 'draft', formId: FORM_ID, q: 'tax', userId: 'someone-else' });
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual(PAGE);
@@ -55,6 +56,7 @@ describe('GET /submit/submissions/mine', () => {
       offset: 0,
       limit: 20,
       workflowState: 'draft',
+      formId: FORM_ID,
       q: 'tax',
       sort: 'updatedAt:desc',
       locale: 'en',
@@ -85,6 +87,7 @@ describe('GET /submit/submissions/mine', () => {
   it.each([
     ['an opened state', { workflowState: 'opened' }],
     ['a deleted state', { workflowState: 'deleted' }],
+    ['a form id that is not a UUID', { formId: 'f1' }],
     ['a cursor', { cursor: 'abc' }],
     ['an unknown sort', { sort: 'confirmationCode:asc' }],
   ])('refuses %s', async (_label, params) => {

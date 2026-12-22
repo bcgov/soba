@@ -90,6 +90,9 @@ export const ListMySubmissionsQuerySchema = z
     ...offsetQueryFields,
     cursor: rejectedCursorField,
     workflowState: MySubmissionStateSchema.optional(),
+    formId: z.uuid().optional().openapi({
+      description: "Narrows the caller's own submissions to one form.",
+    }),
     q: searchQueryField.openapi({
       description: 'Matches anywhere in the form name, or a submitted confirmation code.',
     }),

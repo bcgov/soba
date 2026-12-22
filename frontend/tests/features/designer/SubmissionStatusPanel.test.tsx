@@ -6,6 +6,7 @@ import {
   SubmissionReviewStatuses,
   type SubmissionReview,
   type SubmissionReviewUser,
+  type SubmitterEmail,
 } from '@/src/types/submissionReview';
 
 vi.mock('@/app/[lang]/Providers', async () => {
@@ -148,6 +149,72 @@ describe('SubmissionStatusPanel', () => {
     });
     // Typing a sentence is slow under a full-suite run.
   }, 15_000);
+
+  describe('who the submitter email goes to', () => {
+    const TO_GRACE: SubmitterEmail = {
+      statuses: [SubmissionReviewStatuses.revising, SubmissionReviewStatuses.completed],
+      recipients: [GRACE],
+      noEmailReason: null,
+    };
+    const none = (noEmailReason: SubmitterEmail['noEmailReason']): SubmitterEmail => ({
+      ...TO_GRACE,
+      recipients: [],
+      noEmailReason,
+    });
+    const attachBox = () =>
+      within(screen.getByTestId('submission-status-attach-comment')).getByRole('checkbox');
+    const comment = () =>
+      within(screen.getByTestId('submission-status-comment')).getByRole('textbox');
+
+    it.each(['Revising', 'Completed'])('names the submitter for %s', async (move) => {
+      const user = userEvent.setup();
+      render(<SubmissionStatusPanel review={REVIEW} canUpdate submitterEmail={TO_GRACE} />);
+      expect(screen.queryByTestId('submission-status-email')).toBeNull();
+
+      await choose(user, 'submission-status-select', move);
+      expect(screen.getByTestId('submission-status-email')).toHaveTextContent(
+        'An email will be sent to: Grace Hopper (grace@example.com)',
+      );
+      await user.type(comment(), 'Hi');
+      expect(attachBox()).toBeEnabled();
+    });
+
+    it('says nothing of the submitter for a status that does not email them', async () => {
+      const user = userEvent.setup();
+      render(<SubmissionStatusPanel review={REVIEW} canUpdate submitterEmail={TO_GRACE} />);
+      await choose(user, 'submission-status-select', 'Assigned');
+      expect(screen.queryByTestId('submission-status-email')).toBeNull();
+    });
+
+    it.each([
+      ['own_change', 'No email will be sent: you are the submitter'],
+      ['no_address', 'No email will be sent: the submitter has no email address'],
+      ['email_off', 'No email will be sent: email is turned off'],
+    ] as const)('says why no email is sent: %s', async (reason, text) => {
+      const user = userEvent.setup();
+      const onUpdate = vi.fn().mockResolvedValue(true);
+      render(
+        <SubmissionStatusPanel
+          review={REVIEW}
+          canUpdate
+          submitterEmail={none(reason)}
+          onUpdate={onUpdate}
+        />,
+      );
+      // Ticked before the status is chosen, so choosing it has to untick it.
+      await user.type(comment(), 'Hi');
+      await user.click(attachBox());
+      await choose(user, 'submission-status-select', 'Revising');
+
+      expect(screen.getByTestId('submission-status-email')).toHaveTextContent(text);
+      expect(attachBox()).toBeDisabled();
+      expect(attachBox()).not.toBeChecked();
+      await user.click(screen.getByTestId('submission-status-update'));
+      expect(onUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ comment: 'Hi', attachCommentToEmail: false }),
+      );
+    });
+  });
 
   it('warns that ending a revision restores the answers from before it', async () => {
     const user = userEvent.setup();

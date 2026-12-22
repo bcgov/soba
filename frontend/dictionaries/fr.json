@@ -587,7 +587,8 @@
       "readOnly": "Vous pouvez consulter cette soumission, mais vous ne pouvez plus la modifier ni la soumettre.",
       "requestFailed": "La demande n’a pas pu être traitée. Veuillez réessayer.",
       "formUpdated": "Ce formulaire a été mis à jour depuis que vous l’avez ouvert. Vos réponses sont conservées.",
-      "continueUpdated": "Continuer avec le formulaire mis à jour"
+      "continueUpdated": "Continuer avec le formulaire mis à jour",
+      "mySubmissions": "Mes brouillons et soumissions pour ce formulaire"
     }
   },
   "form": {
@@ -894,6 +895,12 @@
       "statusUpdatesOff": "Les changements d'état sont désactivés dans les paramètres d'examen de ce formulaire.",
       "revisingHint": "Les personnes ayant soumis peuvent modifier leurs réponses et leurs fichiers, puis soumettre de nouveau.",
       "endRevisionHint": "Mettre fin à la révision rétablit les réponses d’avant la révision. Les modifications non soumises sont mises de côté.",
+      "submitterEmailTo": "Un courriel sera envoyé à : {recipients}",
+      "noSubmitterEmail": {
+        "own_change": "Aucun courriel ne sera envoyé : vous êtes la personne ayant soumis, et personne ne reçoit de courriel au sujet de son propre changement.",
+        "no_address": "Aucun courriel ne sera envoyé : la personne ayant soumis n’a pas d’adresse courriel au dossier.",
+        "email_off": "Aucun courriel ne sera envoyé : l’envoi de courriels est désactivé."
+      },
       "assignOrUpdate": "Attribuer ou mettre à jour l’état",
       "selectPlaceholder": "Sélectionner",
       "assignTo": "Attribuer à",
@@ -926,6 +933,7 @@
       "editData": "Modifier",
       "cancelEdit": "Annuler",
       "editingNotice": "Vous modifiez les réponses soumises. Le formulaire les vérifie lors de la mise à jour. Les fichiers ne peuvent pas être modifiés ici.",
+      "editHeldForRevision": "La personne ayant soumis révise ces réponses. Vous pourrez les modifier de nouveau lorsque la soumission sera soumise de nouveau ou que la révision prendra fin.",
       "editInvalid": "Certaines réponses ne sont pas valides. Corrigez les champs indiqués, puis mettez à jour.",
       "submit": "Soumettre",
       "dataHistoryTitle": "Historique des données soumises",
@@ -1091,6 +1099,8 @@
     "reviseSuccess": "Votre soumission est ouverte à la révision.",
     "reviseError": "Impossible d’ouvrir cette soumission à la révision.",
     "viewAll": "Voir mes soumissions",
+    "formFilter": "Seuls vos brouillons et soumissions pour {form} sont affichés. Réinitialisez les filtres pour tout afficher.",
+    "formFilterUnnamed": "Seuls vos brouillons et soumissions pour un formulaire sont affichés. Réinitialisez les filtres pour tout afficher.",
     "noCode": "Aucun ID de confirmation pour l’instant"
   },
   "apiErrors": {

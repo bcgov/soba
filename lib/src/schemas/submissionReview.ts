@@ -25,6 +25,7 @@ export const SubmissionReviewSubpaths = {
   notes: '/notes',
   status: '/status',
   reviewers: '/reviewers',
+  submitterEmail: '/submitter-email',
 } as const;
 
 /**
@@ -176,6 +177,28 @@ export const SubmissionReviewersSchema = z.object({
   items: z.array(SubmissionReviewUserSchema),
 });
 export type SubmissionReviewers = z.infer<typeof SubmissionReviewersSchema>;
+
+/** Why a status change would email no submitter; refer to a reason through these. */
+export const NoSubmitterEmailReasons = {
+  /** The caller is the only submitter, and no one is emailed about their own change. */
+  ownChange: 'own_change',
+  /** No other submitter has a known email address. */
+  noAddress: 'no_address',
+  /** Email is turned off here. */
+  emailOff: 'email_off',
+} as const;
+export const NoSubmitterEmailReasonSchema = z.enum(NoSubmitterEmailReasons);
+export type NoSubmitterEmailReason = z.infer<typeof NoSubmitterEmailReasonSchema>;
+
+/** Who the submitters' email would go to if the caller changed the status now. */
+export const SubmitterEmailSchema = z.object({
+  /** The statuses that email the submitters. */
+  statuses: z.array(SubmissionReviewStatusSchema),
+  recipients: z.array(SubmissionReviewUserSchema),
+  /** Why no one is emailed; null when there are recipients. */
+  noEmailReason: NoSubmitterEmailReasonSchema.nullable(),
+});
+export type SubmitterEmail = z.infer<typeof SubmitterEmailSchema>;
 
 /**
  * What a submitter is told of the review. It never says who the submission is assigned to, so

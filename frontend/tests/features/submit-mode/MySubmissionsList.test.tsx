@@ -10,7 +10,7 @@ const { kc, search, access } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/hooks/useKeycloak', () => ({
-  useKeycloak: () => ({ ...kc, token: 'token' }),
+  useKeycloak: () => ({ ...kc, initStarted: true, token: 'token' }),
 }));
 
 vi.mock('@/src/shared/api/useAccessCaller', () => ({
@@ -69,6 +69,8 @@ vi.mock('@/app/[lang]/Providers', () => ({
       reviseError: 'Could not open this submission to revise.',
       viewAll: 'View my submissions',
       noCode: 'No confirmation ID yet',
+      formFilter: 'Only {form}.',
+      formFilterUnnamed: 'Only one form.',
     },
     apiErrors: {
       delete_closed: 'Already submitted, so it stays.',
@@ -92,10 +94,12 @@ vi.mock('next/navigation', async () => {
 });
 
 const getMySubmissions = vi.fn();
+const getSubmitForm = vi.fn();
 const deleteSubmitSubmission = vi.fn();
 const reviseSubmitSubmission = vi.fn();
 vi.mock('@/src/shared/api/sobaApi', () => ({
   getMySubmissions: (...args: unknown[]) => getMySubmissions(...args),
+  getSubmitForm: (...args: unknown[]) => getSubmitForm(...args),
   deleteSubmitSubmission: (...args: unknown[]) => deleteSubmitSubmission(...args),
   reviseSubmitSubmission: (...args: unknown[]) => reviseSubmitSubmission(...args),
 }));
@@ -469,6 +473,69 @@ describe('MySubmissionsList', () => {
     const url = String(replaceState.mock.calls.at(-1)?.[2]);
     expect(url).not.toContain('mySubmissions.state');
     expect(url).not.toContain('mySubmissions.q');
+  });
+
+  describe('narrowed to one form', () => {
+    const FORM_ID = '01a0a276-8dee-71e4-8951-5effdc491be0';
+    const lastUrl = () => String(replaceState.mock.calls.at(-1)?.[2]);
+
+    beforeEach(() => {
+      search.value = `mySubmissions.formId=${FORM_ID}`;
+      getMySubmissions.mockResolvedValue(page([{ ...DRAFT, formId: FORM_ID }]));
+    });
+
+    it('asks for that form only and names it', async () => {
+      await renderList();
+      expect(await screen.findByTestId('my-submissions-form-filter')).toHaveTextContent(
+        'Only Permit application.',
+      );
+      expect(lastRequest().formId).toBe(FORM_ID);
+      expect(getSubmitForm).not.toHaveBeenCalled();
+    });
+
+    it('names the form when nothing is saved on it yet', async () => {
+      getMySubmissions.mockResolvedValue(page([]));
+      getSubmitForm.mockResolvedValue({ ...writableForm(FORM_ID), name: 'New form' });
+      await renderList();
+      expect(await screen.findByTestId('my-submissions-form-filter')).toHaveTextContent(
+        'Only New form.',
+      );
+      expect(screen.getByTestId('datatable-empty')).toHaveTextContent('No submissions match');
+    });
+
+    it('leaves a form the caller may not read unnamed', async () => {
+      getMySubmissions.mockResolvedValue(page([]));
+      getSubmitForm.mockRejectedValue(new ApiError('Request failed (403)', 403));
+      await renderList();
+      expect(await screen.findByTestId('my-submissions-form-filter')).toHaveTextContent(
+        'Only one form.',
+      );
+    });
+
+    it('keeps the form when the status changes, and drops it on reset', async () => {
+      const view = await renderList();
+      const picker = screen.getByTestId('my-submissions-state-select').querySelector('select')!;
+      await act(async () => {
+        fireEvent.change(picker, { target: { value: 'draft' } });
+      });
+      expect(lastUrl()).toContain('mySubmissions.state=draft');
+      expect(lastUrl()).toContain(`mySubmissions.formId=${FORM_ID}`);
+
+      await syncUrl(view);
+      await userEvent.click(screen.getByTestId('my-submissions-clear-filters'));
+      expect(lastUrl()).not.toContain('mySubmissions.');
+      await syncUrl(view);
+      expect(screen.queryByTestId('my-submissions-form-filter')).toBeNull();
+    });
+
+    it('drops a form id the API would refuse, keeping the status', async () => {
+      search.value = 'mySubmissions.formId=nope&mySubmissions.state=draft';
+      await renderList();
+      expect(lastRequest().formId).toBeUndefined();
+      await waitFor(() => expect(replaceState).toHaveBeenCalled());
+      expect(lastUrl()).not.toContain('formId');
+      expect(lastUrl()).toContain('mySubmissions.state=draft');
+    });
   });
 
   it('says there is nothing yet when the unfiltered list is empty', async () => {

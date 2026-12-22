@@ -25,16 +25,26 @@ const KEY = 'my-submissions';
 const EMPTY: MySubmissionRow[] = [];
 
 /**
- * One page of the caller's own draft and submitted submissions, optionally of one state, each with
- * its form's facts from the same response.
+ * One page of the caller's own draft and submitted submissions, optionally of one state or one form,
+ * each with its form's facts from the same response.
  */
 export function useMySubmissions(
   query: ListQueryArgs,
   workflowState: MySubmissionState | undefined,
+  formId?: string,
 ): ListResult<MySubmissionRow> {
   const locale = useSortLocale();
   const { data, isLoading, isValidating, error, mutate } = useAuthedSWR<ListMySubmissionsResponse>(
-    [KEY, query.offset, query.limit, query.sort, query.q ?? '', workflowState ?? '', locale],
+    [
+      KEY,
+      query.offset,
+      query.limit,
+      query.sort,
+      query.q ?? '',
+      workflowState ?? '',
+      formId ?? '',
+      locale,
+    ],
     (token) =>
       getMySubmissions(token, {
         offset: query.offset,
@@ -43,6 +53,7 @@ export function useMySubmissions(
         q: query.q,
         locale,
         workflowState,
+        formId,
       }),
     listReadConfig,
   );

@@ -67,6 +67,7 @@ const getSobaSubmissionReview = vi.fn();
 const addSobaSubmissionNote = vi.fn();
 const updateSobaSubmissionStatus = vi.fn();
 const getSobaSubmissionReviewers = vi.fn();
+const getSobaSubmitterEmail = vi.fn();
 const getSobaForm = vi.fn();
 const updateSobaSubmissionData = vi.fn();
 
@@ -91,6 +92,7 @@ vi.mock('@/src/shared/api/sobaApi', () => ({
   addSobaSubmissionNote: (...args: unknown[]) => addSobaSubmissionNote(...args),
   updateSobaSubmissionStatus: (...args: unknown[]) => updateSobaSubmissionStatus(...args),
   getSobaSubmissionReviewers: (...args: unknown[]) => getSobaSubmissionReviewers(...args),
+  getSobaSubmitterEmail: (...args: unknown[]) => getSobaSubmitterEmail(...args),
   getSobaForm: (...args: unknown[]) => getSobaForm(...args),
   fetchCurrentUser: async () => ({ actor: { id: 'u-rev', displayLabel: 'Rev Iewer' } }),
   deleteSobaSubmission: (...args: unknown[]) => deleteSobaSubmission(...args),
@@ -782,9 +784,10 @@ describe('DesignSubmissionView staff edits', () => {
 
     await screen.findByTestId('submission-data-history');
     expect(screen.queryByTestId('submission-edit')).toBeNull();
+    expect(screen.queryByTestId('submission-edit-held')).toBeNull();
   });
 
-  it('offers no Edit while the submission is sent back to revise', async () => {
+  it('says why there is no Edit while the submission is sent back to revise', async () => {
     getSobaSubmission.mockResolvedValue({
       ...(await getSobaSubmission()),
       workflowState: 'revising',
@@ -793,6 +796,27 @@ describe('DesignSubmissionView staff edits', () => {
 
     await screen.findByTestId('submission-data-history');
     expect(screen.queryByTestId('submission-edit')).toBeNull();
+    expect(screen.getByTestId('submission-edit-held')).toHaveTextContent(
+      'The submitter is revising these answers.',
+    );
+  });
+
+  it('says nothing of a revision to a caller who could not edit anyway', async () => {
+    getSobaForm.mockResolvedValue({ id: 'f1', permissions: REVIEWER_PERMISSIONS });
+    getSobaSubmission.mockResolvedValue({
+      ...(await getSobaSubmission()),
+      workflowState: 'revising',
+    });
+    await renderView({ submissionId: SUBMISSION_ID });
+
+    await screen.findByTestId('submission-data-history');
+    expect(screen.queryByTestId('submission-edit-held')).toBeNull();
+  });
+
+  it('offers Edit, without the revision message, once submitted again', async () => {
+    await renderView({ submissionId: SUBMISSION_ID });
+    expect(await screen.findByTestId('submission-edit')).toBeInTheDocument();
+    expect(screen.queryByTestId('submission-edit-held')).toBeNull();
   });
 
   it('saves the changed answers after confirmation, from the revision on screen', async () => {
