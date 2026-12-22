@@ -32,7 +32,12 @@ Form version, audit fields and confirmation code are assigned by the server.
 The assertions require a submitted submission with a current revision.
 The thread stops on a failed request/assertion rather than sending later requests.
 
-To use test-load-100.csv, set data_file=test-load-100.csv and run with
+Each of the 500 rows in test-load-500.csv uploads a DOCX or PPTX file.
+Enable the files feature and use a published form with a bcgov-file component
+that accepts both types. For answers only, use test-load-10.csv for up to
+10 submissions.
+
+Set data_file=test-load-500.csv and run with
 -Jthreads=10 -Jloops=10 to attempt 100 submissions. Each iteration takes one
 row from the CSV, shared across all threads. The CSV does not recycle rows.
 
@@ -46,7 +51,7 @@ thread for one iteration.
 Run from the repository's jmeter folder in PowerShell. Replace the form ID
 and choose an answer file whose keys match that published public form.
 
-  & '.\apache-jmeter-5.4.1\bin\jmeter.bat' -n -t '.\Chefs-Public.jmx' '-Jform_id=YOUR_PUBLIC_FORM_UUID' '-Jdata_file=test-load-100.csv' -l '.\public-results.jtl'
+  & '.\apache-jmeter-5.4.1\bin\jmeter.bat' -n -t '.\Chefs-Public.jmx' '-Jform_id=YOUR_PUBLIC_FORM_UUID' '-Jdata_file=test-load-500.csv' -l '.\public-results.jtl'
 
 Playwright login
 

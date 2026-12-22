@@ -9,6 +9,11 @@ Install Apache JMeter and a compatible Java runtime. Add JMeter's `bin`
 directory to your `PATH` so PowerShell can find `jmeter.bat`. Run the examples
 from the repository's `jmeter` folder unless otherwise noted.
 
+Every row in [test-load-500.csv](test-load-500.csv) uploads a DOCX or PPTX file.
+Enable the files feature and use a published form with a `bcgov-file` component
+that accepts both types. For answers only, use [test-load-10.csv](test-load-10.csv)
+and limit the run to 10 submissions.
+
 ## Public forms
 
 The public plan defaults to the SOBA test API at
@@ -34,14 +39,14 @@ properties file.
 
 ```powershell
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-jmeter.bat -n -t '.\Chefs-Public.jmx' -q '.\.env.soba-jmeter-public.properties' '-Jdata_file=test-load-100.csv' -l ".\public-results-$stamp.jtl" -e -o ".\public-report-$stamp"
+jmeter.bat -n -t '.\Chefs-Public.jmx' -q '.\.env.soba-jmeter-public.properties' '-Jdata_file=test-load-500.csv' -l ".\public-results-$stamp.jtl" -e -o ".\public-report-$stamp"
 ```
 
 ### 100 submissions
 
 ```powershell
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-jmeter.bat -n -t '.\Chefs-Public.jmx' -q '.\.env.soba-jmeter-public.properties' '-Jdata_file=test-load-100.csv' -Jthreads=10 -Jloops=10 -l ".\public-results-$stamp.jtl" -e -o ".\public-report-$stamp"
+jmeter.bat -n -t '.\Chefs-Public.jmx' -q '.\.env.soba-jmeter-public.properties' '-Jdata_file=test-load-500.csv' -Jthreads=10 -Jloops=10 -l ".\public-results-$stamp.jtl" -e -o ".\public-report-$stamp"
 ```
 
 ## Protected forms
@@ -78,7 +83,7 @@ precedence when enabled. Keep credentials and tokens out of Git.
 
 ```powershell
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-jmeter.bat -n -t '.\Chefs.jmx' -q '.\.env.soba-jmeter-protected.properties' '-Jdata_file=test-load-100.csv' -Jthreads=10 -Jloops=10 -l ".\protected-results-$stamp.jtl" -e -o ".\protected-report-$stamp"
+jmeter.bat -n -t '.\Chefs.jmx' -q '.\.env.soba-jmeter-protected.properties' '-Jdata_file=test-load-500.csv' -Jthreads=10 -Jloops=10 -l ".\protected-results-$stamp.jtl" -e -o ".\protected-report-$stamp"
 ```
 
 For a smoke test, use `-Jthreads=1 -Jloops=1`.
@@ -138,7 +143,7 @@ Use a published form with a `bcgov-file` component that accepts the fixture
 types. With the files feature enabled, JMeter opens the submission, uploads
 the fixture, and includes the returned attachment in the submitted answers.
 
-[test-load-100.csv](test-load-100.csv) contains 100 sample rows. Each iteration
+[test-load-500.csv](test-load-500.csv) contains 500 sample rows. Each iteration
 reads the next available row across all threads. Rows are used once per run.
 Set `-Jthreads=10 -Jloops=10` to attempt 100 submissions. Use answer keys from
 the form's published version. A successful response alone does not confirm
