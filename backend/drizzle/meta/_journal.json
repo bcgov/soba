@@ -519,6 +519,20 @@
       "when": 1773827644000,
       "tag": "0074_form_group_override_effect",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1773927644000,
+      "tag": "0075_update_confirmation_settings_for_public_url",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1774027644000,
+      "tag": "0076_retire_team_read_design_read",
+      "breakpoints": true
     }
   ]
 }

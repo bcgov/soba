@@ -1,6 +1,6 @@
 import { and, eq, ilike, ne } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
-import { ApiErrorCodes } from '@soba/lib';
+import { ApiErrorCodes, isWorkspaceManageRole } from '@soba/lib';
 import {
   FORM_ADMINS_GROUP_NAME,
   FORM_SUBMITTERS_GROUP_NAME,
@@ -24,7 +24,7 @@ import {
 } from '../schema';
 import { ConflictError } from '../../errors';
 import { WORKSPACE_NAME_TAKEN } from '../../messages';
-import { getWorkspaceForUser, isWorkspaceManageRole } from './membershipRepo';
+import { getWorkspaceForUser } from './membershipRepo';
 import { addUserToGroup, createGroupWithRole } from './workspaceGroupRepo';
 import { createWorkspaceSettings } from '../../../features/form-settings/create';
 

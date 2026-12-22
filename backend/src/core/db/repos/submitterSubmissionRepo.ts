@@ -115,6 +115,9 @@ export const findSubmitterSubmission = async (
     allowSubmitterRevision,
     allowSubmitterEmailCopy,
     showConfirmationId,
+    showSubmissionAnswers,
+    allowSubmitterPrint,
+    allowSubmissionUrlSharing,
     reviewStatus,
     ...submission
   } = row;
@@ -138,6 +141,9 @@ export const findSubmitterSubmission = async (
       allowSubmitterRevision,
       allowSubmitterEmailCopy,
       showConfirmationId,
+      showSubmissionAnswers,
+      allowSubmitterPrint,
+      allowSubmissionUrlSharing,
     },
   };
 };

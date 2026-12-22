@@ -33,7 +33,7 @@ jest.mock('../../../../src/core/db/repos/workspaceAccessRepo', () => ({
   lockActiveMembership: jest.fn(),
 }));
 
-import { ApiErrorCodes } from '@soba/lib';
+import { ApiErrorCodes, Permissions } from '@soba/lib';
 import { ConflictError } from '../../../../src/core/errors';
 import { applyOverrideChanges } from '../../../../src/core/db/repos/formGroupOverrideRepo';
 import { lockFormAdmins } from '../../../../src/core/db/repos/workspaceGroupRepo';
@@ -57,6 +57,7 @@ const chain = (rows: unknown[]) => {
 };
 
 const REF = { workspaceId: 'ws1', formId: 'f1' };
+const FORM_ADMIN = new Set<string>([Permissions.all]);
 const ADMIN_ROW = [{ userId: 'u-admin' }];
 
 /**
@@ -91,10 +92,19 @@ const patch = (changes: { add?: string[]; remove?: string[] }) =>
     add: changes.add ?? [],
     remove: changes.remove ?? [],
     displayLabel: 'Ana',
+    // A form administrator may change any group, so no group's grants are read.
+    callerPermissions: FORM_ADMIN,
   });
 
 const add = (groupIds: string[]) =>
-  addFormMember({ ...REF, userId: 'u1', groupIds, actorId: 'actor', displayLabel: 'Ana' });
+  addFormMember({
+    ...REF,
+    userId: 'u1',
+    groupIds,
+    actorId: 'actor',
+    displayLabel: 'Ana',
+    callerPermissions: FORM_ADMIN,
+  });
 
 describe('formPermissionsRepo', () => {
   beforeEach(() => {
@@ -172,23 +182,6 @@ describe('formPermissionsRepo', () => {
 
     await expect(write).rejects.toBeInstanceOf(ConflictError);
     await expect(write).rejects.toMatchObject({ code: ApiErrorCodes.form_admin_required });
-  });
-
-  it('patch: refuses removing the workspace owner from Form administrators, while allowing other groups', async () => {
-    jest.mocked(lockActiveMembership).mockResolvedValue({ userId: 'u-owner', role: 'owner' });
-
-    const refused = patch({ remove: ['g-admins'] });
-    await expect(refused).rejects.toBeInstanceOf(ConflictError);
-    await expect(refused).rejects.toMatchObject({
-      code: ApiErrorCodes.owner_form_admin_protected,
-    });
-    expect(applyOverrideChanges).not.toHaveBeenCalled();
-
-    queueReads({ workspaceGroupIds: ['g-submitters'] });
-    await expect(patch({ remove: ['g-submitters'] })).resolves.toBeUndefined();
-    expect(changesWritten()).toEqual([
-      { groupId: 'g-submitters', membershipId: 'wm1', effect: 'remove' },
-    ]);
   });
 
   it('patch: lets a form that already had no signed-in administrator change', async () => {

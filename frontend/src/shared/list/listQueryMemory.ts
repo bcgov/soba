@@ -213,6 +213,14 @@ export const WORKSPACE_ACCESS_LIST_QUERY: ListQuerySpec = {
   defaultSort: DISP_LABEL_ASC,
 };
 
+/** Every member of the workspace with their workspace role. */
+export const WORKSPACE_MEMBERS_LIST_QUERY: ListQuerySpec = {
+  resource: 'workspaceMembers',
+  filters: [],
+  sortOptions: sortTokensFor(WORKSPACE_ACCESS_SORT_FIELDS),
+  defaultSort: DISP_LABEL_ASC,
+};
+
 const KEY_PREFIX = 'soba.listQuery.';
 const keyFor = (spec: ListQuerySpec) =>
   [`${KEY_PREFIX}${spec.resource}`, spec.memoryScope].filter(Boolean).join('.');

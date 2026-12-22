@@ -19,7 +19,7 @@ export function TabFormSection({ heading, testId, children }: Readonly<TabFormSe
       ref={sectionRef}
       tabIndex={-1}
       aria-labelledby={headingId}
-      className="mt-4 pt-3 border-top"
+      className={styles.formSection}
       data-testid={testId}
     >
       <Heading level={2} id={headingId}>

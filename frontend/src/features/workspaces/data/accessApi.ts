@@ -5,6 +5,7 @@ import { sortLocaleHeaders, sortLocaleRequest } from '@/src/shared/api/sortLocal
 import { toListRequestQuery, type ListQueryArgs } from '@/src/types/list';
 import type {
   AddWorkspaceAccessBody,
+  AssignableWorkspaceRole,
   ListWorkspaceAccessResponse,
   WorkspaceAccessInclude,
   WorkspaceAccessMember,
@@ -14,15 +15,22 @@ const membersPath = (workspaceId: string) => `/workspaces/${workspaceId}/members
 const memberPath = (workspaceId: string, membershipId: string) =>
   `${membersPath(workspaceId)}/${membershipId}`;
 
-/** One page of the workspace's members with their groups, searched and sorted by the server. */
+/**
+ * One page of the workspace's members with their groups, searched and sorted by the server.
+ * `userIds` lists only those users' memberships.
+ */
 export async function listWorkspaceAccess(
   token: string,
   workspaceId: string,
-  args: ListQueryArgs & { include: WorkspaceAccessInclude },
+  args: ListQueryArgs & { include: WorkspaceAccessInclude; userIds?: readonly string[] },
 ): Promise<ListWorkspaceAccessResponse> {
   const response = await sobaFetch(membersPath(workspaceId), {
     token,
-    query: { ...toListRequestQuery(args), include: args.include },
+    query: {
+      ...toListRequestQuery(args),
+      include: args.include,
+      ...(args.userIds ? { userIds: args.userIds.join(',') } : {}),
+    },
     headers: sortLocaleHeaders(args.locale),
   });
   return parseJson(response);
@@ -60,6 +68,20 @@ export async function setWorkspaceAccessGroups(
     token,
     method: 'PUT',
     json: { groupIds },
+  });
+  return parseJson(response);
+}
+
+export async function setWorkspaceAccessRole(
+  token: string,
+  workspaceId: string,
+  membershipId: string,
+  role: AssignableWorkspaceRole,
+): Promise<WorkspaceAccessMember> {
+  const response = await sobaFetch(`${memberPath(workspaceId, membershipId)}/role`, {
+    token,
+    method: 'PUT',
+    json: { role },
   });
   return parseJson(response);
 }

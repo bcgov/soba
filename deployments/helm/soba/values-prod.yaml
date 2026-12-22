@@ -14,8 +14,6 @@ backend:
   # Development data generator: stated explicitly rather than left to the default.
   features:
     api-keys: "enabled"
-    confirmation-email-copy: "enabled"
-    confirmation-id-visibility: "enabled"
     confirmation-screen: "enabled"
     dev-data: "disabled"
     notifications: "enabled"

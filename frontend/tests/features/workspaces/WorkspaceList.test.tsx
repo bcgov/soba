@@ -16,6 +16,7 @@ vi.mock('@/app/[lang]/Providers', () => ({
       loading: 'Loading…',
       workspaceSwitchError: 'Failed to switch workspace.',
       search: 'Search',
+      clearFilters: 'Reset Filters',
     },
     workspaces: {
       tableHeading: 'Workspaces',
@@ -27,6 +28,9 @@ vi.mock('@/app/[lang]/Providers', () => ({
       listLoadError: 'Failed to load workspaces.',
       defaultWorkspaceLabel: 'Set {name} as default workspace',
       defaultWorkspaceError: 'Failed to update default workspace.',
+      members: {
+        roleNames: { owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer' },
+      },
     },
     dataTable: {
       itemName: 'items',
@@ -160,7 +164,7 @@ describe('WorkspaceList', () => {
   });
 
   // Searching only the fetched page would hide every match past it, so the term goes to the server.
-  it('sends the search term to the server when the search is submitted', async () => {
+  it('sends the search term to the server on Enter', async () => {
     let view: ReturnType<typeof renderList> | undefined;
     await act(async () => {
       view = renderList();
@@ -176,7 +180,7 @@ describe('WorkspaceList', () => {
     expect(replaceState).not.toHaveBeenCalled();
 
     await act(async () => {
-      fireEvent.click(screen.getByTestId('search-workspaces-button'));
+      fireEvent.keyDown(input, { key: 'Enter' });
     });
     await waitFor(() => expect(replaceState).toHaveBeenCalled());
 
@@ -198,6 +202,24 @@ describe('WorkspaceList', () => {
     await waitFor(() =>
       expect(fetchWorkspaces.mock.calls.at(-1)?.[1]).toMatchObject({ q: 'team' }),
     );
+    replaceState.mockRestore();
+  });
+
+  it('clears the search on Reset Filters', async () => {
+    search.value = 'workspaces.q=team';
+    await act(async () => {
+      renderList();
+    });
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Reset Filters' }));
+    });
+
+    expect(String(replaceState.mock.calls.at(-1)?.[2])).not.toContain('workspaces.q');
+    expect(
+      screen.getByTestId('search-workspaces-text').querySelector('input') as HTMLInputElement,
+    ).toHaveValue('');
     replaceState.mockRestore();
   });
 

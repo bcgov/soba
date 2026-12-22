@@ -1,18 +1,12 @@
-import type { RequestHandler } from 'express';
 import { Permissions } from '../../core/db/codes';
-import { isWorkspaceManageRole } from '../../core/db/repos/membershipRepo';
 import { requireFormPermissions } from '../../core/middleware/requireFormPermissions';
 
-const requireTeamUpdate = requireFormPermissions([Permissions.team_update]);
+// Who may search, and make users for the people found, is who adds people in that scope. A
+// workspace role grants nothing on a form, nor a form permission anything on the workspace. Both
+// run after workspace resolution.
 
-/**
- * Workspace owners and admins may search, and so may a team_update holder on the form in context
- * (on the workspace when there is no form). Runs after workspace resolution.
- */
-export const requireUserSearchAccess: RequestHandler = (req, res, next) => {
-  if (isWorkspaceManageRole(req.coreContext?.role ?? null)) {
-    next();
-  } else {
-    void requireTeamUpdate(req, res, next);
-  }
-};
+/** On a workspace: its owners and admins, who add people on its permission tabs. */
+export { requireWorkspaceManage as requireWorkspaceUserSearch } from '../../core/middleware/requireWorkspaceRole';
+
+/** On a form: team_update there, which opens the form's Permissions tab. */
+export const requireFormUserSearch = requireFormPermissions([Permissions.team_update]);

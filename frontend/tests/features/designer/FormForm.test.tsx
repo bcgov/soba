@@ -93,12 +93,16 @@ vi.mock('@/src/features/post-submission/ui/FormPostSubmissionTab', () => ({
     confirmation,
   }: {
     actionsAvailable?: boolean;
-    confirmation?: { settings: Record<string, boolean> };
+    confirmation?: {
+      enabled: boolean;
+      notifications: boolean;
+    };
   }) => (
     <div
       data-testid="post-submission-content"
       data-actions={String(actionsAvailable)}
-      data-confirmation={JSON.stringify(confirmation?.settings)}
+      data-confirmation={String(confirmation?.enabled)}
+      data-notifications={String(confirmation?.notifications)}
     />
   ),
 }));
@@ -1286,10 +1290,9 @@ describe('FormForm', () => {
     it.each([
       ['design_update', ['designer-tab', 'version-tab', 'share-tab']],
       ['form_update', ['settings-tab', 'jobs-tab', 'share-tab']],
-      // The Access tab is hidden for now, so team_update alone shows only Share.
-      ['team_update', ['share-tab']],
+      // team_update opens Permissions, which form administrators reach through the wildcard.
+      ['team_update', ['permissions-tab', 'share-tab']],
       ['submission_read', ['submission-tab', 'share-tab']],
-      // Permissions is only for the form's administrators.
       ['*', allTabs],
     ])('shows expected tabs when user has %s permission', async (permission, expectedTabs) => {
       withPermissions([permission]);
@@ -1399,37 +1402,40 @@ describe('FormForm', () => {
 
       // The tab holds two parts, the actions and the Confirmation Screen card; either one shows it,
       // and the tab is given which.
-      const CARD_CODES = ['confirmation-screen', 'confirmation-id-visibility', 'notifications'];
+      const CARD_CODES = ['confirmation-screen', 'notifications'];
       it.each([
-        [
-          'only the actions',
-          ['post-submission'],
-          'true',
-          { allowSubmitterEmailCopy: false, showConfirmationId: false },
-        ],
-        [
-          'only the Confirmation Screen',
-          CARD_CODES,
-          'false',
-          { allowSubmitterEmailCopy: false, showConfirmationId: true },
-        ],
+        ['only the actions', ['post-submission'], 'true', 'false'],
+        ['only the Confirmation Screen', CARD_CODES, 'false', 'true'],
       ])('shows the tab where %s are available', async (_label, availableCodes, actions, card) => {
         session.search = 'tab=post-submission';
         inWorkspace(['*'], false);
+
         availability.check.mockImplementation((code: string) =>
           Promise.resolve(availableCodes.includes(code)),
         );
+
         await act(async () => {
           await renderForm({ formId: 'f1' });
         });
 
         const content = await screen.findByTestId('post-submission-content');
+
         expect(content).toHaveAttribute('data-actions', actions);
-        expect(JSON.parse(content.getAttribute('data-confirmation') ?? 'null')).toEqual(card);
+        expect(content).toHaveAttribute('data-confirmation', card);
+
         expect(availability.check).toHaveBeenCalledWith('confirmation-screen', {
           workspaceId: 'ws1',
           formId: 'f1',
         });
+
+        expect(availability.check).toHaveBeenCalledWith('notifications', {
+          workspaceId: 'ws1',
+          formId: 'f1',
+        });
+
+        expect(new Set(availability.check.mock.calls.map(([code]) => code))).toEqual(
+          new Set(['post-submission', 'confirmation-screen', 'notifications']),
+        );
       });
 
       it('shows the tab once one part answers yes, while the other still runs', async () => {

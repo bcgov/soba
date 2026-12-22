@@ -52,6 +52,9 @@ export const findWorkspaceConfirmationSettings = async (
     .select({
       allowSubmitterEmailCopy: workspaceConfirmationSettings.allowSubmitterEmailCopy,
       showConfirmationId: workspaceConfirmationSettings.showConfirmationId,
+      showSubmissionAnswers: workspaceConfirmationSettings.showSubmissionAnswers,
+      allowSubmitterPrint: workspaceConfirmationSettings.allowSubmitterPrint,
+      allowSubmissionUrlSharing: workspaceConfirmationSettings.allowSubmissionUrlSharing,
       version: workspaceConfirmationSettings.version,
     })
     .from(workspaceConfirmationSettings)
@@ -63,6 +66,9 @@ export const findWorkspaceConfirmationSettings = async (
         values: {
           allowSubmitterEmailCopy: row.allowSubmitterEmailCopy,
           showConfirmationId: row.showConfirmationId,
+          showSubmissionAnswers: row.showSubmissionAnswers,
+          allowSubmitterPrint: row.allowSubmitterPrint,
+          allowSubmissionUrlSharing: row.allowSubmissionUrlSharing,
         },
         version: row.version,
       }
@@ -83,6 +89,9 @@ export const updateWorkspaceConfirmationSettings = (input: {
     {
       allowSubmitterEmailCopy: input.settings.allowSubmitterEmailCopy,
       showConfirmationId: input.settings.showConfirmationId,
+      showSubmissionAnswers: input.settings.showSubmissionAnswers,
+      allowSubmitterPrint: input.settings.allowSubmitterPrint,
+      allowSubmissionUrlSharing: input.settings.allowSubmissionUrlSharing,
       updatedBy: input.actorDisplayLabel,
       updatedAt: new Date(),
     },
@@ -106,9 +115,15 @@ export const findConfirmationSettings = async (
       inherit: formConfirmationSettings.inherit,
       allowSubmitterEmailCopy: formConfirmationSettings.allowSubmitterEmailCopy,
       showConfirmationId: formConfirmationSettings.showConfirmationId,
+      showSubmissionAnswers: formConfirmationSettings.showSubmissionAnswers,
+      allowSubmitterPrint: formConfirmationSettings.allowSubmitterPrint,
+      allowSubmissionUrlSharing: formConfirmationSettings.allowSubmissionUrlSharing,
       version: formConfirmationSettings.version,
       workspaceAllowSubmitterEmailCopy: workspaceConfirmationSettings.allowSubmitterEmailCopy,
       workspaceShowConfirmationId: workspaceConfirmationSettings.showConfirmationId,
+      workspaceShowSubmissionAnswers: workspaceConfirmationSettings.showSubmissionAnswers,
+      workspaceAllowSubmitterPrint: workspaceConfirmationSettings.allowSubmitterPrint,
+      workspaceAllowSubmissionUrlSharing: workspaceConfirmationSettings.allowSubmissionUrlSharing,
     })
     .from(formConfirmationSettings)
     .innerJoin(
@@ -127,15 +142,26 @@ export const findConfirmationSettings = async (
   return {
     inherit: row.inherit,
     own:
-      row.inherit || row.allowSubmitterEmailCopy == null || row.showConfirmationId == null
+      row.inherit ||
+      row.allowSubmitterEmailCopy == null ||
+      row.showConfirmationId == null ||
+      row.showSubmissionAnswers == null ||
+      row.allowSubmitterPrint == null ||
+      row.allowSubmissionUrlSharing == null
         ? null
         : {
             allowSubmitterEmailCopy: row.allowSubmitterEmailCopy,
             showConfirmationId: row.showConfirmationId,
+            showSubmissionAnswers: row.showSubmissionAnswers,
+            allowSubmitterPrint: row.allowSubmitterPrint,
+            allowSubmissionUrlSharing: row.allowSubmissionUrlSharing,
           },
     workspace: {
       allowSubmitterEmailCopy: row.workspaceAllowSubmitterEmailCopy,
       showConfirmationId: row.workspaceShowConfirmationId,
+      showSubmissionAnswers: row.workspaceShowSubmissionAnswers,
+      allowSubmitterPrint: row.workspaceAllowSubmitterPrint,
+      allowSubmissionUrlSharing: row.workspaceAllowSubmissionUrlSharing,
     },
     version: row.version,
   };
@@ -163,6 +189,9 @@ export const updateConfirmationSettings = (input: {
       inherit: input.settings == null,
       allowSubmitterEmailCopy: input.settings?.allowSubmitterEmailCopy ?? null,
       showConfirmationId: input.settings?.showConfirmationId ?? null,
+      showSubmissionAnswers: input.settings?.showSubmissionAnswers ?? null,
+      allowSubmitterPrint: input.settings?.allowSubmitterPrint ?? null,
+      allowSubmissionUrlSharing: input.settings?.allowSubmissionUrlSharing ?? null,
       updatedBy: input.actorDisplayLabel,
       updatedAt: new Date(),
     },

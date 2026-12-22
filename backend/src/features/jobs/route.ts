@@ -3,7 +3,7 @@ import { asyncHandler } from '../../core/api/shared/asyncHandler';
 import { validateRequest } from '../../core/api/shared/validation';
 import { Permissions } from '../../core/db/codes';
 import { requireFormPermissions } from '../../core/middleware/requireFormPermissions';
-import { requireWorkspaceOwner } from '../../core/middleware/requireWorkspaceRole';
+import { requireWorkspaceManage } from '../../core/middleware/requireWorkspaceRole';
 import { workspaceFromResource } from '../../core/middleware/workspaceContext';
 import {
   formScope,
@@ -68,9 +68,9 @@ export const formJobsRouter = jobsRouter({
   listsForms: false,
 });
 
-/** Mounted at /workspaces/:id/jobs: the workspace's owner. */
+/** Mounted at /workspaces/:id/jobs: the workspace's owners and admins. */
 export const workspaceJobsRouter = jobsRouter({
-  gates: [workspaceFromResource({ kind: 'workspace', idFrom: 'paramsId' }), requireWorkspaceOwner],
+  gates: [workspaceFromResource({ kind: 'workspace', idFrom: 'paramsId' }), requireWorkspaceManage],
   scopeOf: workspaceScope,
   listQuery: ListWorkspaceJobsQuerySchema,
   listsForms: true,

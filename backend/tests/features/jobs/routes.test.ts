@@ -3,7 +3,8 @@ import request from 'supertest';
 
 // The real middleware resolves the form or workspace and the caller's access from the database,
 // which these tests are not about. The stand-ins record what each route asks for, resolve to a
-// fixed form and workspace, and refuse a request that carries x-deny.
+// fixed form and workspace, and refuse a request that carries x-deny. The workspace role guard is
+// the real one: the caller is an admin unless x-role says otherwise, and a viewer with x-deny.
 const mockPermissionCalls: string[][] = [];
 const mockResourceKinds: string[] = [];
 
@@ -14,6 +15,7 @@ jest.mock('../../../src/core/middleware/workspaceContext', () => ({
       req.coreContext = {
         actorId: 'a1',
         workspaceId: 'resolved-workspace',
+        role: req.get('x-deny') ? 'viewer' : (req.get('x-role') ?? 'admin'),
         ...(config.kind === 'form' ? { formId: 'resolved-form' } : {}),
       } as unknown as NonNullable<typeof req.coreContext>;
       next();
@@ -32,18 +34,6 @@ jest.mock('../../../src/core/middleware/requireFormPermissions', () => {
   };
 });
 
-jest.mock('../../../src/core/middleware/requireWorkspaceRole', () => {
-  const { ForbiddenError } = jest.requireActual('../../../src/core/errors');
-  return {
-    requireWorkspaceOwner: (
-      req: express.Request,
-      _res: express.Response,
-      next: express.NextFunction,
-    ) =>
-      next(req.get('x-deny') ? new ForbiddenError('Requires the workspace owner role') : undefined),
-  };
-});
-
 jest.mock('../../../src/core/db/repos/jobViewRepo', () => ({
   listJobs: jest.fn(),
   listJobForms: jest.fn(),
@@ -56,6 +46,7 @@ jest.mock('../../../src/core/services/jobViewService', () => ({
   toStaffJobListItem: (row: unknown) => row,
 }));
 
+import { ApiErrorCodes } from '@soba/lib';
 import { coreErrorHandler } from '../../../src/core/middleware/errorHandler';
 import { Permissions } from '../../../src/core/db/codes';
 import { listJobForms, listJobs } from '../../../src/core/db/repos/jobViewRepo';
@@ -116,6 +107,19 @@ describe('jobs routes', () => {
     expect(getStaffJobDetailMock).not.toHaveBeenCalled();
     expect(rerunJobMock).not.toHaveBeenCalled();
     expect(stopJobMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['owner', 'admin'])("lets an %s read the workspace's jobs", async (role) => {
+    const res = await request(app).get('/workspaces/w1/jobs').set('x-role', role);
+    expect(res.status).toBe(200);
+    expect(listJobsMock).toHaveBeenCalledWith(WORKSPACE_SCOPE, expect.anything());
+  });
+
+  it.each(['member', 'viewer'])("refuses a %s the workspace's jobs", async (role) => {
+    const res = await request(app).get('/workspaces/w1/jobs').set('x-role', role);
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe(ApiErrorCodes.workspace_manage_denied);
+    expect(listJobsMock).not.toHaveBeenCalled();
   });
 
   it('lists the resolved form, ignoring a form in the query', async () => {

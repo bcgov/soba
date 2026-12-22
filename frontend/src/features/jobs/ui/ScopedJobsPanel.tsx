@@ -1,10 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, type Key } from 'react';
-import { Button, Select } from '@bcgov/design-system-react-components';
+import { Select } from '@bcgov/design-system-react-components';
 import { JOB_STATUSES } from '@soba/lib';
 import { useRouter } from 'next/navigation';
 import { DataTable, type Column } from '@/src/components/DataTable';
+import {
+  ListPageFilterField,
+  ListPageToolbar,
+  ResetFiltersButton,
+} from '@/src/components/ListPageLayout';
 import { RowActionButton } from '@/src/components/RowActionButton';
 import { StatusTag } from '@/src/components/StatusTag';
 import { useDictionary } from '@/app/[lang]/Providers';
@@ -225,10 +230,8 @@ export function ScopedJobsPanel({ scope, jobHref }: ScopedJobsPanelProps) {
   return (
     <div className={styles.tabContent}>
       <p className={styles.intro}>{inWorkspace ? dictJobs.workspaceIntro : dictJobs.formIntro}</p>
-      <div className="d-flex align-items-end gap-3 flex-wrap mb-3">
-        {/* The design system replaces its own root class when given one, so the width sits on a
-            wrapper. */}
-        <div className={styles.filterSelect}>
+      <ListPageToolbar>
+        <ListPageFilterField>
           <Select
             size="medium"
             label={dictJobs.statusFilter}
@@ -237,8 +240,8 @@ export function ScopedJobsPanel({ scope, jobHref }: ScopedJobsPanelProps) {
             onSelectionChange={choose('status')}
             data-testid="jobs-status-filter"
           />
-        </div>
-        <div className={styles.filterSelect}>
+        </ListPageFilterField>
+        <ListPageFilterField>
           <Select
             size="medium"
             label={dictJobs.typeFilter}
@@ -247,9 +250,9 @@ export function ScopedJobsPanel({ scope, jobHref }: ScopedJobsPanelProps) {
             onSelectionChange={choose('type')}
             data-testid="jobs-type-filter"
           />
-        </div>
+        </ListPageFilterField>
         {inWorkspace ? (
-          <div className={styles.filterSelect}>
+          <ListPageFilterField>
             <Select
               size="medium"
               label={dictJobs.formFilter}
@@ -258,12 +261,10 @@ export function ScopedJobsPanel({ scope, jobHref }: ScopedJobsPanelProps) {
               onSelectionChange={choose('formId')}
               data-testid="jobs-form-filter"
             />
-          </div>
+          </ListPageFilterField>
         ) : null}
-        <Button variant="secondary" onPress={query.clear} data-testid="jobs-clear-filters">
-          {dict.general.clearFilters}
-        </Button>
-      </div>
+        <ResetFiltersButton onPress={query.clear} testId="jobs-clear-filters" />
+      </ListPageToolbar>
       <DataTable<StaffJobListItem>
         {...table}
         columns={columns}

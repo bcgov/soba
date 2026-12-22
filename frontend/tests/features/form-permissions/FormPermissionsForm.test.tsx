@@ -67,9 +67,14 @@ import FormPermissionsForm, {
 } from '@/src/features/form-permissions/ui/FormPermissionsForm';
 
 const FORM_ID = 'f-1';
-const ADMINS = { id: 'g-admins', name: 'Form administrators' };
-const REVIEWERS = { id: 'g-reviewers', name: 'Reviewers' };
-const SUBMITTERS = { id: 'g-submitters', name: 'Form submitters' };
+const ADMINS = { id: 'g-admins', name: 'Form administrators', changeable: true };
+const REVIEWERS = { id: 'g-reviewers', name: 'Reviewers', changeable: true };
+const SUBMITTERS = { id: 'g-submitters', name: 'Form submitters', changeable: true };
+/** The choices as a caller who is not a form administrator gets them. */
+const GUARDED_CHOICES = {
+  items: [{ ...ADMINS, changeable: false }, REVIEWERS, SUBMITTERS],
+  truncated: false,
+};
 
 const RITA: FormPermissionsMember = {
   membershipId: 'm-rita',
@@ -80,6 +85,20 @@ const RITA: FormPermissionsMember = {
     { ...REVIEWERS, source: 'workspace' },
     { ...SUBMITTERS, source: 'removed' },
   ],
+};
+
+const MANAGERS = { id: 'g-managers', name: 'Team managers' };
+
+/** Rita is also in Team managers, a group past the list of choices read. */
+const withGroupPastTheList = () => {
+  mockApi.listFormPermissionsGroups.mockResolvedValue({
+    items: [ADMINS, REVIEWERS, SUBMITTERS],
+    truncated: true,
+  });
+  mockApi.getFormPermissionsMember.mockResolvedValue({
+    ...RITA,
+    groups: [...RITA.groups, { ...MANAGERS, source: 'added' }],
+  });
 };
 
 const onDone = vi.fn();
@@ -160,6 +179,7 @@ describe('FormPermissionsForm', () => {
     renderForm('m-rita');
 
     await screen.findByRole('checkbox', { name: REVIEWERS.name });
+    expect(screen.queryByText(t.guardedGroupsHelp, { exact: false })).not.toBeInTheDocument();
     await user.click(saveButton());
 
     await waitFor(() => expect(onDone).toHaveBeenCalled());
@@ -197,6 +217,77 @@ describe('FormPermissionsForm', () => {
         remove: [REVIEWERS.id],
       }),
     );
+  });
+
+  it('keeps a group the caller may not change as it is, and says why', async () => {
+    const user = userEvent.setup();
+    mockApi.listFormPermissionsGroups.mockResolvedValue(GUARDED_CHOICES);
+    mockApi.getFormPermissionsMember.mockResolvedValue({
+      ...RITA,
+      groups: [...RITA.groups, { ...ADMINS, source: 'workspace' }],
+    });
+    renderForm('m-rita');
+
+    const admins = await screen.findByRole('checkbox', { name: ADMINS.name });
+    expect(admins).toBeChecked();
+    expect(admins).toBeDisabled();
+    expect(screen.getByText(t.guardedGroupsHelp, { exact: false })).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: REVIEWERS.name }));
+    await user.click(saveButton());
+
+    await waitFor(() =>
+      expect(mockApi.patchFormPermissionsGroups).toHaveBeenCalledWith('token', FORM_ID, 'm-rita', {
+        add: [],
+        remove: [REVIEWERS.id],
+      }),
+    );
+  });
+
+  it('offers no way to add people to a group the caller may not change', async () => {
+    mockApi.listFormPermissionsGroups.mockResolvedValue(GUARDED_CHOICES);
+    renderForm();
+
+    expect(await screen.findByRole('checkbox', { name: ADMINS.name })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: REVIEWERS.name })).toBeEnabled();
+    expect(screen.getByText(t.guardedGroupsHelp, { exact: false })).toBeInTheDocument();
+  });
+
+  it('offers the groups the person is in past the list read, for the server to judge', async () => {
+    const user = userEvent.setup();
+    withGroupPastTheList();
+    renderForm('m-rita');
+
+    const managers = await screen.findByRole('checkbox', { name: MANAGERS.name });
+    expect(managers).toBeChecked();
+    expect(managers).toBeEnabled();
+    expect(screen.queryByText(t.guardedGroupsHelp, { exact: false })).not.toBeInTheDocument();
+    await user.click(managers);
+    await user.click(saveButton());
+
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(mockApi.patchFormPermissionsGroups).toHaveBeenCalledWith('token', FORM_ID, 'm-rita', {
+      add: [],
+      remove: [MANAGERS.id],
+    });
+  });
+
+  it('reports a refusal to change a group only form administrators change in its own words', async () => {
+    const user = userEvent.setup();
+    withGroupPastTheList();
+    mockApi.patchFormPermissionsGroups.mockRejectedValue(
+      new ApiError('Forbidden', 403, 'guarded_group_denied'),
+    );
+    renderForm('m-rita');
+
+    await user.click(await screen.findByRole('checkbox', { name: MANAGERS.name }));
+    await user.click(saveButton());
+
+    await waitFor(() =>
+      expect(mockAddNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'error', text: dict.apiErrors.guarded_group_denied }),
+      ),
+    );
+    expect(onDone).not.toHaveBeenCalled();
   });
 
   it("reports the form's last signed-in administrator refusal in its own words", async () => {

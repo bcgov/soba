@@ -9,8 +9,6 @@ backend:
     publicUrl: https://soba-uat.api.gov.bc.ca/integrations/v2
   features:
     api-keys: "enabled"
-    confirmation-email-copy: "enabled"
-    confirmation-id-visibility: "enabled"
     confirmation-screen: "enabled"
     dev-data: "disabled"
     notifications: "enabled"

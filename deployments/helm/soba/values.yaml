@@ -121,8 +121,6 @@ backend:
   # the render. dev-data must stay off in production.
   features:
     api-keys: ""
-    confirmation-email-copy: ""
-    confirmation-id-visibility: ""
     confirmation-screen: ""
     dev-data: ""
     notifications: ""

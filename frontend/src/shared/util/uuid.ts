@@ -4,3 +4,13 @@ const UUID_PATTERN =
 
 /** Whether the API would accept `value` as a UUID. */
 export const isUuid = (value: string): boolean => UUID_PATTERN.test(value);
+
+/** The trimmed id if the API would accept it; a partial or empty one counts as none. */
+export const toUuid = (raw: string | undefined): string | undefined => {
+  const value = raw?.trim();
+  return value && isUuid(value) ? value : undefined;
+};
+
+/** A filled id field that the API would refuse; an empty one is not invalid. */
+export const isInvalidUuidInput = (value: string): boolean =>
+  value.trim() !== '' && !isUuid(value.trim());

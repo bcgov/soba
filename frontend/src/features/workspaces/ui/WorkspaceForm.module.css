@@ -16,11 +16,16 @@
   max-width: none;
 }
 
+/* A create or edit form opened under a list's table. */
+.formSection {
+  margin-top: var(--layout-margin-xxlarge);
+}
+
 .tabContent {
   padding-top: var(--layout-padding-medium);
 }
 
-.filterField {
-  width: 240px;
-  max-width: 100%;
+/* The person search above an add form. */
+.searchStep {
+  margin-bottom: var(--layout-margin-large);
 }

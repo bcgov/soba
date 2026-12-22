@@ -23,14 +23,15 @@ import {
 
 /**
  * Mounted at /forms/:id/permissions on the design surface. Every route resolves the form and needs
- * every permission on it: only its administrators see or change who is in which group there.
+ * team_update on it, which its administrators hold through `*`. Only they change a group that
+ * grants either (formPermissionsRepo).
  */
 const router = express.Router({ mergeParams: true });
 
 const gates = [
   sortLocale,
   workspaceFromResource({ kind: 'form', idFrom: 'paramsId' }),
-  requireFormPermissions([Permissions.all]),
+  requireFormPermissions([Permissions.team_update]),
 ];
 
 router.get(

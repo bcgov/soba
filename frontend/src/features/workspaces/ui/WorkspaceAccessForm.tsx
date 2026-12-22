@@ -16,9 +16,11 @@ import type { Dictionary } from '@/src/types/dictionary';
 import type { UserSearchScope } from '@/src/types/userSearch';
 import type { WorkspaceAccessGroup, WorkspaceAccessMember } from '@/src/types/workspaceAccess';
 import type { WorkspaceGroup } from '@/src/types/workspaceGroups';
+import { usePickedMembers } from '../data/usePickedMembers';
 import { useWorkspaceAccessMember } from '../data/useWorkspaceAccessMember';
 import { useWorkspaceAccessWriter } from '../data/useWorkspaceAccessWriter';
 import { useWorkspaceGroups } from '../data/useWorkspaceGroups';
+import { PickedMembersAlerts } from './PickedMembersAlerts';
 import { TabFormSection, TabFormUnavailable } from './TabForm';
 import styles from './WorkspaceForm.module.css';
 import { fillTemplate } from '@/src/shared/util/stringUtils';
@@ -37,7 +39,8 @@ export interface WorkspaceAccessFormProps {
 /**
  * Add people to the workspace in the groups chosen, or change a member's groups. An edit reads
  * the member on their own rather than taking the list's row, so the fields start from their groups
- * as they are now.
+ * as they are now. Picking someone already in the workspace edits them instead: alone, the form
+ * starts from their groups; with others, the groups checked are added to theirs.
  */
 export function WorkspaceAccessForm({
   dict,
@@ -143,52 +146,99 @@ function MemberFields({
   const scope: UserSearchScope = { kind: 'workspace', id: workspaceId };
   const { picked, setPicked, withGuid, withoutGuid, tooManyPicked, severalPicked, addPicked } =
     usePickedPeople(dict, scope);
+  const picks = usePickedMembers(workspaceId, member ? [] : picked);
+  const { existing, newPeople, found } = picks;
+  const target = member ?? found;
   const [groupIds, setGroupIds] = useState<string[]>(
     () => member?.groups.map((group) => group.id) ?? [],
   );
+  const [seededFor, setSeededFor] = useState<string | null>(null);
+  const foundId = found?.membershipId ?? null;
+  if (foundId !== seededFor) {
+    // Start from the found member's groups, and from none once they are no longer the one picked.
+    setSeededFor(foundId);
+    setGroupIds(found ? found.groups.map((group) => group.id) : []);
+  }
   const [saving, setSaving] = useState(false);
 
-  const choices = groupChoices(groups, member, groupsTruncated);
+  const choices = groupChoices(groups, target, groupsTruncated);
   // A group deleted while the form is open drops out of the choices and of what is saved.
   const chosen = groupIds.filter((id) => choices.some((group) => group.id === id));
 
   const hasPeople =
-    member !== null || (picked.length > 0 && withoutGuid.length === 0 && !tooManyPicked);
-  const canSave = Boolean(token) && hasPeople && chosen.length > 0 && !saving;
+    target !== null || (picked.length > 0 && withoutGuid.length === 0 && !tooManyPicked);
+  // Nothing saves until the check of who is already a member has passed, on every read of it.
+  const canSave = Boolean(token) && picks.checked && hasPeople && chosen.length > 0 && !saving;
+
+  const replaceGroups = async (activeToken: string, current: WorkspaceAccessMember) => {
+    try {
+      await writer.setGroups(activeToken, current.membershipId, chosen);
+      addNotification({ text: t.updateSuccess, type: 'success' });
+      onDone();
+    } catch (err: unknown) {
+      addNotification({
+        // A refusal's own reason, such as the last Form administrator; else generic.
+        text: apiErrorMessage(err, dict.apiErrors) ?? t.updateError,
+        type: 'error',
+        consoleError: err,
+      });
+    }
+  };
+
+  /** Adds the checked groups to each member's own, taking none away. Whether every one saved. */
+  const addGroupsTo = async (activeToken: string, members: WorkspaceAccessMember[]) => {
+    const changes = members.flatMap((current) => {
+      const held = current.groups.map((group) => group.id);
+      const next = [...new Set([...held, ...chosen])];
+      return next.length > held.length ? [{ current, next }] : [];
+    });
+    const results = await Promise.allSettled(
+      changes.map(({ current, next }) =>
+        writer.setGroups(activeToken, current.membershipId, next, { refresh: false }),
+      ),
+    );
+    results.forEach((result, index) => {
+      if (result.status === 'fulfilled') return;
+      const reason = apiErrorMessage(result.reason, dict.apiErrors) ?? t.updateError;
+      addNotification({
+        text: `${changes[index].current.displayLabel ?? t.unnamed}: ${reason}`,
+        type: 'error',
+        consoleError: result.reason,
+      });
+    });
+    const failed = results.filter((result) => result.status === 'rejected').length;
+    if (results.length > failed) addNotification({ text: t.updateSuccess, type: 'success' });
+    return failed === 0;
+  };
 
   const save = async () => {
     if (!token || !canSave) return;
     setSaving(true);
     try {
-      if (member) {
-        try {
-          await writer.setGroups(token, member.membershipId, chosen);
-          addNotification({ text: t.updateSuccess, type: 'success' });
-          onDone();
-        } catch (err: unknown) {
-          addNotification({
-            // A refusal's own reason, such as the last Form administrator; else generic.
-            text: apiErrorMessage(err, dict.apiErrors) ?? t.updateError,
-            type: 'error',
-            consoleError: err,
-          });
-        }
-      } else if (
-        await addPicked(
-          token,
-          chosen,
-          {
-            add: (activeToken, userId, nextGroups) =>
-              writer.add(activeToken, userId, nextGroups, { refresh: false }),
-            updateGroups: (activeToken, membershipId, _previousGroups, nextGroups) =>
-              writer.setGroups(activeToken, membershipId, nextGroups, { refresh: false }),
-            refresh: writer.refresh,
-          },
-          t,
-        )
-      ) {
-        onDone();
+      if (target) {
+        await replaceGroups(token, target);
+        return;
       }
+      const membersSaved = await addGroupsTo(token, existing);
+      // Refreshes once for both, after the last add.
+      const peopleAdded = await addPicked(
+        token,
+        chosen,
+        {
+          add: (activeToken, userId, nextGroups) =>
+            writer.add(activeToken, { userId, groupIds: nextGroups }, { refresh: false }),
+          // A retry adds groups to those of people an earlier try added, as for members.
+          updateGroups: (activeToken, membershipId, previousGroups, nextGroups) => {
+            const union = [...new Set([...previousGroups, ...nextGroups])];
+            return writer.setGroups(activeToken, membershipId, union, { refresh: false });
+          },
+          additive: true,
+          refresh: writer.refresh,
+        },
+        t,
+        newPeople,
+      );
+      if (membersSaved && peopleAdded) onDone();
     } finally {
       setSaving(false);
     }
@@ -198,10 +248,11 @@ function MemberFields({
     truncated: groupsTruncated,
     limit: GROUP_CHOICES_LIMIT,
   });
-  let saveLabel = t.save;
-  if (!member) {
-    saveLabel =
-      picked.length > 1 ? fillTemplate(t.addMany, { count: String(picked.length) }) : t.add;
+  // Counts only the people added: members picked with others get groups, not an add.
+  let saveLabel = t.add;
+  if (target || (newPeople.length === 0 && existing.length > 0)) saveLabel = t.save;
+  else if (newPeople.length > 1) {
+    saveLabel = fillTemplate(t.addMany, { count: String(newPeople.length) });
   }
   if (saving) saveLabel = t.saving;
 
@@ -214,7 +265,7 @@ function MemberFields({
         </p>
       ) : (
         // Outside the form: Enter in the search box picks a person rather than submitting.
-        <div className="mb-4">
+        <div className={styles.searchStep}>
           <p>{t.searchStep}</p>
           <UserSearchPicker scope={scope} disabled={saving} multi={true} onSelect={setPicked} />
         </div>
@@ -232,6 +283,12 @@ function MemberFields({
           withoutGuid={withoutGuid}
           severalPicked={severalPicked}
           tooManyPicked={tooManyPicked}
+          testIdPrefix="member"
+        />
+        <PickedMembersAlerts
+          picks={picks}
+          editing={found !== null}
+          texts={t}
           testIdPrefix="member"
         />
         <CheckboxGroup

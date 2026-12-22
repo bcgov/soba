@@ -4,15 +4,18 @@ import {
   AddWorkspaceAccessBodySchema as LibAddBodySchema,
   ListWorkspaceAccessResponseSchema as LibListResponseSchema,
   SetWorkspaceAccessGroupsBodySchema as LibSetGroupsBodySchema,
+  SetWorkspaceAccessRoleBodySchema as LibSetRoleBodySchema,
   WorkspaceAccessIncludeSchema as LibIncludeSchema,
   WorkspaceAccessMemberSchema as LibMemberSchema,
   WorkspaceAccessSortSchema as LibSortSchema,
 } from '@soba/lib';
 import {
   LAST_FORM_ADMIN,
+  LAST_OWNER,
   MEMBER_EXISTS,
   MEMBER_PROTECTED,
-  OWNER_FORM_ADMIN_PROTECTED,
+  OWNER_ROLE_DENIED,
+  WORKSPACE_MANAGE_DENIED,
 } from '../../messages';
 import {
   offsetQueryFields,
@@ -44,6 +47,8 @@ export const AddAccessBodySchema = LibAddBodySchema.clone().openapi('Access_AddB
 export const SetAccessGroupsBodySchema =
   LibSetGroupsBodySchema.clone().openapi('Access_SetGroupsBody');
 
+export const SetAccessRoleBodySchema = LibSetRoleBodySchema.clone().openapi('Access_SetRoleBody');
+
 export const AccessMemberSchema = LibMemberSchema.clone().openapi('Access_Member');
 
 export const AccessSortSchema = LibSortSchema.clone().openapi('Access_Sort');
@@ -51,6 +56,9 @@ export const AccessSortSchema = LibSortSchema.clone().openapi('Access_Sort');
 export const AccessIncludeSchema = LibIncludeSchema.clone().openapi('Access_Include', {
   description: 'grouped: members in at least one group. all: every active member.',
 });
+
+const MAX_USER_IDS = 100;
+const isUuid = (value: string) => z.uuid().safeParse(value).success;
 
 export const ListAccessQuerySchema = z
   .object({
@@ -60,6 +68,16 @@ export const ListAccessQuerySchema = z
       description: 'Matches anywhere in the member display label or email.',
     }),
     include: AccessIncludeSchema.default('grouped'),
+    userIds: z
+      .string()
+      .trim()
+      .refine((ids) => ids.split(',').length <= MAX_USER_IDS && ids.split(',').every(isUuid), {
+        message: `comma-separated user ids, at most ${MAX_USER_IDS}`,
+      })
+      .optional()
+      .openapi({
+        description: `Comma-separated user ids, at most ${MAX_USER_IDS}. Lists only their memberships.`,
+      }),
     sort: AccessSortSchema.default('displayLabel:asc'),
     locale: sortLocaleQueryField,
   })
@@ -75,8 +93,10 @@ const TAG = 'core.access';
 const MEMBERS_PATH = '/workspaces/{id}/members';
 const MEMBER_PATH = '/workspaces/{id}/members/{membershipId}';
 const MEMBER_GROUPS_PATH = '/workspaces/{id}/members/{membershipId}/groups';
+const MEMBER_ROLE_PATH = '/workspaces/{id}/members/{membershipId}/role';
 
-const ERR_MANAGE = 'Workspace management requires an owner or admin role';
+const ERR_MANAGE = WORKSPACE_MANAGE_DENIED;
+const ERR_ROLE = `${ERR_MANAGE}. ${OWNER_ROLE_DENIED}`;
 const ERR_MEMBER_NOT_FOUND = 'Workspace or active member not found';
 const ERR_INVALID_GROUPS = 'Invalid body, or a group that is not active in the workspace';
 
@@ -124,7 +144,7 @@ export const registerAccessOpenApi = (registry: OpenAPIRegistry) => {
     tags: [TAG],
     security: [{ bearerAuth: [] }],
     description:
-      'Give a user access to the workspace as a viewer, in the groups given. Reactivates a removed membership.',
+      'Give a user access to the workspace with the role given (viewer when left out), in the groups given (none when left out). Reactivates a removed membership.',
     request: {
       query: SortLocaleQuerySchema,
       params: AccessWorkspaceParamsSchema,
@@ -133,7 +153,7 @@ export const registerAccessOpenApi = (registry: OpenAPIRegistry) => {
     responses: {
       201: jsonResponse('Member added', AccessMemberSchema),
       400: { description: `${ERR_INVALID_GROUPS}, or a user that cannot be added` },
-      403: { description: ERR_MANAGE },
+      403: { description: ERR_ROLE },
       404: { description: 'Workspace not found' },
       409: { description: MEMBER_EXISTS },
     },
@@ -144,7 +164,8 @@ export const registerAccessOpenApi = (registry: OpenAPIRegistry) => {
     path: MEMBER_GROUPS_PATH,
     tags: [TAG],
     security: [{ bearerAuth: [] }],
-    description: "Replace the member's groups in the workspace.",
+    description:
+      "Replace the member's groups in the workspace. An empty list takes them out of every group; they stay a member.",
     request: {
       query: SortLocaleQuerySchema,
       params: AccessMemberParamsSchema,
@@ -155,7 +176,27 @@ export const registerAccessOpenApi = (registry: OpenAPIRegistry) => {
       400: { description: ERR_INVALID_GROUPS },
       403: { description: ERR_MANAGE },
       404: { description: ERR_MEMBER_NOT_FOUND },
-      409: { description: `${LAST_FORM_ADMIN}. ${OWNER_FORM_ADMIN_PROTECTED}.` },
+      409: { description: LAST_FORM_ADMIN },
+    },
+  });
+
+  registry.registerPath({
+    method: 'put',
+    path: MEMBER_ROLE_PATH,
+    tags: [TAG],
+    security: [{ bearerAuth: [] }],
+    description: 'Give the member a role, keeping their groups.',
+    request: {
+      query: SortLocaleQuerySchema,
+      params: AccessMemberParamsSchema,
+      body: jsonBody(SetAccessRoleBodySchema),
+    },
+    responses: {
+      200: jsonResponse('Updated member', AccessMemberSchema),
+      400: { description: 'Invalid body' },
+      403: { description: ERR_ROLE },
+      404: { description: ERR_MEMBER_NOT_FOUND },
+      409: { description: `${MEMBER_PROTECTED}. ${LAST_OWNER}.` },
     },
   });
 
@@ -168,9 +209,9 @@ export const registerAccessOpenApi = (registry: OpenAPIRegistry) => {
     request: { query: SortLocaleQuerySchema, params: AccessMemberParamsSchema },
     responses: {
       204: { description: 'Member removed' },
-      403: { description: ERR_MANAGE },
+      403: { description: ERR_ROLE },
       404: { description: ERR_MEMBER_NOT_FOUND },
-      409: { description: `${MEMBER_PROTECTED}. ${LAST_FORM_ADMIN}.` },
+      409: { description: `${MEMBER_PROTECTED}. ${LAST_OWNER}. ${LAST_FORM_ADMIN}.` },
     },
   });
 };
