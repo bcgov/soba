@@ -1,22 +1,8 @@
 import { test, expect } from '../fixtures/form_title';
-import type { Locator } from '@playwright/test';
+import { dragComponentToCanvas } from '../support/drag_component_to_canvas';
 import { writeFile } from 'node:fs/promises';
 import { createForm } from '../support/create_form';
 import { formSetupFile, type FormSetupData } from '../support/form_setup_data';
-
-async function dragComponentToCanvas(component: Locator, target: Locator) {
-  const targetBounds = await target.boundingBox();
-  if (!targetBounds) {
-    throw new Error('Form builder canvas is not measurable');
-  }
-
-  await component.dragTo(target, {
-    targetPosition: {
-      x: targetBounds.width / 2,
-      y: Math.max(1, targetBounds.height - 10),
-    },
-  });
-}
 
 test('Create, edit, search, preview, and publish one form', async ({ page, title }) => {
   test.setTimeout(120_000);
