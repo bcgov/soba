@@ -33,16 +33,8 @@ async function mockInheritedFormSetting<T>(page: Page, key: string, workspace: T
   });
 }
 
-test.beforeEach(async ({ page, baseURL, title, workspaceName }) => {
-  if (!baseURL) throw new Error('Playwright baseURL must be configured');
-  await openAuthenticatedPage(page, `${baseURL.replace(/\/$/, '')}/forms`);
-  await expect(page).toHaveURL(/\/forms(?:\?|$)/);
-  await expect(page.getByRole('table', { name: 'Forms', exact: true })).toBeVisible();
-
-  // Reuse the form name saved by form_creation.spec.ts through the shared fixture.
-  const search = page.getByTestId('search-forms-text').getByRole('textbox', { name: 'Search' });
-  await search.fill(title);
-  await page.getByText(title, { exact: true }).click();
+test.beforeEach(async ({ page, formUrl, title, workspaceName }) => {
+  await openAuthenticatedPage(page, formUrl);
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   await expect(page.getByText(`Workspace: ${workspaceName}`, { exact: true })).toBeVisible();
 });
