@@ -2,9 +2,11 @@ import { FormioEngineAdapter } from '../../../src/plugins/formio-v5/formioEngine
 import type { PluginConfigReader } from '../../../src/core/config/pluginConfig';
 import {
   FormioApiError,
+  FormioAuthError,
   getAuthenticatedFormioClient,
 } from '../../../src/plugins/formio-v5/formioV5Client';
 import { ValidationError } from '../../../src/core/errors';
+import { log } from '../../../src/core/logging';
 
 jest.mock('../../../src/plugins/formio-v5/formioV5Client', () => ({
   ...jest.requireActual('../../../src/plugins/formio-v5/formioV5Client'),
@@ -36,6 +38,8 @@ function makeClient(overrides: Partial<FakeClient> = {}): FakeClient {
     ...overrides,
   };
 }
+
+const input = { formVersionId: 'v1', workspaceId: 'ws1', schema: {} };
 
 describe('FormioEngineAdapter schema methods', () => {
   beforeEach(() => jest.clearAllMocks());
@@ -183,9 +187,9 @@ describe('FormioEngineAdapter schema methods', () => {
     ).rejects.toThrow(/_id/i);
   });
 
-  it('maps a Form.io 4xx rejection to a coded ValidationError', async () => {
+  it.each([400, 409, 413, 422])('maps a %i to a coded ValidationError', async (status) => {
     const rejected = Object.assign(new Error('The Path must be unique per Project.'), {
-      status: 400,
+      status,
     });
     const client = makeClient({ saveForm: jest.fn().mockRejectedValue(rejected) });
     mockedGetClient.mockResolvedValue(client);
@@ -196,6 +200,40 @@ describe('FormioEngineAdapter schema methods', () => {
       code: 'engine_schema_rejected',
       message: 'Form engine rejected the schema: The Path must be unique per Project.',
     });
+  });
+
+  it.each([403, 405])('rethrows a %i on the write unchanged', async (status) => {
+    const answer = new FormioApiError(status, 'refused', 'http://formio.test');
+    mockedGetClient.mockResolvedValue(
+      makeClient({ saveForm: jest.fn().mockRejectedValue(answer) }),
+    );
+    await expect(new FormioEngineAdapter(makeConfig()).upsertSchema(input)).rejects.toBe(answer);
+  });
+
+  it('fails an update of a document Form.io no longer has with engine_document_missing', async () => {
+    const client = makeClient({
+      loadForms: jest.fn().mockResolvedValue([{ _id: 'abc' }]),
+      saveForm: jest.fn().mockRejectedValue(new FormioApiError(404, 'Not found', '/form/abc')),
+    });
+    mockedGetClient.mockResolvedValue(client);
+    const upsert = new FormioEngineAdapter(makeConfig()).upsertSchema(input);
+    await expect(upsert).rejects.toMatchObject({
+      statusCode: 500,
+      code: 'engine_document_missing',
+    });
+  });
+
+  it('does not look for a document when the create failed for auth', async () => {
+    const error = jest.spyOn(log, 'error').mockImplementation(() => undefined);
+    const client = makeClient({
+      saveForm: jest.fn().mockRejectedValue(new FormioAuthError('refused')),
+    });
+    mockedGetClient.mockResolvedValue(client);
+    await expect(new FormioEngineAdapter(makeConfig()).upsertSchema(input)).rejects.toMatchObject({
+      code: 'engine_unavailable',
+    });
+    expect(client.loadForms).toHaveBeenCalledTimes(1);
+    error.mockRestore();
   });
 
   it('re-throws a non-4xx (5xx/network) saveForm rejection unchanged', async () => {

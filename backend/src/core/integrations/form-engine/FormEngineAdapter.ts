@@ -53,6 +53,10 @@ export interface ReadSubmissionsOptions {
   full?: boolean;
 }
 
+/**
+ * A form engine. A call that needs the engine throws ServiceUnavailableError with
+ * engine_unavailable when SOBA's own session with it fails.
+ */
 export interface FormEngineAdapter {
   /** Optional: report whether the engine is reachable (readiness). No config in result. */
   readinessCheck?(): Promise<FormEngineReadinessResult>;

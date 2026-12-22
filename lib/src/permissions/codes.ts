@@ -170,6 +170,7 @@ export const ApiErrorCodes = {
   revision_base_invalid: 'revision_base_invalid',
   form_not_ready: 'form_not_ready',
   engine_document_missing: 'engine_document_missing',
+  engine_unavailable: 'engine_unavailable',
   engine_data_rejected: 'engine_data_rejected',
   engine_schema_rejected: 'engine_schema_rejected',
   // Files.
