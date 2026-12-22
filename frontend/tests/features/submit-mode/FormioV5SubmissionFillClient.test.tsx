@@ -725,10 +725,18 @@ describe('FormioV5SubmissionFillClient', () => {
     });
 
     it('replaces the fill page with the confirmation when the submit becomes current', async () => {
-      h.submitSobaFormSubmission.mockResolvedValue(writeResponse('current'));
+      h.submitSobaFormSubmission.mockResolvedValue({
+        ...writeResponse('current'),
+        submissionAccessToken: 'confirmation-token',
+        expiresAt: '2099-01-01T00:00:00Z',
+      });
       await renderReady();
       await submit({ a: 1 });
       expect(h.replace).toHaveBeenCalledWith('/en/submission/sub-1/success');
+      expect(JSON.parse(sessionStorage.getItem('submission-access-token:sub-1')!)).toEqual({
+        token: 'confirmation-token',
+        expiresAt: '2099-01-01T00:00:00Z',
+      });
       expect(h.push).not.toHaveBeenCalled();
       // Lets components such as BCGovFile clean up after a saved submit
       expect(h.instance.emit).toHaveBeenCalledWith('submitDone', { data: { a: 1 } });
@@ -744,7 +752,7 @@ describe('FormioV5SubmissionFillClient', () => {
 
       expect(h.submitSobaFormSubmission).toHaveBeenCalledTimes(1);
       expect(h.replace).toHaveBeenCalledTimes(1);
-      expect(h.replace).toHaveBeenCalledWith('/en/submission/sub-1/success');
+      expect(h.replace).toHaveBeenCalledWith('/en/submission/sub-1');
     });
 
     it('stays on the form with the held notice when the submit conflicts', async () => {
@@ -883,6 +891,23 @@ describe('FormioV5SubmissionFillClient', () => {
         screen.getByTestId('submission-fill').appendChild(component);
         fireEvent.input(input, { target: { value: 'ab' } });
       };
+
+      it('releases the unload warning before navigating after an applied submit', async () => {
+        const addListener = vi.spyOn(window, 'addEventListener');
+        const removeListener = vi.spyOn(window, 'removeEventListener');
+        await renderLoaded();
+        edit();
+        const warning = addListener.mock.calls.find(([event]) => event === 'beforeunload')?.[1];
+        expect(warning).toBeDefined();
+        h.submitSobaFormSubmission.mockResolvedValue(saveResponse('rev-1'));
+        h.replace.mockImplementationOnce(() => {
+          expect(removeListener).toHaveBeenCalledWith('beforeunload', warning);
+        });
+        await act(() => h.onSubmit!({ data: { a: 2 } }));
+        expect(h.replace).toHaveBeenCalled();
+        addListener.mockRestore();
+        removeListener.mockRestore();
+      });
 
       it('lets the filler leave a blank new form', async () => {
         await renderLoaded();

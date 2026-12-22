@@ -7,10 +7,14 @@ import { emailSubmitSubmissionCopy } from '@/src/shared/api/sobaApi';
  * public user. Resolves once the server has queued it; a refusal rejects with an ApiError, and a
  * signed-in session that has lost its token rejects with SessionExpiredError without sending.
  */
-export function useSendEmailCopy(submissionId: string): (to: string) => Promise<void> {
+export function useSendEmailCopy(
+  submissionId: string,
+  submissionToken?: string,
+): (to: string) => Promise<void> {
   const { isSignedIn, tokenFor } = useCallToken();
   return useCallback(
-    async (to: string) => emailSubmitSubmissionCopy(tokenFor(isSignedIn()), submissionId, to),
-    [isSignedIn, tokenFor, submissionId],
+    async (to: string) =>
+      emailSubmitSubmissionCopy(tokenFor(isSignedIn()), submissionId, to, submissionToken),
+    [isSignedIn, tokenFor, submissionId, submissionToken],
   );
 }

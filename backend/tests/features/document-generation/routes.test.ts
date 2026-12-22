@@ -56,9 +56,12 @@ describe('GET /:id/templates', () => {
   it('returns the print facts', async () => {
     const facts = { items: [{ id: TEMPLATE }], renderAvailable: true };
     listTemplates.mockResolvedValue({ status: 'ok', facts });
-    const res = await request(app).get(`/submissions/${SUBMISSION}/templates`);
+    const res = await request(app)
+      .get(`/submissions/${SUBMISSION}/templates`)
+      .set('X-Submission-Token', ' template-token ');
     expect(res.status).toBe(200);
     expect(res.body).toEqual(facts);
+    expect(listTemplates).toHaveBeenCalledWith(expect.anything(), SUBMISSION, 'template-token');
   });
 
   it('refuses a caller the submitter rules deny', async () => {
@@ -75,11 +78,15 @@ describe('POST /:id/print', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toBe('application/pdf');
     expect(res.headers['content-disposition']).toContain('Receipt.pdf');
-    expect(print).toHaveBeenCalledWith(expect.anything(), {
-      submissionId: SUBMISSION,
-      templateId: TEMPLATE,
-      options,
-    });
+    expect(print).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        submissionId: SUBMISSION,
+        templateId: TEMPLATE,
+        options,
+      },
+      undefined,
+    );
   });
 
   it.each([
@@ -93,13 +100,20 @@ describe('POST /:id/print', () => {
   });
 
   it('passes the answers on screen to the print', async () => {
-    const res = await postPrint({ templateId: TEMPLATE, data: { field: 'x' } });
+    const res = await request(app)
+      .post(`/submissions/${SUBMISSION}/print`)
+      .set('X-Submission-Token', ' print-token ')
+      .send({ templateId: TEMPLATE, data: { field: 'x' } });
     expect(res.status).toBe(200);
-    expect(print).toHaveBeenCalledWith(expect.anything(), {
-      submissionId: SUBMISSION,
-      templateId: TEMPLATE,
-      data: { field: 'x' },
-    });
+    expect(print).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        submissionId: SUBMISSION,
+        templateId: TEMPLATE,
+        data: { field: 'x' },
+      },
+      'print-token',
+    );
   });
 
   it.each([

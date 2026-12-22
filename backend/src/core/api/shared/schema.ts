@@ -22,6 +22,14 @@ export const IdParamSchema = z.object({
   id: z.string().min(1),
 });
 
+/** Optional access token for a submitter reading a submitted submission without a participant grant. */
+export const SubmissionAccessTokenHeaderSchema = z.object({
+  'X-Submission-Token': z.string().optional().openapi({
+    description:
+      'Optional submission access token returned by submit. It may be used to read, print, or request an email copy of this submission until it expires.',
+  }),
+});
+
 /**
  * Reusable `workspaceId` query field.
  * - Required (no `.optional()`): members list, create routes — enforced by `workspaceFromQuery`.

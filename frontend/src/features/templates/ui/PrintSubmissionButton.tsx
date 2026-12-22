@@ -11,6 +11,10 @@ import { printFailureMessages } from '../printError';
 import { printFileName, withPrintMark } from '../printFileName';
 import { printMarkOf } from '../printMark';
 import { StaffPrintDialog } from './StaffPrintDialog';
+import {
+  isSubmissionTokenExpired,
+  type SubmissionAccessToken,
+} from '@/src/features/confirmation-screen/tokenStorage';
 
 type PrintSubmissionButtonProps = {
   print: SubmissionPrint;
@@ -18,6 +22,7 @@ type PrintSubmissionButtonProps = {
   baseName: string;
   /** What the answers printed are; the download's name carries the mark for those not submitted. */
   status?: PrintStatusCode;
+  submissionToken?: SubmissionAccessToken;
 };
 
 /**
@@ -28,6 +33,7 @@ export function PrintSubmissionButton({
   print,
   baseName: unmarkedName,
   status,
+  submissionToken,
 }: Readonly<PrintSubmissionButtonProps>) {
   const dict = useDictionary();
   const baseName = withPrintMark(
@@ -54,7 +60,9 @@ export function PrintSubmissionButton({
     } catch (cause: unknown) {
       notifyError(
         cause,
-        printFailureMessages(cause, dict.apiErrors, dict.form.templates.print.failed),
+        submissionToken && isSubmissionTokenExpired(submissionToken)
+          ? { failed: dict.submission.success.expired, notFound: dict.submission.success.expired }
+          : printFailureMessages(cause, dict.apiErrors, dict.form.templates.print.failed),
       );
     } finally {
       setRendering(false);
@@ -62,6 +70,12 @@ export function PrintSubmissionButton({
   };
 
   const onPress = () => {
+    if (submissionToken && isSubmissionTokenExpired(submissionToken)) {
+      notifyError(new Error('Submission confirmation expired'), {
+        failed: dict.submission.success.expired,
+      });
+      return;
+    }
     if (print.choice === PrintChoice.browser) {
       // Within the click, never after an await.
       window.print();

@@ -21,6 +21,7 @@ import {
   Permissions,
   saveDraftStatusOf,
   startStatusOf,
+  submittedReadStatusOf,
   SubmissionWorkflowState,
   uploadStatusOf,
   versionSchemaStatusOf,
@@ -36,6 +37,42 @@ const STATES = Object.values(SubmissionWorkflowState);
 const idir: AccessCaller = { idpCode: 'idir' };
 const bceid: AccessCaller = { idpCode: 'bceid' };
 const anonymous: AccessCaller = { idpCode: 'public' };
+
+describe('submittedReadStatusOf', () => {
+  const anonymousSubmission = {
+    role: null,
+    workflowState: 'submitted',
+    submittedByPublicUser: true,
+    tokenProvided: false,
+    tokenValid: false,
+    sharingEnabled: false,
+  };
+
+  it('refuses a supplied invalid token before an otherwise valid grant', () => {
+    expect(
+      submittedReadStatusOf({ ...anonymousSubmission, role: 'owner', tokenProvided: true }, idir),
+    ).toBe(404);
+  });
+
+  it('requires a valid token or sharing for anonymous submissions', () => {
+    expect(submittedReadStatusOf(anonymousSubmission, anonymous)).toBe(404);
+    expect(
+      submittedReadStatusOf(
+        { ...anonymousSubmission, tokenProvided: true, tokenValid: true },
+        anonymous,
+      ),
+    ).toBe(200);
+    expect(submittedReadStatusOf({ ...anonymousSubmission, sharingEnabled: true }, anonymous)).toBe(
+      200,
+    );
+  });
+
+  it('returns 401 to anonymous callers and 404 to signed-in visitors of a private submission', () => {
+    const privateSubmission = { ...anonymousSubmission, submittedByPublicUser: false };
+    expect(submittedReadStatusOf(privateSubmission, anonymous)).toBe(401);
+    expect(submittedReadStatusOf(privateSubmission, idir)).toBe(404);
+  });
+});
 
 const form = (overrides: Partial<SubmitterFormFacts> = {}): SubmitterFormFacts => ({
   publishedVersionId: 'v1',

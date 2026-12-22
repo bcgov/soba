@@ -18,6 +18,7 @@ type SubmissionDetailProps = {
   /** The review as its submitter is told it, shown in place of the workflow state once there is one. */
   reviewLabel?: SubmitterReviewLabel | null;
   showConfirmationId?: boolean;
+  showAnswers?: boolean;
 };
 
 /**
@@ -30,6 +31,7 @@ export function SubmissionDetail({
   content,
   reviewLabel = null,
   showConfirmationId = true,
+  showAnswers = true,
 }: Readonly<SubmissionDetailProps>) {
   const dict = useDictionary();
   const dictSub = dict.submission;
@@ -79,19 +81,21 @@ export function SubmissionDetail({
           </div>
         </div>
       </div>
-      <div className="border rounded p-4" data-testid="submission-view-answers-card">
-        {schema && content !== null ? (
-          <ReadOnlyFormView
-            schema={schema}
-            submission={{ data: (content.data ?? {}) as Submission['data'] }}
-            testId="submission-view-form"
-          />
-        ) : (
-          <InlineAlert variant="info" role="status" data-testid="submission-view-nocontent">
-            {dictSub.noContent}
-          </InlineAlert>
-        )}
-      </div>
+      {showAnswers && (
+        <div className="border rounded p-4" data-testid="submission-view-answers-card">
+          {schema && content !== null ? (
+            <ReadOnlyFormView
+              schema={schema}
+              submission={{ data: (content.data ?? {}) as Submission['data'] }}
+              testId="submission-view-form"
+            />
+          ) : (
+            <InlineAlert variant="info" role="status" data-testid="submission-view-nocontent">
+              {dictSub.noContent}
+            </InlineAlert>
+          )}
+        </div>
+      )}
     </>
   );
 }

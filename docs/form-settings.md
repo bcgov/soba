@@ -122,10 +122,16 @@ Each action reads and saves under the key `post-submission/<code>` through `useF
 The tab also holds a Confirmation Screen card with five settings:
 
 - `showConfirmationId`: Show the Confirmation ID on the confirmation screen.
-- `showSubmissionAnswers`: Show submitted answers on the confirmation screen.
+- `showSubmissionAnswers`: Allow reading submitted answers and schema on the token-based confirmation screen and shared submission pages, not just displaying them.
 - `allowSubmitterEmailCopy`: Allow submitters to request an email containing their Confirmation ID and applicable submission links, but never their answers.
-- `allowSubmitterPrint`: Allow submitters to print their submission.
-- `allowSubmissionUrlSharing`: On public forms, allow anyone with the URL to view a completed submission.
+- `allowSubmitterPrint`: Allow printing and reading the template list on token-based confirmation screens and shared submission pages, independently of `showSubmissionAnswers`.
+- `allowSubmissionUrlSharing`: Allow anyone with the URL to read a completed anonymous submission without a token while `confirmation-screen` is enabled. It does not expose submissions made by identified users, or grant email-copy or file-download access.
+
+These three settings are enforced by the submit APIs. On the ordinary submission page, an
+identified participant reading without a token retains access to their answers and Print regardless
+of `showSubmissionAnswers` and `allowSubmitterPrint`. The confirmation screen follows those settings
+even for a signed-in participant. Confirmation ID visibility and email-copy availability are
+independent of answers and Print; requesting an email copy always needs a valid submission token.
 
 The card is not a post-submission action: it is the confirmation settings group, read and saved through `useFormSettings` and `useWorkspaceSettings` like any other.
 

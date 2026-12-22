@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { FormType, Submission } from '@formio/react';
 import { Button, InlineAlert } from '@bcgov/design-system-react-components';
 import type { ApiErrorCode } from '@soba/lib';
@@ -10,6 +11,10 @@ import { FormioV5FormRenderErrorBoundary } from '@/src/features/formio-v5/ui/For
 import { DynamicForm } from '@/src/features/formio-v5/ui/DynamicForm';
 import { fillFormOptions } from '@/src/features/formio-v5/fillFormOptions';
 import { withFilesUploadOnly } from '@/src/features/formio-v5/filesUploadOnly';
+import {
+  storeSubmissionToken,
+  clearSubmissionToken,
+} from '@/src/features/confirmation-screen/tokenStorage';
 import { useUnsavedEdits } from '@/src/features/formio-v5/ui/useUnsavedEdits';
 import {
   BLOCKED_REASON,
@@ -303,12 +308,24 @@ export function SubmissionFillForm({
       switch (outcome.status) {
         case 'applied':
           submitted.current = true;
+          flushSync(() => beginSave()());
+          clearSubmissionToken(submissionId);
+          if (outcome.value.submissionAccessToken && outcome.value.expiresAt) {
+            storeSubmissionToken(submissionId, {
+              token: outcome.value.submissionAccessToken,
+              expiresAt: outcome.value.expiresAt,
+            });
+          }
           addNotification({ text: labels.submitSuccess, type: 'success' });
           // Lets BCGovFile forget the browser's records of the files this submission now holds.
           formInstanceRef.current?.emit('submitDone', submission);
           // Straight to the confirmation. replace, so Back does not return to the fill page of a
           // submitted record.
-          router.replace(`${submissionPath}/success`);
+          router.replace(
+            outcome.value.submissionAccessToken && outcome.value.expiresAt
+              ? `${submissionPath}/success`
+              : submissionPath,
+          );
           break;
         case 'held':
           // A blocked submit sent nothing, so a message on screen still stands.

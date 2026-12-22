@@ -1,5 +1,11 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import { canReadSubmission, type OpenSubmissionBody, type SubmissionDataBody } from '@soba/lib';
+import {
+  ApiErrorCodes,
+  canReadSubmission,
+  SubmissionWorkflowState,
+  type OpenSubmissionBody,
+  type SubmissionDataBody,
+} from '@soba/lib';
 import {
   SubmissionEventType,
   SubmissionParticipantRole,
@@ -11,7 +17,17 @@ import {
   type SubmitterSubmission,
 } from '../../db/repos/submitterSubmissionRepo';
 import { resolveCaller } from '../../middleware/actor';
-import { actorIdOf, loadedSubmission } from '../../middleware/formSubmitAccess';
+import {
+  actorIdOf,
+  loadedSubmission,
+  logSubmitterRefusal,
+} from '../../middleware/formSubmitAccess';
+import { NotFoundError } from '../../errors';
+import {
+  generate as generateSubmissionAccessToken,
+  readSubmissionAccessToken,
+} from '../../services/submissionAccessToken';
+import { checkSubmissionReadAccess, SubmitterOperation } from '../../services/submitterAccess';
 import { decideRecordedWrite, opensSameSubmission } from '../../services/submissionWriteGate';
 import { toSubmissionDto, toSubmissionWriteDto } from '../submissions/serviceFactory';
 
@@ -34,19 +50,43 @@ const replayRecordedWrite = async (
       return;
     }
     const { revisionId, baseRevisionId } = req.body as SubmissionDataBody;
+    const revisionRecord = await getSubmissionRevisionById(revisionId);
     const recorded = decideRecordedWrite({
       submissionId: submission.id,
       eventType,
       actorId: actorIdOf(req),
       revisionId,
       baseRevisionId,
-      recorded: await getSubmissionRevisionById(revisionId),
+      recorded: revisionRecord,
     });
     if (recorded.kind === 'new') {
       next();
       return;
     }
-    res.json(toSubmissionWriteDto({ record: submission, revision: recorded.revision }));
+    const response = toSubmissionWriteDto({ record: submission, revision: recorded.revision });
+    if (
+      eventType === SubmissionEventType.submitted &&
+      response.workflowState === SubmissionWorkflowState.submitted &&
+      recorded.revision.status === 'current'
+    ) {
+      if (!revisionRecord) {
+        throw new Error('Recorded submit revision not found');
+      }
+      const accessToken = generateSubmissionAccessToken(
+        submission.id,
+        actorIdOf(req),
+        revisionRecord.createdAt,
+      );
+      if (accessToken) {
+        res.json({
+          ...response,
+          submissionAccessToken: accessToken.token,
+          expiresAt: accessToken.expiresAt.toISOString(),
+        });
+        return;
+      }
+    }
+    res.json(response);
   } catch (error) {
     next(error);
   }
@@ -79,7 +119,28 @@ export const replayRecordedOpen = async (
       actorId: actorIdOf(req),
       idpCode: resolveCaller(req).idpCode,
     });
-    if (!loaded || !isOwnOpen(loaded, body)) {
+    if (!loaded) {
+      next();
+      return;
+    }
+
+    if (loaded.access.workflowState === SubmissionWorkflowState.submitted) {
+      const decision = await checkSubmissionReadAccess(loaded, resolveCaller(req), {
+        operation: 'confirmation',
+        token: readSubmissionAccessToken(req) ?? undefined,
+      });
+      if (!decision.allowed) {
+        logSubmitterRefusal(
+          req.actorId,
+          SubmitterOperation.read,
+          { formId: loaded.submission.formId, submissionId: loaded.submission.id },
+          ApiErrorCodes.read_denied,
+        );
+        throw new NotFoundError('Submission not found', ApiErrorCodes.submission_not_found);
+      }
+    }
+
+    if (!isOwnOpen(loaded, body)) {
       next();
       return;
     }

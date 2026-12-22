@@ -28,6 +28,7 @@ spec:
         checksum/secret-db: {{ include (print .Template.BasePath "/secrets/db-secret.yaml") . | sha256sum }}
         {{- if not .Values.vault.enabled }}
         checksum/secret-formio: {{ include (print .Template.BasePath "/secrets/formio-secret.yaml") . | sha256sum }}
+        checksum/secret-submission-access-token: {{ include (print .Template.BasePath "/secrets/submission-token-secret.yaml") . | sha256sum }}
         {{- end }}
         {{- if .Values.vault.enabled }}
         vault.hashicorp.com/agent-inject: 'true'
@@ -95,6 +96,12 @@ spec:
           {{`export STORAGE_PROFILE_S3_SECRET_KEY="{{ .Data.data.STORAGE_PROFILE_S3_SECRET_KEY }}"`}}
           {{`{{- end }}`}}
         {{- end }}
+        vault.hashicorp.com/error-on-missing-key-soba-submission-access-token: 'true'
+        vault.hashicorp.com/agent-inject-secret-soba-submission-access-token: {{ .Values.vault.secretPath | quote }}
+        vault.hashicorp.com/agent-inject-template-soba-submission-access-token: |
+          {{`{{- with secret "`}}{{ .Values.vault.secretPath }}{{`" }}`}}
+          {{`export SUBMISSION_ACCESS_TOKEN_SECRET="{{ .Data.data.SUBMISSION_ACCESS_TOKEN_SECRET }}"`}}
+          {{`{{- end }}`}}
         {{- end }}
       labels:
         {{- include "soba.selectorLabels" (dict "root" . "component" "backend") | nindent 8 }}
@@ -130,6 +137,7 @@ spec:
               {{- if include "soba.userSearchUsesCss" . }}
               . /vault/secrets/soba-css
               {{- end }}
+              . /vault/secrets/soba-submission-access-token
               exec node backend/dist/src/app.js
           {{- end }}
           envFrom:
@@ -163,8 +171,16 @@ spec:
             - secretRef:
                 name: {{ include "soba.fullname" . }}-formio
             {{- end }}
-          {{- if or .Values.database.runtimeSecretName .Values.database.existingSecretName }}
+          {{- if or (not .Values.vault.enabled) .Values.database.runtimeSecretName .Values.database.existingSecretName }}
           env:
+            {{- if not .Values.vault.enabled }}
+            - name: SUBMISSION_ACCESS_TOKEN_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "soba.fullname" . }}-submission-token
+                  key: submission-access-token
+            {{- end }}
+            {{- if or .Values.database.runtimeSecretName .Values.database.existingSecretName }}
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
@@ -175,6 +191,7 @@ spec:
                   name: {{ include "soba.dbSecretName" . }}
                   key: {{ include "soba.dbSecretKey" . }}
                   {{- end }}
+            {{- end }}
           {{- end }}
           livenessProbe:
             httpGet:

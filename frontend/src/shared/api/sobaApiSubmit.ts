@@ -62,8 +62,12 @@ export async function getSubmitFormVersionSchema(
 export async function getSubmitSubmissionSchema(
   token: string | undefined,
   submissionId: string,
+  submissionToken?: string,
 ): Promise<FormType | null> {
-  const response = await sobaFetch(`/submit/submissions/${submissionId}/schema`, { token });
+  const response = await sobaFetch(`/submit/submissions/${submissionId}/schema`, {
+    token,
+    headers: submissionToken ? { 'X-Submission-Token': submissionToken } : undefined,
+  });
   if (response.status === 404) return null;
   return parseJson(response);
 }
@@ -194,11 +198,13 @@ export async function emailSubmitSubmissionCopy(
   token: string | undefined,
   submissionId: string,
   to: string,
+  submissionToken?: string,
 ): Promise<void> {
   const response = await sobaFetch(`/submit/submissions/${submissionId}/email-copy`, {
     token,
     method: 'POST',
     json: { to },
+    headers: submissionToken ? { 'X-Submission-Token': submissionToken } : undefined,
   });
   if (!response.ok) await parseJson(response);
 }
@@ -207,8 +213,12 @@ export async function emailSubmitSubmissionCopy(
 export async function getSubmitSubmission(
   token: string | undefined,
   id: string,
+  submissionToken?: string,
 ): Promise<SubmitSubmissionResponse> {
-  const response = await sobaFetch(`/submit/submissions/${id}`, { token });
+  const response = await sobaFetch(`/submit/submissions/${id}`, {
+    token,
+    headers: submissionToken ? { 'X-Submission-Token': submissionToken } : undefined,
+  });
   return parseJson(response);
 }
 
@@ -216,8 +226,12 @@ export async function getSubmitSubmission(
 export async function getSubmitSubmissionData(
   token: string | undefined,
   submissionId: string,
+  submissionToken?: string,
 ): Promise<SubmissionDataDocument | null> {
-  const response = await sobaFetch(`/submit/submissions/${submissionId}/data`, { token });
+  const response = await sobaFetch(`/submit/submissions/${submissionId}/data`, {
+    token,
+    headers: submissionToken ? { 'X-Submission-Token': submissionToken } : undefined,
+  });
   if (response.status === 404) return null;
   return parseJson<SubmissionDataDocument>(response);
 }

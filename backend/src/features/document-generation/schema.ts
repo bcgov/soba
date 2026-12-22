@@ -7,6 +7,7 @@ import {
   SubmissionPrintFactsSchema as LibSubmissionPrintFactsSchema,
   SubmitPrintBodySchema as LibSubmitPrintBodySchema,
 } from '@soba/lib';
+import { SubmissionAccessTokenHeaderSchema } from '../../core/api/shared/schema';
 
 extendZodWithOpenApi(z);
 
@@ -47,7 +48,6 @@ const submitAccessResponses = {
   401: { description: SUBMISSION_AUTH_REQUIRED },
   403: { description: 'Not authorized to generate documents from this submission' },
 } as const;
-
 const staffAccessResponses = {
   401: { description: 'Authentication required' },
   403: { description: 'Not a member of the workspace, or insufficient form permissions' },
@@ -84,7 +84,10 @@ export function registerDocumentGenerationOpenApi(registry: OpenAPIRegistry) {
     tags: [tag],
     security: PUBLIC_SECURITY,
     summary: "The document template on the submission's form version, and whether it can render",
-    request: { params: SubmissionIdParamSchema },
+    request: {
+      params: SubmissionIdParamSchema,
+      headers: SubmissionAccessTokenHeaderSchema,
+    },
     responses: {
       200: {
         description: 'Templates the caller may render from the submission',
@@ -92,7 +95,10 @@ export function registerDocumentGenerationOpenApi(registry: OpenAPIRegistry) {
       },
       400: { description: 'Invalid submission id' },
       ...submitAccessResponses,
-      404: { description: 'Submission not found' },
+      404: {
+        description:
+          'Submission not found, or the X-Submission-Token is missing, invalid or expired',
+      },
     },
   });
 
@@ -103,8 +109,19 @@ export function registerDocumentGenerationOpenApi(registry: OpenAPIRegistry) {
     security: PUBLIC_SECURITY,
     summary:
       "Render a document from a stored template and the submission's persisted data, or the answers sent, marked unsaved",
-    request: { params: SubmissionIdParamSchema, body: submitPrintBody },
-    responses: { ...renderResponses, ...submitAccessResponses },
+    request: {
+      params: SubmissionIdParamSchema,
+      headers: SubmissionAccessTokenHeaderSchema,
+      body: submitPrintBody,
+    },
+    responses: {
+      ...renderResponses,
+      404: {
+        description:
+          'Submission or template not found, or the X-Submission-Token is missing, invalid or expired',
+      },
+      ...submitAccessResponses,
+    },
   });
 
   registry.registerPath({

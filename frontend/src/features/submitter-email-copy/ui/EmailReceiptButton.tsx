@@ -15,6 +15,10 @@ import { useAuthErrorDefaults } from '@/src/shared/api/useDataErrorNotice';
 import { fillTemplate } from '@/src/shared/util/stringUtils';
 import { useKeycloak } from '@/lib/hooks/useKeycloak';
 import { useNotificationStore } from '@/lib/hooks/useNotificationStore';
+import {
+  isSubmissionTokenExpired,
+  type SubmissionAccessToken,
+} from '@/src/features/confirmation-screen/tokenStorage';
 import { useSendEmailCopy } from '../data/useSendEmailCopy';
 
 /** The signed-in submitter's address from their sign-in, to start the field with; else blank. */
@@ -29,11 +33,14 @@ const signedInEmail = (token: object | undefined): string => {
  * submission offers one. The address is the only thing asked for; a signed-in submitter starts with
  * their own.
  */
-export function EmailReceiptButton({ submissionId }: Readonly<{ submissionId: string }>) {
+export function EmailReceiptButton({
+  submissionId,
+  submissionToken,
+}: Readonly<{ submissionId: string; submissionToken?: SubmissionAccessToken }>) {
   const dict = useDictionary();
   const t = dict.submission.emailReceipt;
   const { authenticated, idTokenParsed } = useKeycloak();
-  const sendEmailCopy = useSendEmailCopy(submissionId);
+  const sendEmailCopy = useSendEmailCopy(submissionId, submissionToken?.token);
   const { addNotification } = useNotificationStore();
   const authDefaults = useAuthErrorDefaults();
 
@@ -45,6 +52,10 @@ export function EmailReceiptButton({ submissionId }: Readonly<{ submissionId: st
   const sendingRef = useRef(false);
 
   const openModal = () => {
+    if (submissionToken && isSubmissionTokenExpired(submissionToken)) {
+      addNotification({ type: 'error', text: dict.submission.success.expired });
+      return;
+    }
     setAddress(authenticated ? signedInEmail(idTokenParsed) : '');
     setFieldError(null);
     setSendError(null);
@@ -53,6 +64,10 @@ export function EmailReceiptButton({ submissionId }: Readonly<{ submissionId: st
 
   const send = async () => {
     if (sendingRef.current) return;
+    if (submissionToken && isSubmissionTokenExpired(submissionToken)) {
+      setSendError(dict.submission.success.expired);
+      return;
+    }
     const parsed = NormalizedEmailAddressSchema.safeParse(address);
     if (!parsed.success) {
       setFieldError(t.invalidAddress);
@@ -66,6 +81,10 @@ export function EmailReceiptButton({ submissionId }: Readonly<{ submissionId: st
       setOpen(false);
       addNotification({ type: 'success', text: fillTemplate(t.sent, { address: parsed.data }) });
     } catch (cause: unknown) {
+      if (submissionToken && isSubmissionTokenExpired(submissionToken)) {
+        setSendError(dict.submission.success.expired);
+        return;
+      }
       const coded = apiErrorMessage(cause, dict.apiErrors);
       setSendError(
         messageForDataError(classifyDataError(cause), {

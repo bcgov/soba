@@ -21,6 +21,10 @@ jest.mock('../../../../src/core/db/repos/submissionRepo', () => ({
   ...jest.requireActual('../../../../src/core/db/repos/submissionRepo'),
   getSubmissionRevisionById: jest.fn(),
 }));
+jest.mock('../../../../src/core/services/submissionAccessToken', () => ({
+  ...jest.requireActual('../../../../src/core/services/submissionAccessToken'),
+  generate: jest.fn(),
+}));
 
 import express from 'express';
 import request from 'supertest';
@@ -33,6 +37,8 @@ import {
 } from '../../../../src/core/db/repos/submitterFormRepo';
 import { getSubmissionRevisionById } from '../../../../src/core/db/repos/submissionRepo';
 import { coreErrorHandler } from '../../../../src/core/middleware/errorHandler';
+import { log } from '../../../../src/core/logging';
+import { generate as generateSubmissionAccessToken } from '../../../../src/core/services/submissionAccessToken';
 import { storedSubmission } from './storedSubmission';
 
 const mockRead = jest.mocked(findSubmitterSubmission);
@@ -42,6 +48,7 @@ const mockRevision = jest.mocked(getSubmissionRevisionById);
 const mockSchema = jest.mocked(formVersionService.readSchema);
 const mockHash = jest.mocked(formVersionService.schemaHash);
 const service = jest.mocked(submissionsApiService);
+const mockGenerateSubmissionAccessToken = jest.mocked(generateSubmissionAccessToken);
 
 // Stands in for checkJwt + resolveActorOrPublic, which need a signed token. The router, guards and
 // @soba/lib rules are real; the reads and services they call are stubbed.
@@ -310,6 +317,7 @@ describe('submit routes over one read', () => {
     revisionNo: 2,
     status: 'current',
     reason: 'accepted',
+    createdAt: new Date('2026-12-16T20:50:00.000Z'),
   };
 
   it('answers a recorded save with where it landed, though drafts are now off', async () => {
@@ -331,10 +339,43 @@ describe('submit routes over one read', () => {
       storedSubmission({ workflowState: 'submitted', form: { permissions: [] } }),
     );
     mockRevision.mockResolvedValue({ ...recordedSave, eventType: 'submitted' });
+    const expiresAt = new Date('2026-12-16T21:05:00.000Z');
+    mockGenerateSubmissionAccessToken.mockReturnValue({
+      token: 'replayed-token',
+      expiresAt,
+    });
     const res = await signedIn().post(`${BASE}/s1/submit`).send(writeBody);
     expect(res.status).toBe(200);
     expect(res.body.revision).toMatchObject({ status: 'current', revisionNo: 2 });
+    expect(res.body).toMatchObject({
+      submissionAccessToken: 'replayed-token',
+      expiresAt: expiresAt.toISOString(),
+    });
+    expect(mockGenerateSubmissionAccessToken).toHaveBeenCalledWith(
+      's1',
+      'u1',
+      recordedSave.createdAt,
+    );
     expect(service.submit).not.toHaveBeenCalled();
+  });
+
+  it('omits an expired access token from a recorded submit replay', async () => {
+    mockRead.mockResolvedValue(
+      storedSubmission({ workflowState: 'submitted', form: { permissions: [] } }),
+    );
+    mockRevision.mockResolvedValue({ ...recordedSave, eventType: 'submitted' });
+    mockGenerateSubmissionAccessToken.mockReturnValue(null);
+
+    const res = await signedIn().post(`${BASE}/s1/submit`).send(writeBody);
+
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty('submissionAccessToken');
+    expect(res.body).not.toHaveProperty('expiresAt');
+    expect(mockGenerateSubmissionAccessToken).toHaveBeenCalledWith(
+      's1',
+      'u1',
+      recordedSave.createdAt,
+    );
   });
 
   it('answers an anonymous submit retry whose revision id is already recorded with 200', async () => {
@@ -353,6 +394,25 @@ describe('submit routes over one read', () => {
     expect(res.status).toBe(200);
     expect(res.body.revision).toMatchObject({ status: 'current', revisionNo: 2 });
     expect(service.submit).not.toHaveBeenCalled();
+  });
+
+  it('does not return an access token for a recorded submit held as pending', async () => {
+    mockRead.mockResolvedValue(
+      storedSubmission({ workflowState: 'submitted', form: { permissions: [] } }),
+    );
+    mockRevision.mockResolvedValue({
+      ...recordedSave,
+      eventType: 'submitted',
+      status: 'pending',
+      reason: 'conflict',
+    });
+
+    const res = await signedIn().post(`${BASE}/s1/submit`).send(writeBody);
+
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty('submissionAccessToken');
+    expect(res.body).not.toHaveProperty('expiresAt');
+    expect(mockGenerateSubmissionAccessToken).not.toHaveBeenCalled();
   });
 
   it.each(['submit', 'save'] as const)(
@@ -423,6 +483,43 @@ describe('submit routes over one read', () => {
     expect((await signedIn().post(`${BASE}/s1/submit`).send(writeBody)).status).toBe(200);
   });
 
+  it('returns an access token when the submit is applied', async () => {
+    const expiresAt = new Date('2026-12-16T21:00:00.000Z');
+    service.submit.mockResolvedValue({
+      id: 's1',
+      workflowState: 'submitted',
+      revision: { status: 'current' },
+    } as never);
+    mockGenerateSubmissionAccessToken.mockReturnValue({
+      token: 'issued-token',
+      expiresAt,
+    });
+
+    const res = await signedIn().post(`${BASE}/s1/submit`).send(writeBody);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      submissionAccessToken: 'issued-token',
+      expiresAt: expiresAt.toISOString(),
+    });
+    expect(mockGenerateSubmissionAccessToken).toHaveBeenCalledWith('s1', 'u1', expect.any(Date));
+  });
+
+  it('does not return an access token when the submit is held as pending', async () => {
+    service.submit.mockResolvedValue({
+      id: 's1',
+      workflowState: 'submitted',
+      revision: { status: 'pending' },
+    } as never);
+
+    const res = await signedIn().post(`${BASE}/s1/submit`).send(writeBody);
+
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty('submissionAccessToken');
+    expect(res.body).not.toHaveProperty('expiresAt');
+    expect(mockGenerateSubmissionAccessToken).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['a collaborator', { role: 'collaborator' }, 403, 'delete_denied'],
     ['the owner, once submitted', { workflowState: 'submitted' }, 409, 'delete_closed'],
@@ -455,6 +552,34 @@ describe('submit routes over one read', () => {
     });
     expect(mockForm).not.toHaveBeenCalled();
     expect(service.open).not.toHaveBeenCalled();
+  });
+
+  it('hides a denied replay of a submitted open without continuing to create/open it', async () => {
+    mockRead.mockResolvedValue(storedSubmission({ workflowState: 'submitted' }));
+    const warn = jest.spyOn(log, 'warn').mockImplementation(() => undefined);
+    try {
+      const res = await signedIn()
+        .post(BASE)
+        .set('X-Submission-Token', 'invalid-token')
+        .send(openBody);
+
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe('submission_not_found');
+      expect(mockForm).not.toHaveBeenCalled();
+      expect(service.open).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(
+        {
+          operation: 'read',
+          code: 'read_denied',
+          formId: 'f1',
+          submissionId: 's1',
+          actorId: 'u1',
+        },
+        'Submit-mode access refused',
+      );
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   // Postgres stores ids lower-case; a link spelled upper-case must still replay its own open.

@@ -17,6 +17,7 @@ import {
   OffsetPageSchema,
   OFFSET_DRIFT_NOTE,
 } from '../shared/offsetPagination';
+import { SubmissionAccessTokenHeaderSchema } from '../shared/schema';
 import { MAX_LOOKUP_LIMIT } from '../shared/lookup';
 import {
   SubmitFillBundleSchema as LibSubmitFillBundleSchema,
@@ -141,6 +142,8 @@ export const ReviseSubmissionBodySchema = LibReviseSubmissionBodySchema.clone().
   'Submit_ReviseSubmissionBody',
 );
 const SUBMISSION_NOT_FOUND = 'Submission not found';
+const SUBMISSION_ACCESS_NOT_FOUND =
+  'Submission not found, or the X-Submission-Token is missing, invalid or expired';
 const AUTHZ = "Not in the form's audience";
 const AUTH_REQUIRED = 'Authentication required (form is not public)';
 const NOT_PARTICIPANT = 'Not a participant on this submission';
@@ -194,7 +197,10 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
     path: `${SUBMISSION_PATH}/schema`,
     tags: [TAG],
     security: PUBLIC_SECURITY,
-    request: { params: SubmissionIdParamsSchema },
+    request: {
+      params: SubmissionIdParamsSchema,
+      headers: SubmissionAccessTokenHeaderSchema,
+    },
     responses: {
       200: {
         description:
@@ -203,7 +209,9 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
       },
       401: { description: SUBMISSION_AUTH_REQUIRED },
       403: { description: NOT_PARTICIPANT },
-      404: { description: 'Submission or schema not found' },
+      404: {
+        description: 'Submission or schema not found, or access token missing, invalid or expired',
+      },
     },
   });
 
@@ -212,7 +220,10 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
     path: `${SUBMISSION_PATH}/fill`,
     tags: [TAG],
     security: PUBLIC_SECURITY,
-    request: { params: SubmissionIdParamsSchema },
+    request: {
+      params: SubmissionIdParamsSchema,
+      headers: SubmissionAccessTokenHeaderSchema,
+    },
     responses: {
       200: {
         description:
@@ -221,7 +232,9 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
       },
       401: { description: SUBMISSION_AUTH_REQUIRED },
       403: { description: NOT_PARTICIPANT },
-      404: { description: 'Submission or schema not found' },
+      404: {
+        description: 'Submission or schema not found, or access token missing, invalid or expired',
+      },
     },
   });
 
@@ -231,6 +244,7 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
     tags: [TAG],
     security: PUBLIC_SECURITY,
     request: {
+      headers: SubmissionAccessTokenHeaderSchema,
       body: {
         required: true,
         content: { 'application/json': { schema: OpenSubmissionBodySchema } },
@@ -249,7 +263,10 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
       400: { description: 'Invalid body' },
       401: { description: AUTH_REQUIRED },
       403: { description: AUTHZ },
-      404: { description: 'Form not found, or the form has no published version' },
+      404: {
+        description:
+          'Form not found, the form has no published version, or an existing submitted submission cannot be read with the supplied access token',
+      },
       409: {
         description:
           'Submission id already in use by another owner, form or version, or by a submission, form or version that is deleted; or formVersionId is not the published version',
@@ -316,7 +333,10 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
     path: SUBMISSION_PATH,
     tags: [TAG],
     security: PUBLIC_SECURITY,
-    request: { params: SubmissionIdParamsSchema },
+    request: {
+      params: SubmissionIdParamsSchema,
+      headers: SubmissionAccessTokenHeaderSchema,
+    },
     responses: {
       200: {
         description: 'Submission confirmation',
@@ -324,7 +344,7 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
       },
       401: { description: SUBMISSION_AUTH_REQUIRED },
       403: { description: NOT_PARTICIPANT },
-      404: { description: SUBMISSION_NOT_FOUND },
+      404: { description: SUBMISSION_ACCESS_NOT_FOUND },
     },
   });
 
@@ -333,7 +353,10 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
     path: `${SUBMISSION_PATH}/data`,
     tags: [TAG],
     security: PUBLIC_SECURITY,
-    request: { params: SubmissionIdParamsSchema },
+    request: {
+      params: SubmissionIdParamsSchema,
+      headers: SubmissionAccessTokenHeaderSchema,
+    },
     responses: {
       200: {
         description: 'Submission answer document',
@@ -341,7 +364,10 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
       },
       401: { description: SUBMISSION_AUTH_REQUIRED },
       403: { description: NOT_PARTICIPANT },
-      404: { description: 'Submission or its content not found' },
+      404: {
+        description:
+          'Submission or its content not found, or access token missing, invalid or expired',
+      },
     },
   });
 

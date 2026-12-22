@@ -77,6 +77,7 @@ templates/
 ├── secrets/
 │   ├── db-secret.yaml           # DATABASE_URL or DB_PASSWORD
 │   └── formio-secret.yaml       # Form.io admin creds, JWT secret, NODE_CONFIG
+│   └── submission-token-secret.yaml       # submission access token secret
 ├── backend/
 │   ├── deployment.yaml
 │   ├── service.yaml
@@ -362,6 +363,24 @@ render:
 | `backend.config.submitterEmailCopyFormHourlyLimit`        | `SUBMITTER_EMAIL_COPY_FORM_HOURLY_LIMIT`        | 500     |
 | `backend.config.submitterEmailCopyWorkspaceHourlyLimit`   | `SUBMITTER_EMAIL_COPY_WORKSPACE_HOURLY_LIMIT`   | 2000    |
 | `backend.config.submitterEmailCopyEnvironmentHourlyLimit` | `SUBMITTER_EMAIL_COPY_ENVIRONMENT_HOURLY_LIMIT` | 5000    |
+
+## Submission Access Token Configuration
+
+Submission Access Token configuration is split between ConfigMap (non-secret)
+and Vault/Kubernetes Secret (secret) values.
+
+### Non-secret values (ConfigMap `<fullname>-backend-app`)
+
+| Helm value                                       | Env var                               | Used by |
+| ------------------------------------------------ | ------------------------------------- | ------- |
+| `backend.config.submissionAccessTokenLifetimeMs` | `SUBMISSION_ACCESS_TOKEN_LIFETIME_MS` | 900000  |
+|                                                  |
+
+### Secret values (Vault template in backend Deployment)
+
+| Vault key                        | Env var                          |
+| -------------------------------- | -------------------------------- |
+| `SUBMISSION_ACCESS_TOKEN_SECRET` | `SUBMISSION_ACCESS_TOKEN_SECRET` |
 
 ## Node Heap
 

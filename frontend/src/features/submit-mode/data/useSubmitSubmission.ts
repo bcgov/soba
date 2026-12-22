@@ -14,19 +14,31 @@ import type { Resource } from '@/src/shared/api/dataContracts';
 
 type SubmitSubmission = Awaited<ReturnType<typeof loadSubmitSubmission>>;
 
-async function loadSubmitSubmission(token: string | undefined, submissionId: string) {
+async function loadSubmitSubmission(
+  token: string | undefined,
+  submissionId: string,
+  success: boolean,
+  submissionToken?: string,
+) {
   // Submit-mode: read through the submit APIs regardless of sign-in so participants who are not
   // workspace members can still view.
-  const submission = await getSubmitSubmission(token, submissionId);
-  const [schema, content] = await Promise.all([
-    getSubmitSubmissionSchema(token, submissionId),
-    getSubmitSubmissionData(token, submissionId),
-  ]);
+  const submission = await getSubmitSubmission(token, submissionId, submissionToken);
+  const showAnswers = (!success && submission.isOwnSubmission) || submission.showSubmissionAnswers;
+  const [schema, content] = showAnswers
+    ? await Promise.all([
+        getSubmitSubmissionSchema(token, submissionId, submissionToken),
+        getSubmitSubmissionData(token, submissionId, submissionToken),
+      ])
+    : [null, null];
   return { submission, schema, content };
 }
 
 /** The confirmation read: works signed in or anonymously for a participant on the submission. */
-export function useSubmitSubmission(submissionId: string): Resource<SubmitSubmission> {
+export function useSubmitSubmission(
+  submissionId: string,
+  success = false,
+  submissionToken?: string,
+): Resource<SubmitSubmission> {
   const { token, initializing, initStarted } = useKeycloak();
   const { tokenFor } = useCallToken();
   // Pinned once signed in: after the session ends a read fails as ended rather than going out
@@ -36,11 +48,18 @@ export function useSubmitSubmission(submissionId: string): Resource<SubmitSubmis
   const signedIn = signedInHere || !!token;
   // Wait for Keycloak to answer before reading. Before init, "no token" is the default rather than
   // an answer. The identity is part of the key so signing in does not read the anonymous copy.
-  const ready = initStarted && !initializing && !!submissionId;
+  const ready = initStarted && !initializing && !!submissionId && (!success || !!submissionToken);
 
   const { data, error, isLoading, mutate } = useMaybeAuthedSWR(
-    ready ? ['submit-submission', submissionId, signedIn ? 'user' : 'anonymous'] : null,
-    () => loadSubmitSubmission(tokenFor(signedIn), submissionId),
+    ready
+      ? [
+          'submit-submission',
+          success ? 'success' : 'view',
+          submissionId,
+          signedIn ? 'user' : 'anonymous',
+        ]
+      : null,
+    () => loadSubmitSubmission(tokenFor(signedIn), submissionId, success, submissionToken),
   );
 
   const refresh = useCallback(async () => {

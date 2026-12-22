@@ -114,6 +114,8 @@ export const SubmissionRevisionInfoSchema = SobaSubmissionRevisionInfoSchema.clo
 // Save/submit response: the submission plus the revision this write produced (current or pending).
 export const SubmissionWriteResponseSchema = SobaSubmissionResponseSchema.extend({
   revision: SubmissionRevisionInfoSchema,
+  submissionAccessToken: z.string().optional(),
+  expiresAt: z.iso.datetime().optional(),
 }).openapi('Submissions_SubmissionWriteResponse');
 
 export const ListSubmissionsResponseSchema = SobaListSubmissionsResponseSchema.extend({

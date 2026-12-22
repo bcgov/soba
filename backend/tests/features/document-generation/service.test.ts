@@ -129,6 +129,26 @@ beforeEach(() => {
 const print = (options?: PrintOptions) =>
   documentGenerationService.print(caller, { submissionId: 's1', templateId, options });
 
+describe('documentGenerationService.listTemplates', () => {
+  it('lists templates for a participant even when confirmation answers are hidden', async () => {
+    holdsGrant.mockResolvedValue(true);
+    readMock.mockImplementation(async () => {
+      const stored = storedSubmission({
+        workflowState: 'submitted',
+        form: { showSubmissionAnswers: false },
+      });
+      return { ...stored, submission: { ...stored.submission, ...scope } };
+    });
+
+    jest.mocked(templateRepo.listLiveDocumentTemplates).mockResolvedValueOnce([]);
+    await expect(documentGenerationService.listTemplates(caller, 's1')).resolves.toMatchObject({
+      status: 'ok',
+      facts: { items: [] },
+    });
+    expect(templateRepo.listLiveDocumentTemplates).toHaveBeenCalled();
+  });
+});
+
 describe('documentGenerationService backend selection', () => {
   it('is notfound when the submission does not exist', async () => {
     isLive.mockReturnValue(false);
@@ -244,9 +264,13 @@ describe('documentGenerationService.print with unsaved answers', () => {
   });
 
   it.each([
-    ['a submitted submission', { workflowState: 'submitted' }],
-    ['a caller who may print but not save', { form: { permissions: ['document_template_read'] } }],
-  ])('refuses answers sent for %s and renders nothing', async (_label, overrides) => {
+    ['a submitted submission', { workflowState: 'submitted' }, 'denied'],
+    [
+      'a caller who may print but not save',
+      { form: { permissions: ['document_template_read'] } },
+      'denied',
+    ],
+  ])('refuses answers sent for %s and renders nothing', async (_label, overrides, status) => {
     readMock.mockImplementation(async () => {
       const stored = storedSubmission(overrides);
       return { ...stored, submission: { ...stored.submission, ...scope } };
@@ -254,13 +278,16 @@ describe('documentGenerationService.print with unsaved answers', () => {
 
     const outcome = await printSent({ field: 'not on record' });
 
-    expect(outcome.status).toBe('denied');
+    expect(outcome.status).toBe(status);
     expect(renderMock).not.toHaveBeenCalled();
   });
 
   it('prints the saved answers of a submitted submission when none are sent', async () => {
     readMock.mockImplementation(async () => {
-      const stored = storedSubmission({ workflowState: 'submitted' });
+      const stored = storedSubmission({
+        workflowState: 'submitted',
+        form: { showSubmissionAnswers: true, allowSubmitterPrint: true },
+      });
       return { ...stored, submission: { ...stored.submission, ...scope } };
     });
 
