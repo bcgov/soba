@@ -137,8 +137,9 @@ spec:
               {{- if include "soba.userSearchUsesCss" . }}
               . /vault/secrets/soba-css
               {{- end }}
+              . /vault/secrets/soba-submission-access-token
               exec node backend/dist/src/app.js
-          {{- end }}
+          {{- end }}¸¸¸¸
           envFrom:
             - configMapRef:
                 name: {{ include "soba.fullname" . }}-backend-credential-issuer
