@@ -2,6 +2,7 @@ import {
   canContinueSubmission,
   canDeleteOwnSubmission,
   canDeleteSubmissionFile,
+  canDownloadSubmissionFile,
   canEmailSubmissionCopy,
   canReadSubmission,
   canPrintUnsavedAnswers,
@@ -23,6 +24,7 @@ import {
   SubmissionWorkflowState,
   uploadStatusOf,
   versionSchemaStatusOf,
+  writeStatusOf,
   type AccessCaller,
   type SubmissionAccessFacts,
   type SubmitterFormFacts,
@@ -63,6 +65,7 @@ const sub = (role: string | null, workflowState: string): SubmissionAccessFacts 
 
 interface Expected {
   read: boolean;
+  download: boolean;
   write: boolean;
   continue: boolean;
   saveDraft: boolean;
@@ -75,6 +78,7 @@ interface Expected {
 
 const all = (value: boolean): Expected => ({
   read: value,
+  download: value,
   write: value,
   continue: value,
   saveDraft: value,
@@ -149,20 +153,21 @@ const CASES: Array<[string, SubmissionAccessFacts, SubmitterFormFacts, AccessCal
     sub('owner', 'draft'),
     forms.protectedIdir,
     bceid,
-    { ...all(false), read: true, deleteOwn: true },
+    { ...all(false), read: true, download: true, deleteOwn: true },
   ],
   [
     'public caller on an anonymous draft of a public form',
     sub('owner', 'draft'),
     forms.public,
     anonymous,
-    { ...all(true), saveDraft: false, deleteOwn: false },
+    { ...all(true), download: false, saveDraft: false, deleteOwn: false },
   ],
   [
     'public caller on an anonymous submitted submission',
     sub('owner', 'submitted'),
     forms.public,
     anonymous,
+    // `write` checks the grant (`canWriteSubmission`); `writeStatusOf` closes anonymous writes.
     { ...all(false), read: true, write: true, render: true },
   ],
   [
@@ -212,14 +217,14 @@ const CASES: Array<[string, SubmissionAccessFacts, SubmitterFormFacts, AccessCal
     sub('owner', 'draft'),
     form({ permissions: [Permissions.document_template_read] }),
     idir,
-    { ...all(false), read: true, render: true, deleteOwn: true },
+    { ...all(false), read: true, download: true, render: true, deleteOwn: true },
   ],
   [
     'owner with update, on a submission neither in progress nor submitted',
     sub('owner', 'archived'),
     form({ permissions: [...SUBMITTER, Permissions.submission_update] }),
     idir,
-    { ...all(false), read: true, write: true, saveDraft: true, render: true },
+    { ...all(false), read: true, download: true, write: true, saveDraft: true, render: true },
   ],
 ];
 
@@ -227,6 +232,7 @@ describe('submission rules', () => {
   it.each(CASES)('%s', (_label, submission, facts, caller, expected) => {
     expect({
       read: canReadSubmission(submission),
+      download: canDownloadSubmissionFile(submission, caller),
       write: canWriteSubmission(submission, facts, caller),
       continue: canContinueSubmission(submission, facts, caller),
       saveDraft: canSaveDraftOnSubmission(submission, facts, caller),
@@ -277,6 +283,48 @@ describe('submission rules', () => {
     ],
   ])('saveDraftStatusOf: %s', (_label, submission, facts, caller, expected) => {
     expect(saveDraftStatusOf(submission, facts, caller)).toEqual(expected);
+  });
+
+  it.each([
+    ['anonymous on opened', sub('owner', 'opened'), forms.public, anonymous, { status: 'allowed' }],
+    ['anonymous on draft', sub('owner', 'draft'), forms.public, anonymous, { status: 'allowed' }],
+    [
+      'anonymous on revising',
+      sub('owner', 'revising'),
+      forms.public,
+      anonymous,
+      { status: 'allowed' },
+    ],
+    [
+      'anonymous on submitted',
+      sub('owner', 'submitted'),
+      forms.public,
+      anonymous,
+      { status: 'closed', code: 'submission_closed' },
+    ],
+    [
+      'anonymous on deleted',
+      sub('owner', 'deleted'),
+      forms.public,
+      anonymous,
+      { status: 'closed', code: 'submission_closed' },
+    ],
+    [
+      'signed-in owner on submitted',
+      sub('owner', 'submitted'),
+      forms.roles,
+      idir,
+      { status: 'allowed' },
+    ],
+    [
+      'caller without a grant',
+      sub(null, 'submitted'),
+      forms.public,
+      anonymous,
+      { status: 'denied', code: 'write_denied' },
+    ],
+  ])('writeStatusOf: %s', (_label, submission, facts, caller, expected) => {
+    expect(writeStatusOf(submission, facts, caller)).toEqual(expected);
   });
 
   it.each([

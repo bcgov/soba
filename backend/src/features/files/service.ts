@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream';
 import { SubmissionWorkflowState } from '@soba/lib';
 import { env } from '../../core/config/env';
 import type { FileRecord } from '../../core/db/repos/fileRepo';
@@ -23,8 +24,9 @@ export interface UploadFileParams {
   submissionId: string;
   filename: string;
   contentType?: string;
-  size?: number;
-  buffer: Buffer;
+  size: number;
+  /** A fresh stream over the staged upload. */
+  open: () => Readable;
 }
 
 /**
@@ -78,7 +80,7 @@ export const filesService = {
         filename: params.filename,
         contentType: params.contentType,
         size: params.size,
-        buffer: params.buffer,
+        open: params.open,
       },
       (tx, record) =>
         linkFileToSubmission(tx, {
@@ -92,7 +94,7 @@ export const filesService = {
 
   /**
    * Fetch a file for a caller, scoped to its owning submission: the file must belong to a still-present
-   * submission, and the caller must be allowed to read it. 'notfound' when missing / no live owning
+   * submission, and the caller must be allowed to download it. 'notfound' when missing / no live owning
    * submission; 'denied' when unauthorized; 'unavailable' when storage does not have the bytes.
    */
   async getForCaller(
@@ -102,7 +104,7 @@ export const filesService = {
     const attachment = await findAttachment(id, caller);
     if (!attachment) return 'notfound';
     const { record, loaded } = attachment;
-    if (!allowsSubmitterOperation(SubmitterOperation.read, loaded, caller)) return 'denied';
+    if (!allowsSubmitterOperation(SubmitterOperation.download, loaded, caller)) return 'denied';
     return openRecord(record);
   },
 

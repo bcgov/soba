@@ -40,9 +40,10 @@ export const roles = sobaSchema.table(
       'role_workspace_source_check',
       sql`(${table.source} = 'workspace') = (${table.workspaceId} is not null)`,
     ),
-    // Active roles only, so a soft-deleted role frees its name for reuse.
+    // Active roles only, so a soft-deleted role frees its name for reuse. Names differing only in
+    // case count as the same.
     workspaceNameUnique: uniqueIndex(ROLE_WORKSPACE_NAME_UNIQUE)
-      .on(table.workspaceId, table.name)
+      .on(table.workspaceId, sql`lower(${table.name})`)
       .where(sql`${table.status} = 'active'`),
   }),
 );

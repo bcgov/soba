@@ -38,6 +38,10 @@ import {
   workspaceUserSearchRouter,
 } from '../../features/user-search';
 import { formJobsRouter, registerJobsOpenApi, workspaceJobsRouter } from '../../features/jobs';
+import {
+  formPermissionsRouter,
+  registerFormPermissionsOpenApi,
+} from '../../features/form-permissions';
 import { meDomain } from './me';
 import { membersDomain } from './members';
 import { workspacesDomain } from './workspaces';
@@ -63,6 +67,7 @@ registerOpenApiPaths((registry) => {
   meDomain.registerOpenApi(registry);
   registerUserSearchOpenApi(registry);
   registerJobsOpenApi(registry);
+  registerFormPermissionsOpenApi(registry);
   membersDomain.registerOpenApi(registry);
   workspacesDomain.registerOpenApi(registry);
   filesDomain.registerOpenApi(registry);
@@ -80,6 +85,7 @@ const designRouter = express.Router();
 designRouter.use('/forms/:id/settings', formSettingsRouter);
 designRouter.use('/forms/:id/user-search', formUserSearchRouter);
 designRouter.use('/forms/:id/jobs', formJobsRouter);
+designRouter.use('/forms/:id/permissions', formPermissionsRouter);
 // Submission exports at /forms/:id/exports; gates itself.
 designRouter.use(submissionExportRouter);
 designRouter.use('/', designFormsRouter);

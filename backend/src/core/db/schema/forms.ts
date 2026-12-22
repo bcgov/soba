@@ -34,9 +34,10 @@ export const forms = sobaSchema.table(
     ...softDeleteColumns(),
   },
   (table) => ({
-    // Non-deleted forms only, so a soft-deleted form frees its name for reuse.
+    // Non-deleted forms only, so a soft-deleted form frees its name for reuse. Names differing only
+    // in case count as the same.
     workspaceNameUnique: uniqueIndex(FORM_WORKSPACE_NAME_UNIQUE)
-      .on(table.workspaceId, table.name)
+      .on(table.workspaceId, sql`lower(${table.name})`)
       .where(sql`${table.deletedAt} is null`),
     workspaceIdUnique: uniqueIndex('form_workspace_id_uq').on(table.workspaceId, table.id),
     workspaceIdx: index('form_workspace_idx').on(table.workspaceId),

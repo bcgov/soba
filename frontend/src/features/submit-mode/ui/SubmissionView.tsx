@@ -1,10 +1,12 @@
 'use client';
 
+import { useMemo } from 'react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { InlineAlert, Link } from '@bcgov/design-system-react-components';
 import { CenteredProgress } from '@/app/ui/base/CenteredProgress';
 import { useDictionary } from '@/app/[lang]/Providers';
 import { useKeycloak } from '@/lib/hooks/useKeycloak';
+import { withFilesUploadOnly } from '@/src/features/formio-v5/filesUploadOnly';
 import { SubmissionDetail } from '@/src/features/submissions/ui/SubmissionDetail';
 import { SubmissionLoadAlert } from '@/src/features/submissions/ui/SubmissionLoadAlert';
 import { useSubmitSubmission } from '@/src/features/submit-mode/data/useSubmitSubmission';
@@ -30,6 +32,12 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
   const { data, isLoading, error } = useSubmitSubmission(submissionId);
   const print = useSubmitterPrint(submissionId);
 
+  const rawSchema = data?.schema ?? null;
+  const schema = useMemo(
+    () => (rawSchema && !authenticated ? withFilesUploadOnly(rawSchema) : rawSchema),
+    [rawSchema, authenticated],
+  );
+
   const renderContent = () => {
     // A failed background revalidation keeps the submission already on screen.
     if (data) {
@@ -38,7 +46,7 @@ export function SubmissionView({ success = false }: Readonly<{ success?: boolean
       const detail = (
         <SubmissionDetail
           submission={data.submission}
-          schema={data.schema}
+          schema={schema}
           content={data.content}
           reviewLabel={data.submission.reviewLabel}
           showConfirmationId={showConfirmationId}

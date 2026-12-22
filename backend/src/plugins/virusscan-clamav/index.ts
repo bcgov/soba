@@ -5,18 +5,24 @@ import type {
   ScanResult,
   VirusScanAdapter,
   VirusScanPluginDefinition,
+  VirusScanReadinessResult,
 } from '../../core/integrations/virus-scan/VirusScanAdapter';
 import type { PluginConfigReader } from '../../core/config/pluginConfig';
+import { instreamScan } from './instream';
+import { clamdVersion, signatureAgeProblem } from './version';
 
 const CODE = 'virusscan-clamav';
 
 const DEFAULT_URL = 'localhost:3310';
 const DEFAULT_PORT = 3310;
 const DEFAULT_TIMEOUT_MS = 60000;
+const READINESS_TIMEOUT_MS = 5000;
+const MAX_REPLY_LENGTH = 200;
 
 interface ClamScanResponse {
   isInfected: boolean | null;
   viruses: string[];
+  resultString?: string;
 }
 
 /** clamd is raw TCP, not HTTP — the "URL" is a host:port endpoint. Tolerates a
@@ -38,17 +44,56 @@ function resultFromError(err: unknown): ScanResult | null {
   return null;
 }
 
+function noVerdict(reply: string): ScanResult {
+  const shown = reply.slice(0, MAX_REPLY_LENGTH);
+  const message = shown
+    ? `ClamAV scan ended without a verdict: ${shown}`
+    : 'ClamAV scan ended without a verdict (empty reply)';
+  return { verdict: 'error', viruses: [], scannerCode: CODE, message };
+}
+
 function toScanResult(res: ClamScanResponse): ScanResult {
-  if (res.isInfected) {
+  if (res.isInfected === true) {
     return { verdict: 'infected', viruses: res.viruses ?? [], scannerCode: CODE };
   }
-  return { verdict: 'clean', viruses: [], scannerCode: CODE };
+  if (res.isInfected === false) {
+    return { verdict: 'clean', viruses: [], scannerCode: CODE };
+  }
+  return noVerdict((res.resultString ?? '').replaceAll('\0', '').trim());
+}
+
+/**
+ * clamd's INSTREAM reply: `stream: <name> FOUND` for each detection, else `stream: OK`, ended by a
+ * NUL. Clean only when the whole stream was sent and the whole reply says OK; anything else has no
+ * verdict.
+ */
+function verdictFromReply(raw: string, sent: boolean): ScanResult {
+  const lines = raw
+    .split(/[\0\r\n]/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const found = lines
+    .filter((line) => line.endsWith(' FOUND') && line.includes(': '))
+    .map((line) => line.slice(line.indexOf(': ') + 2, -' FOUND'.length).trim());
+  if (found.length > 0) {
+    return { verdict: 'infected', viruses: [...new Set(found)], scannerCode: CODE };
+  }
+  if (sent && raw.endsWith('\0') && lines.length > 0 && lines.every((l) => l.endsWith(': OK'))) {
+    return { verdict: 'clean', viruses: [], scannerCode: CODE };
+  }
+  return noVerdict(lines.join(' '));
 }
 
 function createClamavVirusScanAdapter(config: PluginConfigReader): VirusScanAdapter {
   const { host, port } = parseClamavUrl(config.getOptional('URL') ?? DEFAULT_URL, DEFAULT_PORT);
   const timeoutRaw = config.getOptional('TIMEOUT_MS');
   const timeout = timeoutRaw ? parseNumberEnvValue(timeoutRaw) : DEFAULT_TIMEOUT_MS;
+  // Zero would wait on clamd forever, holding the upload's slot.
+  if (!Number.isFinite(timeout) || timeout <= 0) {
+    throw new Error(
+      `PLUGIN_VIRUSSCAN_CLAMAV_TIMEOUT_MS must be a positive number of milliseconds, got ${timeoutRaw}`,
+    );
+  }
 
   // Remote clamd over TCP; no local-binary fallback.
   const buildInitOptions = (): NodeClam.Options => ({
@@ -77,11 +122,10 @@ function createClamavVirusScanAdapter(config: PluginConfigReader): VirusScanAdap
 
   const runScan = async (stream: Readable): Promise<ScanResult> => {
     try {
-      const clam = await getClam();
-      const res = (await clam.scanStream(stream)) as ClamScanResponse;
-      return toScanResult(res);
+      const { reply, sent } = await instreamScan({ host, port, timeoutMs: timeout }, stream);
+      return verdictFromReply(reply, sent);
     } catch (err) {
-      return resultFromError(err) ?? errorResult(err);
+      return errorResult(err);
     }
   };
 
@@ -113,6 +157,15 @@ function createClamavVirusScanAdapter(config: PluginConfigReader): VirusScanAdap
       } catch {
         return false;
       }
+    },
+
+    // Old signatures are reported, not failed: clamd still scans with them. The connection error is
+    // left out, as it names clamd's address and readiness is public.
+    async readinessCheck(): Promise<VirusScanReadinessResult> {
+      const timeoutMs = Math.min(timeout, READINESS_TIMEOUT_MS);
+      const version = await clamdVersion({ host, port, timeoutMs }).catch(() => '');
+      if (!version.startsWith('ClamAV ')) return { ok: false, message: 'ClamAV did not answer' };
+      return { ok: true, message: signatureAgeProblem(version, Date.now()) };
     },
   };
 }

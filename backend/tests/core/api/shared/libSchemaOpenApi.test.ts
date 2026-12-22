@@ -12,11 +12,13 @@ import { registerFormSettingsOpenApi } from '../../../../src/features/form-setti
 import { registerUserSearchOpenApi } from '../../../../src/features/user-search/schema';
 import { registerJobsOpenApi } from '../../../../src/features/jobs/schema';
 import { registerSubmissionExportOpenApi } from '../../../../src/features/submission-export/schema';
+import { registerFormPermissionsOpenApi } from '../../../../src/features/form-permissions/schema';
 
 function componentSchemas(): unknown {
   const registry = new OpenAPIRegistry();
   registerFormsOpenApi(registry);
   registerFormSettingsOpenApi(registry);
+  registerFormPermissionsOpenApi(registry);
   registerSubmissionsOpenApi(registry);
   registerSubmissionReviewOpenApi(registry);
   registerWorkspacesOpenApi(registry);
@@ -73,6 +75,7 @@ describe('OpenAPI components for lib-backed schemas', () => {
     ['Admin_ListJobsResponse', 'Admin_JobListItem', 'Admin_JobSort'],
     ['StaffJobs_ListResponse', 'StaffJobs_ListItem', 'StaffJobs_Sort'],
     ['SubmissionExport_ExportList', 'SubmissionExport_Export', 'SubmissionExport_Sort'],
+    ['FormPermissions_ListResponse', 'FormPermissions_Member', 'FormPermissions_Sort'],
   ])('%s references its item, page and sort components', (list, item, sort) => {
     expect(at(schemas, list, 'properties', 'items', 'items')).toEqual(ref(item));
     expect(at(schemas, list, 'properties', 'page')).toEqual(ref('Core_OffsetPage'));

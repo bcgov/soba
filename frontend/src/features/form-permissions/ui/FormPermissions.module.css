@@ -1,0 +1,39 @@
+.tab {
+  display: block;
+  width: 100%;
+}
+
+.searchHelp {
+  margin-bottom: var(--layout-margin-none);
+}
+
+.legend {
+  margin-block: var(--layout-margin-medium);
+}
+
+.legendIntro {
+  margin-bottom: var(--layout-margin-xsmall);
+}
+
+.legendList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--layout-margin-medium);
+  list-style: none;
+  margin: var(--layout-margin-none);
+  padding: var(--layout-padding-none);
+}
+
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: var(--layout-margin-small);
+}
+
+.searchSection {
+  margin-bottom: var(--layout-margin-large);
+}
+
+.previewLabel {
+  margin-bottom: var(--layout-margin-xsmall);
+}

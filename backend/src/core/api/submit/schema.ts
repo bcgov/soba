@@ -148,7 +148,8 @@ const WRITE_AUTHZ = "Not a participant on this submission, or not in the form's 
 const SUBMISSION_AUTH_REQUIRED =
   'Authentication required (anonymous caller has no access to this submission)';
 const INVALID_WRITE_BODY = 'Invalid body (revisionId and baseRevisionId are required)';
-const WRITE_CONFLICT = 'The revision id is already used by another write';
+const WRITE_CONFLICT =
+  'The revision id is already used by another write (revision_id_taken), or an anonymous caller wrote to a closed submission (submission_closed)';
 const SIGNED_IN_REQUIRED = 'Authentication required';
 const INVALID_QUERY = 'Invalid query';
 // Optional auth: anonymous (the public user) or a bearer token. `{}` marks the no-auth case
@@ -271,7 +272,7 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
     responses: {
       200: {
         description:
-          'The submission plus the revision this save produced. `revision.status` is `current` when it became the draft, or `pending` when it was held for review (a conflict or a save against a submitted record).',
+          "The submission plus the revision this save produced. `revision.status` is `current` when it became the draft, or `pending` when it was held for review (a conflict, or a signed-in caller's save against a submitted record).",
         content: { 'application/json': { schema: SubmissionWriteResponseSchema } },
       },
       401: { description: SUBMISSION_AUTH_REQUIRED },
@@ -299,7 +300,7 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
     responses: {
       200: {
         description:
-          'The submission plus the revision this submit produced. `revision.status` is `current` when it submitted the record, or `pending` when it was held for review (a conflict or a submit against an already-submitted record).',
+          "The submission plus the revision this submit produced. `revision.status` is `current` when it submitted the record, or `pending` when it was held for review (a conflict, or a signed-in caller's submit against an already-submitted record).",
         content: { 'application/json': { schema: SubmissionWriteResponseSchema } },
       },
       401: { description: SUBMISSION_AUTH_REQUIRED },

@@ -1,5 +1,6 @@
 import pino from 'pino';
 import rTracer from 'cls-rtracer';
+import { serializeError } from './serializeError';
 
 /**
  * Correlation ID (request id) from CLS. Use this when building log payloads
@@ -16,9 +17,16 @@ const isDev = process.env.NODE_ENV === 'development';
 const pinoOptions: pino.LoggerOptions = {
   level: process.env.LOG_LEVEL ?? (isDev ? 'debug' : 'info'),
   redact: {
-    paths: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'],
+    paths: [
+      'req.headers.cookie',
+      'req.headers.authorization',
+      'req.headers["x-api-key"]',
+      'req.headers["gw-jwt"]',
+      'res.headers["set-cookie"]',
+    ],
     censor: '[REDACTED]',
   },
+  serializers: { err: serializeError },
   mixin() {
     const requestId = getCorrelationId();
     return requestId != null ? { requestId } : {};

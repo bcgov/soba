@@ -1,0 +1,40 @@
+name: PR notifications to Teams
+
+# Forwards pull request activity to the n8n workflow "SOBA PRs → Teams (Relay)",
+# which posts it to the "Chefs 1-2 PR Channel" in MS Teams via the DevX Relay app.
+# Ticket: CCP-6172
+
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review, converted_to_draft, closed, review_requested]
+  pull_request_review:
+    types: [submitted, dismissed]
+  issue_comment:
+    types: [created]
+
+# No code is checked out and no repo access is needed: the job only sends the event payload.
+permissions: {}
+
+jobs:
+  notify:
+    name: Notify Teams
+    # issue_comment also fires for issues; only forward comments on pull requests
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    # a notification failure should never show up as a failed check on the PR
+    continue-on-error: true
+    steps:
+      - name: Forward event to n8n
+        env:
+          N8N_URL: ${{ secrets.N8N_PR_WEBHOOK_URL }}
+        run: |
+          if [ -z "$N8N_URL" ]; then
+            echo "N8N_PR_WEBHOOK_URL secret is not available (not set, or a fork PR); skipping."
+            exit 0
+          fi
+          EVENT="${GITHUB_EVENT_NAME%_target}"
+          curl -sS --fail --max-time 20 -X POST "$N8N_URL" \
+            -H "Content-Type: application/json" \
+            -H "X-GitHub-Event: $EVENT" \
+            --data-binary @"$GITHUB_EVENT_PATH"

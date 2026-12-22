@@ -22,6 +22,9 @@ function getExpectedURL(depEnv: string): string {
     case 'test':
       return 'https://submit-test.apps.gold.devops.gov.bc.ca/designer/en';
 
+    case 'prod':
+      return 'https://submit.apps.gold.devops.gov.bc.ca/designer/en/';
+
     default:
       throw new Error(`Invalid DEP_ENV: ${depEnv}`);
   }
@@ -29,6 +32,7 @@ function getExpectedURL(depEnv: string): string {
 
 const resolvedBaseURL = process.env.BASE_URL || getExpectedURL(depEnv);
 const BASE_URL = resolvedBaseURL;
+const isCI = Boolean(process.env.CI);
 
 console.log(`DEP_ENV: ${depEnv}`);
 console.log(`Playwright Base URL: ${BASE_URL}`);
@@ -38,20 +42,27 @@ export default defineConfig({
 
   fullyParallel: false,
   workers: 1,
+  timeout: 60_000,
+  retries: isCI ? 2 : 0,
+
+  expect: {
+    timeout: 10_000,
+  },
 
   use: {
     baseURL: BASE_URL,
 
     headless: true,
+    navigationTimeout: 30_000,
 
     video: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    trace: 'on-first-retry',
+    trace: isCI ? 'off' : 'on-first-retry',
 
     ignoreHTTPSErrors: true,
   },
 
-  reporter: [['html', { open: 'never' }]],
+  reporter: isCI ? [['list'], ['github']] : [['list'], ['html', { open: 'never' }]],
 
   outputDir: 'test-results',
 
@@ -63,6 +74,8 @@ export default defineConfig({
         ...devices['Desktop Chrome'],
         baseURL: BASE_URL,
         headless: true,
+        // Setup fills the login password; never record a trace for it.
+        trace: 'off',
       },
     },
 
@@ -97,13 +110,7 @@ export default defineConfig({
       ],
       use: {
         ...devices['Desktop Chrome'],
-        baseURL: BASE_URL,
-        headless: true,
         storageState: authFile,
-        video: 'retain-on-failure',
-        screenshot: 'only-on-failure',
-        trace: 'on-first-retry',
-        ignoreHTTPSErrors: true,
       },
       dependencies: ['form-creation'],
     },

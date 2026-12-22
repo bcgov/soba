@@ -109,13 +109,16 @@ describe('surface endings', () => {
     expect(res.body).toEqual({ error: 'Not found', code: 'route_not_found' });
   });
 
-  it('returns JSON for an error raised in the app-level chain before the surface router', async () => {
+  it('answers malformed JSON without quoting it, though it fails before the surface router', async () => {
     const res = await request(app)
       .post('/api/surface/known')
       .set('Content-Type', 'application/json')
-      .send('{"broken":');
+      .send('"call 250-555-0199"');
     expect(res.status).toBe(400);
-    expect(res.body).toEqual({ error: expect.any(String), code: 'request_invalid' });
+    expect(res.body).toEqual({
+      error: 'The request body is not valid JSON',
+      code: 'request_invalid',
+    });
   });
 
   it('returns 400 for a path param Express cannot decode', async () => {

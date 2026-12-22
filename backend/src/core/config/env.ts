@@ -216,6 +216,27 @@ export function wholeNumberSetting(
   return value;
 }
 
+/**
+ * An express.json `limit`. The parser reads an unknown unit as bytes and a value with no leading
+ * number as no limit, so anything but whole kb or mb throws.
+ */
+function bodySizeSetting(source: EnvSource, key: string, fallback: string): string {
+  const raw = getOptionalEnvFrom(source, key);
+  if (raw === undefined) return fallback;
+  if (!/^[1-9]\d*(kb|mb)$/i.test(raw)) {
+    throw new Error(`${key} must be a whole number of kb or mb, such as 1mb, got '${raw}'`);
+  }
+  return raw;
+}
+
+/** Largest JSON body on design, admin and core, such as a form's design. */
+const resolveJsonBodyLimit = (source: EnvSource): string =>
+  bodySizeSetting(source, 'HTTP_JSON_BODY_LIMIT', '10mb');
+
+/** Largest JSON body on submit, which takes anonymous requests. See docs/capacity.md. */
+const resolveSubmitJsonBodyLimit = (source: EnvSource): string =>
+  bodySizeSetting(source, 'HTTP_SUBMIT_JSON_BODY_LIMIT', '1mb');
+
 const isJobPool = (value: string): value is JobPoolCode =>
   (Object.values(JobPool) as string[]).includes(value);
 
@@ -347,8 +368,8 @@ export function createEnvReader(source: EnvSource) {
     getNumberEnv: (key: string) => getNumberEnvFrom(source, key),
     getCsvEnv: (key: string) => getCsvEnvFrom(source, key),
     getDatabaseUrl: () => resolveDatabaseUrl(source),
-    /** express.json body limit for the API surfaces. */
-    getJsonBodyLimit: () => getOptionalEnvFrom(source, 'HTTP_JSON_BODY_LIMIT') ?? '10mb',
+    getJsonBodyLimit: () => resolveJsonBodyLimit(source),
+    getSubmitJsonBodyLimit: () => resolveSubmitJsonBodyLimit(source),
     getDbAdminDatabase: () => getOptionalEnvFrom(source, 'DB_ADMIN_DATABASE'),
     getDbRuntimeRole: () => getOptionalEnvFrom(source, 'DB_RUNTIME_ROLE'),
     // Pipeline performance fix: Revert if needed.
@@ -386,6 +407,12 @@ export function createEnvReader(source: EnvSource) {
     /** Renders one process runs at once. Unset, or not a whole number of at least 1, is 2. */
     getDocumentGenerationMaxConcurrent: () =>
       positiveInteger(getNumberEnvFrom(source, 'DOCUMENT_GENERATION_MAX_CONCURRENT')) ?? 2,
+    /**
+     * File uploads one process holds at once. Unset, or a non-positive/non-integer number, is 10;
+     * non-numeric values fail startup.
+     */
+    getFilesMaxConcurrentUploads: () =>
+      positiveInteger(getNumberEnvFrom(source, 'FILES_MAX_CONCURRENT_UPLOADS')) ?? 10,
     /** Login provider a new workspace's audience is protected by (must be a seeded identity_provider code). */
     getDefaultSubmitterProvider: () =>
       getOptionalEnvFrom(source, 'DEFAULT_SUBMITTER_PROVIDER') ?? 'azureidir',
@@ -432,6 +459,48 @@ export function createEnvReader(source: EnvSource) {
 
 export type EnvReader = ReturnType<typeof createEnvReader>;
 
+export interface IntegrationGatewaySettings {
+  issuer: string;
+  jwksUri: string;
+  audience: string;
+  clientIdClaim: 'consumername' | 'consumerid';
+}
+
+/** Missing or invalid gateway configuration disables incoming integration authentication. */
+export const resolveIntegrationGatewaySettings = (
+  source: EnvSource,
+): IntegrationGatewaySettings | undefined => {
+  const issuer = getOptionalEnvFrom(source, 'INTEGRATION_GATEWAY_ISSUER')?.trim();
+  const jwksUri = getOptionalEnvFrom(source, 'INTEGRATION_GATEWAY_JWKS_URI')?.trim();
+  const audience = getOptionalEnvFrom(source, 'INTEGRATION_GATEWAY_AUDIENCE')?.trim();
+  const clientIdClaim =
+    getOptionalEnvFrom(source, 'INTEGRATION_GATEWAY_CLIENT_ID_CLAIM')?.trim() || 'consumername';
+  if (
+    !issuer ||
+    !jwksUri ||
+    !audience ||
+    (clientIdClaim !== 'consumername' && clientIdClaim !== 'consumerid')
+  )
+    return undefined;
+  const development = getOptionalEnvFrom(source, 'NODE_ENV') === 'development';
+  try {
+    for (const value of [issuer, jwksUri]) {
+      const url = new URL(value);
+      if (!isTrustedGatewayUrl(url, development) || url.username || url.password) return undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  return { issuer, jwksUri, audience, clientIdClaim };
+};
+
+/** HTTPS, or plain HTTP on this machine in development, where the local dev gateway serves. */
+const isTrustedGatewayUrl = (url: URL, development: boolean): boolean =>
+  url.protocol === 'https:' ||
+  (development &&
+    url.protocol === 'http:' &&
+    (url.hostname === 'localhost' || url.hostname === '127.0.0.1'));
+
 const getRequiredEnv = (key: string): string => getRequiredEnvFrom(process.env, key);
 const getOptionalEnv = (key: string): string | undefined => getOptionalEnvFrom(process.env, key);
 const getBooleanEnv = (key: string): boolean | undefined => getBooleanEnvFrom(process.env, key);
@@ -439,6 +508,7 @@ const getNumberEnv = (key: string): number | undefined => getNumberEnvFrom(proce
 const getCsvEnv = (key: string): string[] | undefined => getCsvEnvFrom(process.env, key);
 
 export const env = {
+  getIntegrationGatewaySettings: () => resolveIntegrationGatewaySettings(process.env),
   loadEnv,
   getRequiredEnv,
   getOptionalEnv,
@@ -446,8 +516,8 @@ export const env = {
   getNumberEnv,
   getCsvEnv,
   getDatabaseUrl: () => resolveDatabaseUrl(process.env),
-  /** express.json body limit for the API surfaces. */
-  getJsonBodyLimit: () => getOptionalEnv('HTTP_JSON_BODY_LIMIT') ?? '10mb',
+  getJsonBodyLimit: () => resolveJsonBodyLimit(process.env),
+  getSubmitJsonBodyLimit: () => resolveSubmitJsonBodyLimit(process.env),
   getDbAdminDatabase: () => getOptionalEnv('DB_ADMIN_DATABASE'),
   getDbRuntimeRole: () => getOptionalEnv('DB_RUNTIME_ROLE'),
   // Pipeline performance fix: Revert if needed.
@@ -518,12 +588,23 @@ export const env = {
   getTemporalNamespace: () => getOptionalEnv('TEMPORAL_NAMESPACE') ?? 'default',
   getTemporalTaskQueue: () => getOptionalEnv('TEMPORAL_TASK_QUEUE') ?? 'soba',
   getTemporalWorkerHealthPort: () => getNumberEnv('TEMPORAL_WORKER_HEALTH_PORT') ?? 9090,
+  // Integration API listener; the chart sets it from backend.service.integrationPort.
+  getIntegrationPort: () => getNumberEnv('INTEGRATION_PORT') ?? 4001,
+  /** Gateway URL integration consumers call: the published spec's server, shown with API keys. */
+  getIntegrationApiPublicUrl: () =>
+    getOptionalEnv('INTEGRATION_API_PUBLIC_URL')?.trim() || undefined,
   // Match the chart's haproxy.router.openshift.io/timeout annotation.
   getHttpRouteTimeoutMs: () => getNumberEnv('HTTP_ROUTE_TIMEOUT_MS'),
   // Budget for one outbound call. Unset derives it from the route timeout.
   getHttpOutboundTimeoutMs: () => getNumberEnv('HTTP_OUTBOUND_TIMEOUT_MS'),
   // Max upload size accepted by the files API. Feature-level (not per storage backend).
   getFilesMaxFileSizeMb: () => getNumberEnv('FILES_MAX_FILE_SIZE_MB') || 10,
+  /**
+   * File uploads one process holds at once. Unset, or a non-positive/non-integer number, is 10;
+   * non-numeric values fail startup.
+   */
+  getFilesMaxConcurrentUploads: () =>
+    positiveInteger(getNumberEnv('FILES_MAX_CONCURRENT_UPLOADS')) ?? 10,
   // Storage profile the files feature reads/writes. Defaults to 'default'.
   getFilesStorageProfile: () => getOptionalEnv('FILES_STORAGE_PROFILE') ?? 'default',
   // Key prefix the files feature stores under within its profile. Defaults to 'attachments'.

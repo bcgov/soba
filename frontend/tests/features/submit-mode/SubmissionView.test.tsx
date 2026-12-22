@@ -570,4 +570,46 @@ describe('SubmissionView', () => {
       expect(screen.queryByTestId('submission-email-receipt')).not.toBeInTheDocument();
     });
   });
+
+  describe('file download links', () => {
+    const fileSchema = {
+      components: [
+        { type: 'textfield', key: 'name' },
+        { type: 'bcgov-file', key: 'attachment', image: true },
+      ],
+    };
+
+    it('marks file components uploadOnly without image mode for an anonymous caller', async () => {
+      initAnswered();
+      getSubmitSubmissionSchema.mockResolvedValue(fileSchema);
+
+      await renderView(false);
+      await screen.findByTestId('submission-view-form');
+
+      expect(vi.mocked(ReadOnlyFormView).mock.lastCall?.[0]).toEqual(
+        expect.objectContaining({
+          schema: {
+            components: [
+              { type: 'textfield', key: 'name' },
+              { type: 'bcgov-file', key: 'attachment', image: false, uploadOnly: true },
+            ],
+          },
+        }),
+      );
+    });
+
+    it('keeps file components unchanged for a signed-in caller', async () => {
+      initAnswered();
+      store.dispatch(setToken('token'));
+      store.dispatch(setAuthenticated(true));
+      getSubmitSubmissionSchema.mockResolvedValue(fileSchema);
+
+      await renderView(false);
+      await screen.findByTestId('submission-view-form');
+
+      expect(vi.mocked(ReadOnlyFormView).mock.lastCall?.[0]).toEqual(
+        expect.objectContaining({ schema: fileSchema }),
+      );
+    });
+  });
 });

@@ -131,6 +131,7 @@ export const sobaAdmins = sobaSchema.table(
 
 /** Constraint name a workspace-name unique violation is matched on. */
 export const WORKSPACE_KIND_ORG_NAME_UNIQUE = 'workspace_kind_org_name_uq';
+export const WORKSPACE_GROUP_WORKSPACE_NAME_UNIQUE = 'workspace_group_workspace_name_uq';
 
 export const workspaces = sobaSchema.table(
   'workspace',
@@ -214,9 +215,10 @@ export const workspaceGroups = sobaSchema.table(
     ...auditColumns(),
   },
   (table) => ({
-    // Active groups only, so a soft-deleted group frees its name for reuse.
-    workspaceNameUnique: uniqueIndex('workspace_group_workspace_name_uq')
-      .on(table.workspaceId, table.name)
+    // Active groups only, so a soft-deleted group frees its name for reuse. Names differing only in
+    // case count as the same.
+    workspaceNameUnique: uniqueIndex(WORKSPACE_GROUP_WORKSPACE_NAME_UNIQUE)
+      .on(table.workspaceId, sql`lower(${table.name})`)
       .where(sql`${table.status} = 'active'`),
     workspaceExternalUnique: uniqueIndex('workspace_group_workspace_external_uq').on(
       table.workspaceId,

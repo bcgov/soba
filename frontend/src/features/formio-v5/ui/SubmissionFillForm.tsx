@@ -9,6 +9,7 @@ import { normalizeFormioRenderError } from '@/src/features/formio-v5/normalizeFo
 import { FormioV5FormRenderErrorBoundary } from '@/src/features/formio-v5/ui/FormioV5FormRenderErrorBoundary';
 import { DynamicForm } from '@/src/features/formio-v5/ui/DynamicForm';
 import { fillFormOptions } from '@/src/features/formio-v5/fillFormOptions';
+import { withFilesUploadOnly } from '@/src/features/formio-v5/filesUploadOnly';
 import { useUnsavedEdits } from '@/src/features/formio-v5/ui/useUnsavedEdits';
 import {
   BLOCKED_REASON,
@@ -211,7 +212,10 @@ export function SubmissionFillForm({
     return () => clearActiveSubmission();
   }, [submissionId, signedIn, open, ensureOpened]);
 
-  const schema = snapshot.schema as FormType;
+  const schema = useMemo(() => {
+    const raw = snapshot.schema as FormType;
+    return signedIn ? raw : withFilesUploadOnly(raw);
+  }, [snapshot, signedIn]);
   // Built from the snapshot, so they keep their identity for the life of the form: Form.io resets
   // typed answers when its submission prop changes.
   const submissionProp = useMemo(

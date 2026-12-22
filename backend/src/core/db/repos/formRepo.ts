@@ -11,7 +11,7 @@ import {
 } from 'drizzle-orm';
 import { db, type DbOrTx } from '../client';
 import { forms, formVersions, workspaces } from '../schema';
-import { likePattern, orderByForSort, type SortColumns } from '../listSort';
+import { exactPattern, likePattern, orderByForSort, type SortColumns } from '../listSort';
 import { readListPage } from '../listRead';
 import { NotFoundError } from '../../errors';
 import {
@@ -243,7 +243,10 @@ export const findFormAnywhere = async (
   return rows[0] ?? null;
 };
 
-/** True if a non-deleted form with this name exists in the workspace (optionally excluding one form). */
+/**
+ * True if a non-deleted form in the workspace has this name in any case (optionally excluding one
+ * form).
+ */
 export const formNameExistsInWorkspace = async (
   workspaceId: string,
   name: string,
@@ -255,7 +258,7 @@ export const formNameExistsInWorkspace = async (
     .where(
       and(
         eq(forms.workspaceId, workspaceId),
-        eq(forms.name, name),
+        ilike(forms.name, exactPattern(name)),
         isNull(forms.deletedAt),
         ...(exceptFormId ? [ne(forms.id, exceptFormId)] : []),
       ),

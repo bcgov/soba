@@ -182,6 +182,7 @@ async function verify(): Promise<void> {
     letters: {
       mine: 'M',
       read: 'R',
+      download: 'D',
       write: 'W',
       upload: 'U',
       fileDelete: 'F',

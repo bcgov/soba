@@ -77,6 +77,36 @@ describe('scanUpload', () => {
     await expect(scanUpload(Buffer.from('x'), 'f.txt')).resolves.toBe('scan-unavailable');
   });
 
+  it('fails closed on an unknown verdict, logging its extension and never its name', async () => {
+    featureEnabled.mockResolvedValue(true);
+    scannerGetter.mockReturnValue(
+      adapterReturning({
+        verdict: 'unexpected' as unknown as ScanResult['verdict'],
+        viruses: [],
+        scannerCode: 'fake',
+        message: 'COMMAND READ TIMED OUT',
+      }),
+    );
+    const error = jest.spyOn(log, 'error').mockImplementation(() => undefined);
+    try {
+      await expect(scanUpload(Buffer.from('x'), 'Jane Doe SIN.PDF')).resolves.toBe(
+        'scan-unavailable',
+      );
+      expect(error).toHaveBeenCalledWith(
+        {
+          extension: '.pdf',
+          scannerCode: 'fake',
+          verdict: 'unexpected',
+          message: 'COMMAND READ TIMED OUT',
+        },
+        'Upload rejected: virus scan could not complete (fail-closed)',
+      );
+      expect(JSON.stringify(error.mock.calls)).not.toContain('Jane');
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it('fails closed when the scanner adapter throws', async () => {
     featureEnabled.mockResolvedValue(true);
     scannerGetter.mockImplementation(() => {

@@ -12,6 +12,7 @@ import {
   ForbiddenError,
   UnauthorizedError,
 } from '../../../src/core/errors';
+import { log } from '../../../src/core/logging';
 import { storedSubmission } from '../api/submit/storedSubmission';
 
 const res = {} as Response;
@@ -66,6 +67,42 @@ describe('submit guards decide from the stored read', () => {
     const next = run(requireSubmissionWrite, makeReq({ authed: true, stored }));
     if (refusal) expect(next).toHaveBeenCalledWith(expect.any(refusal));
     else expect(next).toHaveBeenCalledWith();
+  });
+
+  it('refuses an anonymous write on a submitted submission with 409 submission_closed and logs a warning', () => {
+    const warn = jest.spyOn(log, 'warn').mockImplementation(() => undefined);
+    try {
+      const stored = storedSubmission({
+        workflowState: 'submitted',
+        form: { audienceMode: 'public', permissions: [] },
+      });
+      const next = run(requireSubmissionWrite, makeReq({ stored }));
+      expect(next).toHaveBeenCalledWith(expect.any(ConflictError));
+      expect(next.mock.calls[0][0]).toMatchObject({
+        code: 'submission_closed',
+        message: 'Submission is submitted and can no longer be changed',
+      });
+      expect(warn).toHaveBeenCalledWith(
+        {
+          operation: 'write',
+          code: 'submission_closed',
+          formId: 'f1',
+          submissionId: 's1',
+          actorId: 'public-user',
+        },
+        'Submit-mode write refused: submission closed',
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('allows an anonymous write on a submission sent back to revise', () => {
+    const stored = storedSubmission({
+      workflowState: 'revising',
+      form: { audienceMode: 'public', permissions: [] },
+    });
+    expect(run(requireSubmissionWrite, makeReq({ stored }))).toHaveBeenCalledWith();
   });
 
   it.each([

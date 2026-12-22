@@ -13,7 +13,7 @@ import { newFormSchema } from '@soba/lib';
 
 import { useKeycloak } from '@/lib/hooks/useKeycloak';
 import { useDictionary } from '@/app/[lang]/Providers';
-import FormDesigner from '@/src/features/designer/ui/FormDesigner';
+import FormDesigner, { type DesignerHistory } from '@/src/features/designer/ui/FormDesigner';
 import { DynamicForm } from '@/src/features/formio-v5/ui/DynamicForm';
 import { withFilesReadOnly } from '@/src/features/formio-v5/filesReadOnly';
 import { usePageHeading, usePageNotices, type PageNotice } from '@/src/components/PageHeader';
@@ -24,6 +24,7 @@ import FormShareTab from './FormShareTab';
 import FormPostSubmissionTab from '@/src/features/post-submission/ui/FormPostSubmissionTab';
 import { useAfterSubmissionAvailable } from '@/src/features/post-submission/data/useAfterSubmissionAvailable';
 import { FormJobsTab } from '@/src/features/jobs/ui/ScopedJobsTabs';
+import FormPermissionsTab from '@/src/features/form-permissions/ui/FormPermissionsTab';
 import { withBasePath } from '@/src/shared/config/basePath';
 import { useWorkspace } from '@/src/shared/api/useWorkspaces';
 import { lookupTruncatedNote, withSelectedOption } from '@/src/shared/list/lookupOptions';
@@ -103,6 +104,7 @@ const POST_SUBMISSION_TAB = 'post-submission';
 const JOBS_TAB = 'jobs';
 const HISTORY_TAB = 'version';
 const SUBMISSIONS_TAB = 'submissions';
+const PERMISSIONS_TAB = 'permissions';
 const SHARE_TAB = 'share';
 
 function useActiveTab(permissions: {
@@ -112,6 +114,7 @@ function useActiveTab(permissions: {
   canSeePostSubmissionTab?: boolean;
   canSeeHistoryTab?: boolean;
   canSeeSubmissionsTab?: boolean;
+  canSeePermissionsTab?: boolean;
 }) {
   const searchParams = useSearchParams();
   const pathname = usePathname();
@@ -147,6 +150,7 @@ function useActiveTab(permissions: {
       permissions.canSeePostSubmissionTab && POST_SUBMISSION_TAB,
       permissions.canSeeHistoryTab && HISTORY_TAB,
       permissions.canSeeSubmissionsTab && SUBMISSIONS_TAB,
+      permissions.canSeePermissionsTab && PERMISSIONS_TAB,
       // The Jobs tab takes the Settings tab's permission.
       permissions.canSeeSettingsTab && JOBS_TAB,
       SHARE_TAB,
@@ -202,6 +206,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
   const writing = useRef(false);
   const [showPreview, setShowPreview] = useState(false);
   const [previewSubmitAttempts, setPreviewSubmitAttempts] = useState(0);
+  const [designerHistory, setDesignerHistory] = useState<DesignerHistory | null>(null);
 
   const {
     form,
@@ -292,6 +297,11 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
     return hasPermission(permissions, Permissions.submission_read);
   }, [permissions]);
 
+  // Only the form's administrators, who hold every permission on it, see or change its groups.
+  const canSeePermissionsTab = useMemo(() => {
+    return hasPermission(permissions, Permissions.all);
+  }, [permissions]);
+
   // The tab needs the Settings tab's permission and, for this form, either of its parts available:
   // the post-submission actions, or the confirmation screen.
   const afterSubmission = useAfterSubmissionAvailable(
@@ -305,6 +315,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
     canSeePostSubmissionTab,
     canSeeHistoryTab,
     canSeeSubmissionsTab,
+    canSeePermissionsTab,
   });
 
   const reportWriteFailure = async (e: unknown, failedText: string) => {
@@ -324,7 +335,8 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
   const applyNewVersion = async (
     run: () => ReturnType<typeof formWriter.createVersion>,
   ): Promise<boolean> => {
-    if (writing.current || draftUnavailable || !token) return false;
+    // A designer undo still loading would be overwritten by the schema from before it.
+    if (writing.current || designerHistory?.isLoading || draftUnavailable || !token) return false;
     writing.current = true;
     setIsSaving(true);
     try {
@@ -400,7 +412,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
 
   /** True once the edits are saved. */
   const saveForm = async (publish: boolean = false): Promise<boolean> => {
-    if (writing.current || draftUnavailable || !token) return false;
+    if (writing.current || designerHistory?.isLoading || draftUnavailable || !token) return false;
     writing.current = true;
     setIsSaving(true);
     try {
@@ -515,6 +527,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
         // produces no loading frame, so without this the previous version stays on screen.
         key={activeVersion?.id}
         onUpdateModel={setSchema}
+        onHistoryChange={setDesignerHistory}
         initialModel={formSchema}
         formName={formName}
         versionNo={currentVersion?.versionNo ?? null}
@@ -563,7 +576,14 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
             variant="secondary"
             onPress={saveFormDraft}
             data-testid="save-form-button"
-            isDisabled={isHistoryView || isCurrentPublished || editsStale || isSaving || loading}
+            isDisabled={
+              isHistoryView ||
+              isCurrentPublished ||
+              editsStale ||
+              isSaving ||
+              loading ||
+              designerHistory?.isLoading
+            }
           >
             {isSaving ? dict.form.saving || 'Saving...' : dict.form.save || 'Save'}
           </Button>
@@ -583,11 +603,34 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
               variant="primary"
               data-testid="publish-form-button"
               onPress={saveFormPublish}
-              isDisabled={isHistoryView || isCurrentPublished || isDirty || isSaving || loading}
+              isDisabled={
+                isHistoryView ||
+                isCurrentPublished ||
+                isDirty ||
+                isSaving ||
+                loading ||
+                designerHistory?.isLoading
+              }
             >
               {dict.form.publish || 'Publish'}
             </Button>
           </span>
+          <Button
+            variant="secondary"
+            data-testid="designer-undo-button"
+            onPress={designerHistory?.undo}
+            isDisabled={!designerHistory?.canUndo || isSaving}
+          >
+            {dict.form.undo}
+          </Button>
+          <Button
+            variant="secondary"
+            data-testid="designer-redo-button"
+            onPress={designerHistory?.redo}
+            isDisabled={!designerHistory?.canRedo || isSaving}
+          >
+            {dict.form.redo}
+          </Button>
           <div className="border-start border-secondary mx-2" style={{ borderWidth: '2px' }} />
         </div>
         <span className="d-inline-flex">
@@ -596,6 +639,8 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
             aria-label={dict.form.formVersion || 'Form Version'}
             selectedKey={selectedVersionId || 'current'}
             onSelectionChange={(key) => selectVersionFromDrop(String(key))}
+            // A new version would carry the form from before an undo that is still loading.
+            disabledKeys={designerHistory?.isLoading ? [CREATE_NEW_VERSION_KEY] : []}
             description={lookupTruncatedNote(dict.general.lookupTruncated, {
               truncated: versionsTruncated,
               limit: versionsLimit,
@@ -714,6 +759,17 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
             />
           </Tab>
         )}
+        {canSeePermissionsTab && (
+          <Tab
+            eventKey={PERMISSIONS_TAB}
+            tabAttrs={{ 'data-testid': 'permissions-tab' }}
+            // Not held back by the draft: who is in which group does not depend on the schema.
+            disabled={isSaving}
+            title={dict.form.permissionsTab}
+          >
+            <FormPermissionsTab dict={dict} formId={formId} />
+          </Tab>
+        )}
         {canSeeSettingsTab && (
           <Tab
             eventKey={JOBS_TAB}
@@ -754,7 +810,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
             {canSaveEdits && (
               <Button
                 variant="primary"
-                isDisabled={isSaving}
+                isDisabled={isSaving || designerHistory?.isLoading}
                 onPress={() => void answerLeave('save')}
                 data-testid="pending-unsaved-save"
               >

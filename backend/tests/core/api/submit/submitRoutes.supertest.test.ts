@@ -334,6 +334,56 @@ describe('submit routes over one read', () => {
     expect(service.submit).not.toHaveBeenCalled();
   });
 
+  it('answers an anonymous submit retry whose revision id is already recorded with 200', async () => {
+    mockRead.mockResolvedValue(
+      storedSubmission({
+        workflowState: 'submitted',
+        form: { audienceMode: 'public', permissions: [] },
+      }),
+    );
+    mockRevision.mockResolvedValue({
+      ...recordedSave,
+      eventType: 'submitted',
+      changedBy: 'public-user',
+    });
+    const res = await anonymous().post(`${BASE}/s1/submit`).send(writeBody);
+    expect(res.status).toBe(200);
+    expect(res.body.revision).toMatchObject({ status: 'current', revisionNo: 2 });
+    expect(service.submit).not.toHaveBeenCalled();
+  });
+
+  it.each(['submit', 'save'] as const)(
+    'refuses an anonymous %s with a new revision id on a submitted submission with 409 submission_closed',
+    async (action) => {
+      mockRead.mockResolvedValue(
+        storedSubmission({
+          workflowState: 'submitted',
+          form: { audienceMode: 'public', permissions: [] },
+        }),
+      );
+      mockRevision.mockResolvedValue(null);
+      const res = await anonymous().post(`${BASE}/s1/${action}`).send(writeBody);
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('submission_closed');
+      expect(service.submit).not.toHaveBeenCalled();
+      expect(service.save).not.toHaveBeenCalled();
+    },
+  );
+
+  it('allows an anonymous submit on a submission sent back to revise', async () => {
+    mockRead.mockResolvedValue(
+      storedSubmission({
+        workflowState: 'revising',
+        form: { audienceMode: 'public', permissions: [] },
+      }),
+    );
+    mockRevision.mockResolvedValue(null);
+    service.submit.mockResolvedValue({ id: 's1' } as never);
+    const res = await anonymous().post(`${BASE}/s1/submit`).send(writeBody);
+    expect(res.status).toBe(200);
+    expect(service.submit).toHaveBeenCalled();
+  });
+
   it.each([
     ['another actor', { changedBy: 'u2' }],
     ['another event', { eventType: 'submitted' }],

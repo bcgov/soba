@@ -48,7 +48,7 @@ jobs:
         working-directory: ./integration/playwright
 
       - name: Install Playwright browsers
-        run: ./node_modules/.bin/playwright install --with-deps
+        run: ./node_modules/.bin/playwright install --with-deps chromium
         working-directory: ./integration/playwright
 
       - name: Run Playwright tests
@@ -61,17 +61,14 @@ jobs:
           DEP_ENV: ${{ inputs.DEP_ENV }}
           BASE_URL: ${{ inputs.BASE_URL }}
 
-      - name: Upload Playwright report
+      # The HTML report and traces can hold the test account's password and session cookies,
+      # so CI uploads screenshots and videos only, without the setup test's output folder.
+      - name: Upload Playwright test results
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: playwright-report
-          path: "${{ github.workspace }}/integration/playwright/playwright-report"
-          if-no-files-found: ignore
-
-      - name: Upload Playwright screenshots on failure
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: failure()
-        with:
           name: playwright-screenshots
-          path: "${{ github.workspace }}/integration/playwright/test-results"
+          path: |
+            ${{ github.workspace }}/integration/playwright/test-results
+            !${{ github.workspace }}/integration/playwright/test-results/auth.setup*
+          if-no-files-found: ignore

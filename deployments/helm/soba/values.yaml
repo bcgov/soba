@@ -22,6 +22,18 @@ gatewayNetworkPolicy:
 
 # -- Backend (Express API) ------------------------------------------------
 backend:
+  # Incoming integration requests remain disabled until issuer and JWKS URI are set. Choose the APS
+  # instance endpoints. Values are rendered as templates, so a PR can build its URL from
+  # global.prNumber.
+  integrationGateway:
+    issuer: ""
+    jwksUri: ""
+    # The protected Kong service the gateway check publishes for this release.
+    audience: "{{ .Release.Name }}-integrations-v2"
+    clientIdClaim: consumername
+    # Gateway URL consumers call: the server in the spec at /api/docs, shown with API keys. The
+    # gateway check publishes the integration route on this host and path.
+    publicUrl: ""
   image:
     repository: ghcr.io/bcgov/soba/backend
     tag: latest
@@ -41,8 +53,14 @@ backend:
     limits:
       cpu: 250m
       memory: 256Mi
+  # NODE_OPTIONS for the backend and the Temporal worker, each sized by its own memory limit; see
+  # README.
+  nodeOptions: "--max-old-space-size-percentage=65"
   service:
     port: 4000
+    # Integration API listener. The Route and router NetworkPolicy cover only `port`; from outside
+    # the release, only the APS NetworkPolicy admits this one.
+    integrationPort: 4001
   # URL path the API is served under. The app serves it, so Routes, probes and the advertised API
   # URLs all use it as-is. Every environment shares this path; the host keeps deployments apart.
   basePath: /chefs
@@ -121,6 +139,8 @@ backend:
     # half of it; per-plugin TIMEOUT_MS overrides both.
     httpRouteTimeoutMs: ""
     httpOutboundTimeoutMs: ""
+    # Largest JSON body on submit, in whole kb or mb. "" uses the default in code (1mb).
+    submitJsonBodyLimit: ""
     # Allowed origin(s) for CORS (comma-separated). Defaults to the frontend host plus
     # frontend.externalHosts when unset.
     corsOrigin: ""
@@ -182,8 +202,9 @@ backend:
     sobaSystemSubject: soba-system
     # On SIGTERM the backend keeps serving for shutdownDelayMs, or until running jobs drain if that
     # takes longer (see jobs.drainMs), then closes the server and exits by shutdownTimeoutMs; keep
-    # that under the pod's 30 s grace period. "" uses the defaults in code (5000 and 28000).
-    shutdownDelayMs: ""
+    # that under the pod's 30 s grace period. OpenShift's router keeps sending requests to a
+    # stopping pod for about 12 s, so the delay is 15 s. "" uses the default in code (28000).
+    shutdownDelayMs: "15000"
     shutdownTimeoutMs: ""
     # Queued or running submission exports one form may have (default 2).
     submissionExportActiveLimit: ""
@@ -225,7 +246,9 @@ backend:
     # Size of the emptyDir every backend pod mounts at /tmp, where tempstorage-os stages files. A
     # running CSV export holds its result, up to backend.jobs.resultMaxBytes, and a spool of its
     # ticked cells, which can be several times larger. A package build holds its zip, with a copy of
-    # any upload whose size is not known.
+    # any upload whose size is not known. Each file upload in progress holds up to
+    # backend.storage.filesMaxFileSizeMb, and a pod takes backend.storage.filesMaxConcurrentUploads
+    # at once (100 MB at the defaults).
     tmpSizeLimit: 2Gi
     # Shared temp storage PVC (RWX so it survives horizontal scaling). Only provisioned/mounted when
     # config.tempStorageDefaultCode is tempstorage-mount; mountPath doubles as the plugin's DIR.
@@ -244,11 +267,12 @@ backend:
     # (localVolume, defaultBasePath). 'storage-memory' keeps them in one process, lost on restart,
     # and is refused with more than one replica or with autoscaling.
     defaultBackend: storage-local
-    # Profile the /files API reads/writes, the key prefix it stores under, and the max upload size
-    # it accepts (MB).
+    # Profile the /files API reads/writes, the key prefix it stores under, the max upload size it
+    # accepts (MB), and how many uploads one backend pod holds at once.
     filesStorageProfile: "s3"
     filesStoragePrefix: attachments
     filesMaxFileSizeMb: "10"
+    filesMaxConcurrentUploads: "10"
     # Profile the /templates API reads/writes, the key prefix it stores under, and the max upload
     # size it accepts (MB).
     templatesStorageProfile: "s3"
@@ -277,6 +301,10 @@ backend:
       # 443 or 80. A host endpoint takes useSsl ("true" or "false"), and this port or 9000.
       port: ""
       useSsl: ""
+      # Longest a request may send or receive nothing, in ms, before it fails; not a total deadline.
+      # Empty uses httpOutboundTimeoutMs, else half of httpRouteTimeoutMs. A whole number up to
+      # httpRouteTimeoutMs (60000 when empty).
+      timeoutMs: ""
 
   # -- configmap-formio: PLUGIN_FORMIO_V5_* (non-secret values)
   formio:
@@ -311,12 +339,14 @@ backend:
       # -- outbound deadline in ms; empty uses the backend default (30000)
       timeoutMs: ""
 
-  # -- Credential issuer; URLs and the gateway ID are configured per deployment. Credentials and the
-  # product environment appId come from Vault.
+  # -- Credential issuer; URLs, the gateway ID and the product environment appId are configured per
+  # deployment. Only the issuer's client ID and secret come from Vault. The gateway check publishes
+  # to this gateway and admits this appId.
   credentialIssuer:
     apsCredentialIssuerV3:
       apiBaseUrl: ""
       gatewayId: ""
+      environmentAppId: ""
       tokenUrl: ""
       timeoutMs: "5000"
 

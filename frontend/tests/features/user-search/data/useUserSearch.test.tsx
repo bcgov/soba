@@ -257,6 +257,35 @@ describe('user search hooks', () => {
     expect(fetchUserSearchCapabilities).toHaveBeenCalledTimes(capabilityReads);
   });
 
+  it('leaves the searches to the caller when asked, until it calls refresh', async () => {
+    searchUsers.mockResolvedValue({ users: [alice], truncated: false, plugins: [] });
+    createUserFromSearch.mockResolvedValue({ userId: 'user-made', created: true });
+    const { result } = renderHook(
+      () => ({
+        search: useUserSearch(scope, { field: 'email', term: 'alice' }),
+        writer: useUserFromSearchWriter(scope),
+      }),
+      { wrapper },
+    );
+    await pastTypingPause();
+    await waitFor(() => expect(result.current.search.users).toHaveLength(1));
+    const searches = searchUsers.mock.calls.length;
+
+    await act(async () => {
+      await result.current.writer.create(
+        'token',
+        { identityProvider: 'azureidir', guid: 'F0E1D2C3' },
+        { refresh: false },
+      );
+    });
+    expect(searchUsers).toHaveBeenCalledTimes(searches);
+
+    await act(async () => {
+      await result.current.writer.refresh();
+    });
+    expect(searchUsers).toHaveBeenCalledTimes(searches + 1);
+  });
+
   it('clears a search no one is showing after making a user, so it is not shown stale', async () => {
     const cache = new Map();
     const shared = ({ children }: { children: React.ReactNode }) => (

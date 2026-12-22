@@ -355,6 +355,60 @@ render:
 | `backend.config.submitterEmailCopyWorkspaceHourlyLimit`   | `SUBMITTER_EMAIL_COPY_WORKSPACE_HOURLY_LIMIT`   | 2000    |
 | `backend.config.submitterEmailCopyEnvironmentHourlyLimit` | `SUBMITTER_EMAIL_COPY_ENVIRONMENT_HOURLY_LIMIT` | 5000    |
 
+## Node Heap
+
+| Helm value            | Env var        | Default                              | Used by                       |
+| --------------------- | -------------- | ------------------------------------ | ----------------------------- |
+| `backend.nodeOptions` | `NODE_OPTIONS` | `--max-old-space-size-percentage=65` | backend pods, Temporal worker |
+| `formio.nodeOptions`  | `NODE_OPTIONS` | `--max-old-space-size=384`           | Form.io                       |
+
+`backend.nodeOptions` gives the heap a share of each pod's own memory limit, so it follows
+`backend.resources.limits.memory`. The rest of the limit is for what Node keeps outside the heap:
+file buffers, code and native memory. A process that fills its heap logs `heap out of memory` as it
+exits; a pod that passes its memory limit is killed with nothing logged. See
+[Backend capacity](../../../docs/capacity.md) for how the share was measured.
+
+`formio.nodeOptions` is a fixed number of MB. Change it when `formio.resources.limits.memory`
+changes.
+
+## Submit Body Limit
+
+| Helm value                           | Env var                       | Default |
+| ------------------------------------ | ----------------------------- | ------- |
+| `backend.config.submitJsonBodyLimit` | `HTTP_SUBMIT_JSON_BODY_LIMIT` | `1mb`   |
+
+The largest JSON body the submit API reads, which holds one submission's answers without its uploaded
+files. A larger one gets 413 `request_too_large`. The backend refuses to start on anything but a whole
+number of kb or mb.
+
+Two limits are fixed. A body holding more than 30,000 values gets 413 too; every field and list item
+counts as one, so a data grid of 2,700 rows and 10 columns fits. A body nested more than 64 levels deep
+gets 400 `request_invalid`. See [Backend capacity](../../../docs/capacity.md) for how the limits were
+measured.
+
+## File Uploads
+
+File upload storage settings live in ConfigMap `<fullname>-backend-storage`:
+
+| Helm value                                  | Env var                         | Default       |
+| ------------------------------------------- | ------------------------------- | ------------- |
+| `backend.storage.filesStorageProfile`       | `FILES_STORAGE_PROFILE`         | `s3`          |
+| `backend.storage.filesStoragePrefix`        | `FILES_STORAGE_PREFIX`          | `attachments` |
+| `backend.storage.filesMaxFileSizeMb`        | `FILES_MAX_FILE_SIZE_MB`        | `10`          |
+| `backend.storage.filesMaxConcurrentUploads` | `FILES_MAX_CONCURRENT_UPLOADS`  | `10`          |
+| `backend.storage.s3.timeoutMs`              | `STORAGE_PROFILE_S3_TIMEOUT_MS` | empty         |
+
+Each upload in progress is written to temp storage before it is scanned and stored: with
+tempstorage-os, the backend's `/tmp` (see Job Result Files). `filesMaxConcurrentUploads` times
+`filesMaxFileSizeMb`, 100 MB at the defaults, must fit under `backend.tempStorage.tmpSizeLimit`
+beside what exports and package builds stage there.
+
+`backend.storage.s3.timeoutMs` is the longest an `s3` profile request may send or receive nothing
+before it fails; it is not a total deadline. Empty uses `backend.config.httpOutboundTimeoutMs`, else
+half of `backend.config.httpRouteTimeoutMs`. The chart fails on anything but a whole number from 1
+to `backend.config.httpRouteTimeoutMs` (60000 when empty), the most the backend accepts.
+See [Profiles](../../../docs/files.md#profiles).
+
 ## Job Result Files
 
 A background job can keep one file it produced, such as a submission export. Result files are not
@@ -672,31 +726,49 @@ removed from Secrets and PVCs. This allows `helm uninstall` to delete them norma
 | --- | --- |
 | `backend.config.credentialIssuerDefaultCode` | `credential-issuer-noop` (default) or `aps-credential-issuer-v3` |
 | `backend.credentialIssuer.apsCredentialIssuerV3.apiBaseUrl` | Directory API URL including `/ds/api/v3` |
-| `backend.credentialIssuer.apsCredentialIssuerV3.gatewayId` | Gateway ID |
+| `backend.credentialIssuer.apsCredentialIssuerV3.gatewayId` | Gateway ID; required with APS |
+| `backend.credentialIssuer.apsCredentialIssuerV3.environmentAppId` | Product environment appId, not the product appId; required with APS |
 | `backend.credentialIssuer.apsCredentialIssuerV3.tokenUrl` | Service-account token endpoint |
 | `backend.credentialIssuer.apsCredentialIssuerV3.timeoutMs` | Shared operation deadline in milliseconds |
 
-When APS is selected with Vault enabled, the backend sources `PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_ID`,
-`PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_SECRET` and `PLUGIN_APS_CREDENTIAL_ISSUER_V3_ENVIRONMENT_APP_ID` (the target
-product environment's appId) from Vault. A missing key keeps the backend pod from starting. See
-[credential issuer](../../../docs/credential-issuer.md)
+When APS is selected with Vault enabled, the backend sources only `PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_ID`
+and `PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_SECRET` from Vault. A missing key keeps the backend pod
+from starting. See [credential issuer](../../../docs/credential-issuer.md)
 for permissions, readiness limitations, and lifecycle behavior.
 
-The dev, PR, test, UAT and prod values files each declare their own issuer configuration. They use
-`https://api.gov.bc.ca/ds/api/v3` for the Directory API and
-`https://authz.apps.gov.bc.ca/auth/realms/aps/protocol/openid-connect/token` for service-account tokens.
-The gateway service's public route is the URL consumers call; it is not the Directory API URL.
+The dev, PR, test, UAT and prod values files each declare their own issuer configuration, including
+the gateway ID and product environment appId. They use `https://api.gov.bc.ca/ds/api/v3` for the
+Directory API and `https://authz.apps.gov.bc.ca/auth/realms/aps/protocol/openid-connect/token` for
+service-account tokens. The gateway service's public route is the URL consumers call; it is not the
+Directory API URL.
 
-Every environment runs `aps-credential-issuer-v3` with `backend.features.api-keys` on. PRs read
-dev's Vault secret, so they share dev's gateway ID and product environment appId, and a key made on
-a PR stays in dev's gateway after the PR closes. Follow
+Dev, PR, test, UAT and prod run `aps-credential-issuer-v3` with `backend.features.api-keys` on.
+PRs have their own gateway and product environment, set in `values-pr.yaml`, and their own Vault
+secret, selected by the GitHub `pr` environment's `VAULT_SECRET_PATH`, which holds the issuer
+account for the PR gateway. The gateway job publishes to the gateway and admits the appId in the
+deployed backend's ConfigMap. PR Close removes the routes from the gateway in `values-pr.yaml`. APS
+consumers remain after the PR closes. Follow
 [Obtain the product environment appId](../../../docs/credential-issuer.md#obtain-the-product-environment-appid)
-to log in to the Portal, query products for the deployment's gateway in the API console, and copy
-the appropriate service's `environments[].appId` into its Vault secret.
+to look up the appId for a deployment's gateway.
 
-Before selecting `aps-credential-issuer-v3` for an environment, add
-`PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_ID`, `PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_SECRET` and
-`PLUGIN_APS_CREDENTIAL_ISSUER_V3_ENVIRONMENT_APP_ID` to that deployment's Vault secret. The service
-account needs `CredentialIssuer.Generate` on that environment's gateway. Set
-`backend.config.credentialIssuerDefaultCode` to `aps-credential-issuer-v3` after the keys are in place.
-The base chart retains the no-op default.
+Before selecting `aps-credential-issuer-v3` for an environment, set the gateway ID and appId in its
+values file and add `PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_ID` and
+`PLUGIN_APS_CREDENTIAL_ISSUER_V3_CLIENT_SECRET` to its Vault secret. The service account needs
+`CredentialIssuer.Generate` on that environment's gateway. The base chart retains the no-op default.
+
+### Integration API gateway
+
+| Value | Environment variable | Purpose |
+| --- | --- | --- |
+| `backend.service.integrationPort` | `INTEGRATION_PORT` | Integration API listener (default 4001); the Route and router NetworkPolicy cover only `backend.service.port` |
+| `backend.integrationGateway.issuer` | `INTEGRATION_GATEWAY_ISSUER` | APS upstream JWT issuer |
+| `backend.integrationGateway.jwksUri` | `INTEGRATION_GATEWAY_JWKS_URI` | APS upstream JWT signing keys |
+| `backend.integrationGateway.audience` | `INTEGRATION_GATEWAY_AUDIENCE` | The protected Kong service name; defaults to `<release>-integrations-v2` |
+| `backend.integrationGateway.clientIdClaim` | `INTEGRATION_GATEWAY_CLIENT_ID_CLAIM` | `consumername` (default) or `consumerid` |
+| `backend.integrationGateway.publicUrl` | `INTEGRATION_API_PUBLIC_URL` | Gateway URL consumers call; the published spec's server, shown with API keys. The gateway job publishes on its host |
+
+These values are rendered as templates: `values-pr.yaml` builds its `publicUrl` from
+`global.prNumber`. Empty issuer, JWKS URI or audience leaves integration authentication off: `/me`
+returns 503. The dev, PR, test, UAT and prod values files set the issuer, JWKS URI and `publicUrl`. See
+[the gateway README](../../gateway/README.md) for the gateway side and
+[the integration API README](../../../backend/src/integration/README.md) for the backend.

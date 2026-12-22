@@ -6,6 +6,14 @@ metadata:
   labels:
     {{- include "soba.labels" (dict "root" . "component" "backend") | nindent 4 }}
 data:
+  {{- with $gateway := .Values.backend.integrationGateway }}
+  {{- range $key, $name := dict "issuer" "INTEGRATION_GATEWAY_ISSUER" "jwksUri" "INTEGRATION_GATEWAY_JWKS_URI" "audience" "INTEGRATION_GATEWAY_AUDIENCE" "clientIdClaim" "INTEGRATION_GATEWAY_CLIENT_ID_CLAIM" "publicUrl" "INTEGRATION_API_PUBLIC_URL" }}
+  {{- with index $gateway $key }}
+  {{ $name }}: {{ tpl . $ | quote }}
+  {{- end }}
+  {{- end }}
+  {{- end }}
+  INTEGRATION_PORT: {{ .Values.backend.service.integrationPort | quote }}
   LOG_LEVEL: {{ .Values.backend.config.logLevel | quote }}
   {{- with .Values.backend.config.httpRouteTimeoutMs }}
   HTTP_ROUTE_TIMEOUT_MS: {{ . | quote }}
@@ -13,8 +21,14 @@ data:
   {{- with .Values.backend.config.httpOutboundTimeoutMs }}
   HTTP_OUTBOUND_TIMEOUT_MS: {{ . | quote }}
   {{- end }}
+  {{- with include "soba.optionalSetting" .Values.backend.config.submitJsonBodyLimit }}
+  HTTP_SUBMIT_JSON_BODY_LIMIT: {{ . }}
+  {{- end }}
   {{- /* Always production in the cluster: development mode is for local runs only. */}}
   NODE_ENV: "production"
+  {{- with .Values.backend.nodeOptions }}
+  NODE_OPTIONS: {{ . | quote }}
+  {{- end }}
   {{- $frontendOrigins := include "soba.frontendOrigins" . }}
   CORS_ORIGIN: {{ .Values.backend.config.corsOrigin | default $frontendOrigins | quote }}
   API_BASE_PATH: {{ include "soba.backendBasePath" . | quote }}

@@ -1,4 +1,4 @@
-import { index, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, index, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { auditColumns, idColumn } from './audit';
 import {
@@ -12,9 +12,9 @@ import {
 import { forms } from './forms';
 
 /**
- * A form's explicit override of a workspace group. An active row replaces the group's membership for
- * that form with the rows in form_group_override_member; roles stay on the workspace group. No active
- * row means the form inherits the workspace group's members.
+ * A form's changes to a workspace group's members. An active row's form_group_override_member rows
+ * add people to the group, or take its workspace members out of it, on that form only; roles stay on
+ * the workspace group. No active row means the form has the workspace group's members as they are.
  */
 export const formGroupOverrides = sobaSchema.table(
   'form_group_override',
@@ -47,7 +47,9 @@ export const formGroupOverrides = sobaSchema.table(
 
 /**
  * An override's members. `member_kind` selects the ref, as in workspace_group_membership: 'user' ->
- * workspace_membership_id, 'idp' -> identity_provider_code, 'idp_group' -> idp_group_code.
+ * workspace_membership_id, 'idp' -> identity_provider_code, 'idp_group' -> idp_group_code. `effect`
+ * is `add` for someone the form puts in the group and `remove` for a workspace member of the group
+ * the form takes out of it.
  */
 export const formGroupOverrideMembers = sobaSchema.table(
   'form_group_override_member',
@@ -65,10 +67,15 @@ export const formGroupOverrideMembers = sobaSchema.table(
     ),
     identityProviderCode: text('identity_provider_code').references(() => identityProviders.code),
     idpGroupCode: text('idp_group_code').references(() => idpGroups.code),
+    effect: text('effect').notNull(),
     status: text('status').notNull(),
     ...auditColumns(),
   },
   (table) => ({
+    effectCheck: check(
+      'form_group_override_member_effect_check',
+      sql`${table.effect} in ('add', 'remove')`,
+    ),
     userMemberUnique: uniqueIndex('form_group_override_member_user_uq')
       .on(table.overrideId, table.workspaceMembershipId)
       .where(sql`${table.memberKind} = 'user'`),
