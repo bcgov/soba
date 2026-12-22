@@ -5,7 +5,7 @@ name: PR notifications to Teams
 # Ticket: CCP-6172
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, ready_for_review, converted_to_draft, closed, review_requested]
   pull_request_review:
     types: [submitted, dismissed]
