@@ -132,6 +132,9 @@ identified participant reading without a token retains access to their answers a
 of `showSubmissionAnswers` and `allowSubmitterPrint`. The confirmation screen follows those settings
 even for a signed-in participant. Confirmation ID visibility and email-copy availability are
 independent of answers and Print; requesting an email copy always needs a valid submission token.
+An anonymous submit receives a token on its initial successful response, but a replay does not
+issue another token: anonymous callers share the public user, so a replay cannot identify the
+original submitter. If that response is lost, the token cannot be recovered through a retry.
 
 The card is not a post-submission action: it is the confirmation settings group, read and saved through `useFormSettings` and `useWorkspaceSettings` like any other.
 

@@ -2,6 +2,7 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import {
   ApiErrorCodes,
   canReadSubmission,
+  isIdentifiedCaller,
   SubmissionWorkflowState,
   type OpenSubmissionBody,
   type SubmissionDataBody,
@@ -67,7 +68,8 @@ const replayRecordedWrite = async (
     if (
       eventType === SubmissionEventType.submitted &&
       response.workflowState === SubmissionWorkflowState.submitted &&
-      recorded.revision.status === 'current'
+      recorded.revision.status === 'current' &&
+      isIdentifiedCaller(resolveCaller(req))
     ) {
       if (!revisionRecord) {
         throw new Error('Recorded submit revision not found');

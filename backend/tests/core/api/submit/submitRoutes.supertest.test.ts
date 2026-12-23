@@ -378,7 +378,10 @@ describe('submit routes over one read', () => {
     );
   });
 
-  it('answers an anonymous submit retry whose revision id is already recorded with 200', async () => {
+  it.each([
+    ['the original base', writeBody.baseRevisionId],
+    ['another base', '01a12d03-7640-748f-b008-2c331de67245'],
+  ])('answers an anonymous submit replay with %s without issuing a token', async (_, base) => {
     mockRead.mockResolvedValue(
       storedSubmission({
         workflowState: 'submitted',
@@ -390,10 +393,89 @@ describe('submit routes over one read', () => {
       eventType: 'submitted',
       changedBy: 'public-user',
     });
-    const res = await anonymous().post(`${BASE}/s1/submit`).send(writeBody);
+    mockGenerateSubmissionAccessToken.mockReturnValue({
+      token: 'should-not-be-issued',
+      expiresAt: new Date('2026-12-16T21:05:00.000Z'),
+    });
+    const res = await anonymous()
+      .post(`${BASE}/s1/submit`)
+      .send({ ...writeBody, baseRevisionId: base });
     expect(res.status).toBe(200);
     expect(res.body.revision).toMatchObject({ status: 'current', revisionNo: 2 });
+    expect(res.body).not.toHaveProperty('submissionAccessToken');
+    expect(res.body).not.toHaveProperty('expiresAt');
+    expect(mockGenerateSubmissionAccessToken).not.toHaveBeenCalled();
     expect(service.submit).not.toHaveBeenCalled();
+  });
+
+  it('does not issue an anonymous token when the service detects a concurrent replay', async () => {
+    mockRead.mockResolvedValue(
+      storedSubmission({ form: { audienceMode: 'public', permissions: [] } }),
+    );
+    mockRevision.mockResolvedValue(null);
+    service.submit.mockResolvedValue({
+      id: 's1',
+      workflowState: 'submitted',
+      revision: { status: 'current' },
+      replayed: true,
+    } as never);
+    mockGenerateSubmissionAccessToken.mockReturnValue({
+      token: 'should-not-be-issued',
+      expiresAt: new Date('2026-12-16T21:05:00.000Z'),
+    });
+
+    const res = await anonymous().post(`${BASE}/s1/submit`).send(writeBody);
+
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty('submissionAccessToken');
+    expect(res.body).not.toHaveProperty('expiresAt');
+    expect(res.body).not.toHaveProperty('replayed');
+    expect(mockGenerateSubmissionAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('still issues an access token for a new anonymous submit', async () => {
+    mockRead.mockResolvedValue(
+      storedSubmission({ form: { audienceMode: 'public', permissions: [] } }),
+    );
+    mockRevision.mockResolvedValue(null);
+    service.submit.mockResolvedValue({
+      id: 's1',
+      workflowState: 'submitted',
+      revision: { status: 'current' },
+      replayed: false,
+    } as never);
+    const expiresAt = new Date('2026-12-16T21:05:00.000Z');
+    mockGenerateSubmissionAccessToken.mockReturnValue({ token: 'issued-token', expiresAt });
+
+    const res = await anonymous().post(`${BASE}/s1/submit`).send(writeBody);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      submissionAccessToken: 'issued-token',
+      expiresAt: expiresAt.toISOString(),
+    });
+    expect(res.body).not.toHaveProperty('replayed');
+  });
+
+  it('still issues a token to a signed-in caller when the service detects a replay', async () => {
+    mockRevision.mockResolvedValue(null);
+    service.submit.mockResolvedValue({
+      id: 's1',
+      workflowState: 'submitted',
+      revision: { status: 'current' },
+      replayed: true,
+    } as never);
+    const expiresAt = new Date('2026-12-16T21:05:00.000Z');
+    mockGenerateSubmissionAccessToken.mockReturnValue({ token: 'issued-token', expiresAt });
+
+    const res = await signedIn().post(`${BASE}/s1/submit`).send(writeBody);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      submissionAccessToken: 'issued-token',
+      expiresAt: expiresAt.toISOString(),
+    });
+    expect(res.body).not.toHaveProperty('replayed');
   });
 
   it('does not return an access token for a recorded submit held as pending', async () => {

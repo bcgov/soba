@@ -9,9 +9,10 @@ import {
 import { submissionsApiService } from './service';
 import type { ListSubmissionsQueryInput } from './serviceFactory';
 import { asyncHandler } from '../shared/asyncHandler';
-import { ApiErrorCodes } from '@soba/lib';
+import { ApiErrorCodes, isIdentifiedCaller } from '@soba/lib';
 import { NotFoundError } from '../../errors';
 import type { Request } from 'express';
+import { resolveCaller } from '../../middleware/actor';
 import { generate as generateSubmissionAccessToken } from '../../services/submissionAccessToken';
 
 type OpenSubmissionBody = z.infer<typeof OpenSubmissionBodySchema>;
@@ -80,8 +81,16 @@ export const saveSubmission = asyncHandler(
 export const submitSubmission = asyncHandler(
   async (req: Request<SubmissionIdParams, unknown, SubmitSubmissionBody>, res: Response) => {
     const ctx = req.coreContext!;
-    const result = await submissionsApiService.submit(ctx, req.params.id, req.body);
-    if (result.workflowState === 'submitted' && result.revision.status === 'current') {
+    const { replayed, ...result } = await submissionsApiService.submit(
+      ctx,
+      req.params.id,
+      req.body,
+    );
+    if (
+      result.workflowState === 'submitted' &&
+      result.revision.status === 'current' &&
+      (!replayed || isIdentifiedCaller(resolveCaller(req)))
+    ) {
       const accessToken = generateSubmissionAccessToken(result.id, ctx.actorId, new Date());
       if (!accessToken) {
         throw new Error('Unable to issue submission access token');

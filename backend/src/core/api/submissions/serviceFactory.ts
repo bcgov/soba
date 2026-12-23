@@ -223,7 +223,7 @@ export function createSubmissionsApiService(submissionService: SubmissionService
     submit: (ctx: SubmissionsContextInput, submissionId: string, body: SubmitSubmissionBody) =>
       submissionService
         .submit({ ...ctx, submissionId, ...body })
-        .then((outcome) => toSubmissionWriteDto(outcome)),
+        .then((outcome) => ({ ...toSubmissionWriteDto(outcome), replayed: outcome.replayed })),
 
     /** Staff change a submitted submission's answers; answers with the submission after it. */
     editData: (ctx: SubmissionsContextInput, submissionId: string, body: SubmissionDataBody) =>
