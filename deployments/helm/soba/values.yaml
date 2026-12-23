@@ -207,7 +207,6 @@ backend:
     # Queued or running submission exports one form may have (default 2).
     submissionExportActiveLimit: ""
     # Submission access token configuration
-    submissionAccessTokenSecret: ""
     submissionAccessTokenLifetimeMs: "900000"
 
   # -- configmap-app: background job runner (JOB_*). "" uses the default in code.
