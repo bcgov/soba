@@ -43,6 +43,13 @@ export function SideNav({ designMode, submitMode }: Readonly<SideNavProps>) {
   const locale = dict.locale === 'en' || dict.locale === 'fr' ? dict.locale : 'en';
   const [isCollapsed, setIsCollapsed] = useState(false);
 
+  // An item stays active on its sub-pages, so match whole segments only.
+  const inSection = (...segments: string[]) =>
+    segments.some(
+      (segment) =>
+        pathname === `/${locale}/${segment}` || pathname.startsWith(`/${locale}/${segment}/`),
+    );
+
   const homeIcon = <FaHouse className={styles.iconOutlineBootstrap} size={20} />;
   const navItems: NavItem[] = [];
   if (authenticated && designMode) {
@@ -52,17 +59,14 @@ export function SideNav({ designMode, submitMode }: Readonly<SideNavProps>) {
         title: dict.general.forms,
         testId: 'forms-nav',
         icon: homeIcon,
-        isActive: pathname === `/${locale}/forms`,
+        isActive: inSection('forms', 'build'),
       },
       {
         href: navLink(`/${locale}/workspaces`),
         title: dict.header.workspaces,
         testId: 'workspaces-nav',
         icon: <FaList size={20} />,
-        isActive:
-          pathname.startsWith(`/${locale}/workspaces`) ||
-          pathname === `/${locale}/workspace` ||
-          pathname.startsWith(`/${locale}/workspace/`),
+        isActive: inSection('workspaces', 'workspace'),
       },
     );
   }
@@ -75,14 +79,15 @@ export function SideNav({ designMode, submitMode }: Readonly<SideNavProps>) {
         testId: 'my-forms-nav',
         // The house marks the landing list: the design forms list when both modes are on.
         icon: designMode ? <FaRegFileLines size={20} /> : homeIcon,
-        isActive: pathname.startsWith(`/${locale}/my-forms`),
+        // /form starts a submission; once its draft opens, the address moves to /submit.
+        isActive: inSection('my-forms', 'form'),
       },
       {
         href: navLink(`/${locale}/my-submissions`),
         title: dict.general.mySubmissions,
         testId: 'my-submissions-nav',
         icon: <FaInbox size={20} />,
-        isActive: pathname.startsWith(`/${locale}/my-submissions`),
+        isActive: inSection('my-submissions', 'submit', 'submission'),
       },
     );
   }
@@ -93,7 +98,7 @@ export function SideNav({ designMode, submitMode }: Readonly<SideNavProps>) {
       title: dict.admin.heading,
       testId: 'admin-nav',
       icon: <FaUserShield size={20} />,
-      isActive: pathname.startsWith(`/${locale}/admin`),
+      isActive: inSection('admin'),
     });
   }
 
@@ -104,7 +109,7 @@ export function SideNav({ designMode, submitMode }: Readonly<SideNavProps>) {
       title: dict.general.feedback,
       testId: 'feedback-nav',
       icon: <FaRegMessage size={20} />,
-      isActive: pathname.startsWith(`/${locale}/feedback`),
+      isActive: inSection('feedback'),
       hidden: true,
     },
     {
@@ -112,20 +117,21 @@ export function SideNav({ designMode, submitMode }: Readonly<SideNavProps>) {
       title: dict.general.help,
       testId: 'help-nav',
       icon: <FaRegCircleQuestion size={20} />,
-      isActive: pathname.startsWith(`/${locale}/help`),
+      isActive: inSection('help'),
       hidden: true,
     },
   );
 
   return (
     <nav className={`d-flex flex-column py-3 px-2 ${styles.sideNav}`}>
-      <ul id="sidenav-items" className="nav flex-column gap-2">
+      <ul id="sidenav-items" className={`nav flex-column ${styles.navList}`}>
         {navItems.map((item) => (
           <li className="nav-item" key={item.href} hidden={item.hidden}>
             <Link
               href={item.href}
               data-testid={item.testId}
-              className={`nav-link d-flex align-items-center gap-3 px-3 py-2 text-decoration-none rounded text-dark ${
+              aria-current={item.isActive ? 'page' : undefined}
+              className={`nav-link d-flex align-items-center gap-3 px-3 py-2 text-decoration-none text-dark ${
                 styles.navLink
               } ${item.isActive ? styles.navActive : ''}`}
               title={item.title}

@@ -2,15 +2,23 @@
   height: 100%;
 }
 
+/* 40px items 2px apart, 42px top to top, as in the CCP-6198 design. */
+.navList {
+  gap: var(--layout-margin-hair);
+}
+
+.navLink {
+  border-radius: var(--layout-border-radius-small);
+}
+
 /* Subtle hover for nav items (no strong colour). */
 .navLink:hover {
   background-color: var(--app-hover);
 }
 
-/* Selected item: a quiet grey + bold, never a contrasting brand colour. */
+/* Selected item: a quiet grey at the usual weight, never a contrasting brand colour. */
 .navActive {
   background-color: var(--app-surface-muted);
-  font-weight: 600;
 }
 
 .navIcon {
