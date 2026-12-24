@@ -7,6 +7,7 @@ import {
   SubmissionReviewUserSchema as SobaSubmissionReviewUserSchema,
   SubmissionReviewSubpaths,
   SubmissionStatusChangeSchema as SobaSubmissionStatusChangeSchema,
+  SubmitterEmailSchema as SobaSubmitterEmailSchema,
   UpdateSubmissionStatusBodySchema as SobaUpdateSubmissionStatusBodySchema,
 } from '@soba/lib';
 import { SubmissionIdParamsSchema } from './schema';
@@ -45,16 +46,21 @@ export const UpdateSubmissionStatusBodySchema =
 export const SubmissionReviewersSchema = z
   .object({ items: z.array(SubmissionReviewUserSchema) })
   .openapi('Submissions_SubmissionReviewers');
+export const SubmitterEmailSchema = SobaSubmitterEmailSchema.extend({
+  recipients: z.array(SubmissionReviewUserSchema),
+}).openapi('Submissions_SubmitterEmail');
 
 const TAG = 'core.submissions';
 const REVIEW_PATH = '/design/submissions/{id}/review';
+
+const SUBMISSION_NOT_FOUND = 'Submission not found';
 
 const reviewResponses = (description: string) => ({
   200: {
     description,
     content: { 'application/json': { schema: SubmissionReviewSchema } },
   },
-  404: { description: 'Submission not found' },
+  404: { description: SUBMISSION_NOT_FOUND },
 });
 
 export const registerSubmissionReviewOpenApi = (registry: OpenAPIRegistry) => {
@@ -125,7 +131,23 @@ export const registerSubmissionReviewOpenApi = (registry: OpenAPIRegistry) => {
           'Who the submission can be assigned to: every active user holding submission_review on its form, by name.',
         content: { 'application/json': { schema: SubmissionReviewersSchema } },
       },
-      404: { description: 'Submission not found' },
+      404: { description: SUBMISSION_NOT_FOUND },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: `${REVIEW_PATH}${SubmissionReviewSubpaths.submitterEmail}`,
+    tags: [TAG],
+    security: [{ bearerAuth: [] }],
+    request: { params: SubmissionIdParamsSchema },
+    responses: {
+      200: {
+        description:
+          "Who the submitters' status email would go to if the caller changed the status now, and the statuses that send it; or why no one would be emailed.",
+        content: { 'application/json': { schema: SubmitterEmailSchema } },
+      },
+      404: { description: SUBMISSION_NOT_FOUND },
     },
   });
 };

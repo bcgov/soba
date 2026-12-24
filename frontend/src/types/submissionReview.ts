@@ -7,10 +7,13 @@ export type {
   SubmissionStatusChange,
   SubmissionNote,
   SubmissionEdit,
+  NoSubmitterEmailReason,
+  SubmitterEmail,
   UpdateSubmissionStatusBody,
 } from '@soba/lib';
 export {
   canChangeReviewStatus,
+  NoSubmitterEmailReasons,
   nextSubmissionStatuses,
   SUBMISSION_DATA_SUBPATH,
   SUBMISSION_NOTE_MAX_LENGTH,

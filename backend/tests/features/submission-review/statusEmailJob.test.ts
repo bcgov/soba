@@ -54,7 +54,11 @@ const SUBMISSION = {
   workspaceName: 'Permits',
   confirmationCode: 'K7M2Q9XA',
 };
-const SUBMITTERS = { count: 2, emails: ['sub@example.com', 'collab@example.com'] };
+const SUBMITTERS = [
+  { id: 'u-sub', displayName: 'Sub Mitter', email: 'sub@example.com' },
+  { id: 'u-collab', displayName: 'Col Laborator', email: 'collab@example.com' },
+  { id: 'u-none', displayName: 'No Address', email: null },
+];
 
 let emails: SendEmail[] = [];
 
@@ -207,12 +211,12 @@ it('emails each submitter, with the comment only when it was attached', async ()
 it.each([
   [
     'no submitter other than the reviewer',
-    { count: 0, emails: [] },
+    [],
     'No submitter other than the person who made the change',
   ],
   [
     'no other submitter with an email address',
-    { count: 2, emails: [] },
+    [{ id: 'u-none', displayName: 'No Address', email: null }],
     'None of the submitters has an email address',
   ],
 ])('ends cancelled, with the reason, when there is %s', async (_case, submitters, reason) => {

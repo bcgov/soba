@@ -27,6 +27,7 @@ import {
   canDeleteOwnSubmission,
   canReviseSubmission,
 } from '@/src/shared/util/permissions';
+import { toUuid } from '@/src/shared/util/uuid';
 import { fillTemplate } from '@/src/shared/util/stringUtils';
 import { useFormatLongDateTime } from '@/src/shared/hooks/useFormatLongDate';
 import { isConflict, apiErrorMessage } from '@/src/shared/api/dataError';
@@ -40,6 +41,7 @@ import {
   useMySubmissionReviser,
   useMySubmissions,
 } from '@/src/features/submit-mode/data/useMySubmissions';
+import { FormFilterNotice } from '@/src/features/submit-mode/ui/FormFilterNotice';
 import {
   MY_SUBMISSION_STATES,
   type MySubmissionRow,
@@ -67,6 +69,8 @@ export function MySubmissionsList() {
   const listQuery = useListQuery(MY_SUBMISSIONS_LIST_QUERY);
   const rawState = listQuery.filters.state;
   const state = toState(rawState);
+  const rawFormId = listQuery.filters.formId;
+  const formId = toUuid(rawFormId);
   const submissions = useMySubmissions(
     {
       offset: listQuery.offset,
@@ -75,6 +79,7 @@ export function MySubmissionsList() {
       q: listQuery.q,
     },
     state,
+    formId,
   );
   const { table } = useDataTable(listQuery, submissions, dictMine.loadError);
   const { remove } = useMySubmissionDeleter();
@@ -86,10 +91,16 @@ export function MySubmissionsList() {
   const [revising, setRevising] = useState(false);
 
   const { setFilters } = listQuery;
-  // A state the API would refuse reads as no filter; drop it so the URL and the Select agree.
+  // Sets both filters, as setFilters clears any it is not given.
+  const applyFilters = useCallback(
+    (nextState: string | undefined) =>
+      setFilters({ ...(nextState ? { state: nextState } : {}), ...(formId ? { formId } : {}) }),
+    [setFilters, formId],
+  );
+  // A filter the API would refuse reads as no filter; drop it so the URL and the page agree.
   useEffect(() => {
-    if (rawState && !state) setFilters({});
-  }, [rawState, state, setFilters]);
+    if ((rawState && !state) || (rawFormId && !formId)) applyFilters(state);
+  }, [rawState, state, rawFormId, formId, applyFilters]);
 
   const labelValues = useCallback(
     (item: MySubmissionRow) => ({
@@ -195,8 +206,8 @@ export function MySubmissionsList() {
 
   const handleStateChange = useCallback(
     (key: string | number | null) =>
-      setFilters(key && key !== ALL_STATES ? { state: String(key) } : {}),
-    [setFilters],
+      applyFilters(key && key !== ALL_STATES ? String(key) : undefined),
+    [applyFilters],
   );
 
   const stateOptions = useMemo(
@@ -319,7 +330,7 @@ export function MySubmissionsList() {
     return <ListPageAuthGate>{dict.general.notAuthenticated}</ListPageAuthGate>;
   }
 
-  const filtered = !!listQuery.q || !!state;
+  const filtered = !!listQuery.q || !!state || !!formId;
 
   return (
     <>
@@ -343,6 +354,14 @@ export function MySubmissionsList() {
         </ListPageFilterField>
         <ResetFiltersButton onPress={listQuery.clear} testId="my-submissions-clear-filters" />
       </ListPageToolbar>
+      {formId ? (
+        <FormFilterNotice
+          key={formId}
+          formId={formId}
+          listedName={submissions.rows.find((row) => row.formId === formId)?.formName}
+          listSettled={!submissions.isLoading && !callerPending}
+        />
+      ) : null}
 
       <DataTable<MySubmissionRow>
         {...table}

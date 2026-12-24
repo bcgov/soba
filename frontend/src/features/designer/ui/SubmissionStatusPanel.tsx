@@ -13,6 +13,7 @@ import { useDictionary } from '@/app/[lang]/Providers';
 import type { Column } from '@/src/components/DataTable';
 import { SecondaryText } from '@/src/components/SecondaryText';
 import { StatusTag, workflowStateToVariant } from '@/src/components/StatusTag';
+import { fillTemplate } from '@/src/shared/util/stringUtils';
 import { useFormatLongDate } from '@/src/shared/hooks/useFormatLongDate';
 import type { StatusChange } from '@/src/features/designer/data/useSubmissionReview';
 import {
@@ -23,6 +24,7 @@ import {
   type SubmissionReviewStatus,
   type SubmissionReviewUser,
   type SubmissionStatusChange,
+  type SubmitterEmail,
 } from '@/src/types/submissionReview';
 import { SubmissionHistoryModal } from './SubmissionHistoryModal';
 
@@ -36,6 +38,8 @@ type SubmissionStatusPanelProps = {
   reviewers?: readonly SubmissionReviewUser[];
   /** The signed-in user, offered as "Assign to Me" when they are a reviewer. */
   currentUserId?: string | null;
+  /** Who an email to the submitters would go to; null until known. */
+  submitterEmail?: SubmitterEmail | null;
   /** Resolves true once the change is saved; the controls keep their values otherwise. */
   onUpdate?: (change: StatusChange) => Promise<boolean>;
 };
@@ -54,6 +58,19 @@ const moveHintOf = (
   return null;
 };
 
+/** Says what the chosen move does beyond the status; nothing when it does no more. */
+function MoveHint({ hint }: Readonly<{ hint: ReturnType<typeof moveHintOf> }>) {
+  const dictReview = useDictionary().submission.review;
+  if (!hint) return null;
+  return (
+    <div className="mt-2">
+      <SecondaryText elementType="p" data-testid="submission-status-move-hint">
+        {dictReview[hint]}
+      </SecondaryText>
+    </div>
+  );
+}
+
 /** The chosen move, unless someone else's change means the current status no longer has it. */
 const availableChoice = (
   chosen: SubmissionReviewStatus | null,
@@ -65,6 +82,34 @@ function ReviewStatusTag({ status }: Readonly<{ status: SubmissionReviewStatus }
   return <StatusTag label={dictReview.statuses[status]} variant={workflowStateToVariant(status)} />;
 }
 
+/** The submitters' email, when the chosen status sends one; null otherwise, or until it is known. */
+const emailFor = (
+  status: SubmissionReviewStatus | null,
+  submitterEmail: SubmitterEmail | null,
+): SubmitterEmail | null =>
+  status && submitterEmail?.statuses.includes(status) ? submitterEmail : null;
+
+/** Whether there is a comment, and an email for it to go in. */
+const canAttachComment = (comment: string, email: SubmitterEmail | null): boolean =>
+  !!comment.trim() && !email?.noEmailReason;
+
+/** Who the submitters' email goes to, or why no one is emailed; nothing when `email` is null. */
+function SubmitterEmailHint({ email }: Readonly<{ email: SubmitterEmail | null }>) {
+  const dictReview = useDictionary().submission.review;
+  if (!email) return null;
+  return (
+    <div className="mt-2">
+      <SecondaryText elementType="p" data-testid="submission-status-email">
+        {email.noEmailReason
+          ? dictReview.noSubmitterEmail[email.noEmailReason]
+          : fillTemplate(dictReview.submitterEmailTo, {
+              recipients: email.recipients.map(reviewerLabel).join(', '),
+            })}
+      </SecondaryText>
+    </div>
+  );
+}
+
 /** Current status and assignee of a submission, the controls to change them, and its history. */
 export function SubmissionStatusPanel({
   review,
@@ -72,6 +117,7 @@ export function SubmissionStatusPanel({
   updatesOff = false,
   reviewers = [],
   currentUserId = null,
+  submitterEmail = null,
   onUpdate,
 }: Readonly<SubmissionStatusPanelProps>) {
   const dictReview = useDictionary().submission.review;
@@ -89,7 +135,9 @@ export function SubmissionStatusPanel({
   const moves = nextSubmissionStatuses(current?.status);
   const status = availableChoice(chosenStatus, moves);
   const assigning = status === SubmissionReviewStatuses.assigned;
-  const moveHint = moveHintOf(current?.status, status);
+  const email = emailFor(status, submitterEmail);
+  const canAttach = canAttachComment(comment, email);
+  const attaching = attachComment && canAttach;
   const meIsReviewer = reviewers.some((reviewer) => reviewer.id === currentUserId);
 
   const update = async () => {
@@ -99,7 +147,7 @@ export function SubmissionStatusPanel({
     const saved = await onUpdate({
       status,
       assigneeId: assigning ? assigneeId : null,
-      ...(note ? { comment: note, attachCommentToEmail: attachComment } : {}),
+      ...(note ? { comment: note, attachCommentToEmail: attaching } : {}),
     });
     setSaving(false);
     if (!saved) return;
@@ -183,13 +231,8 @@ export function SubmissionStatusPanel({
             items={moves.map((id) => ({ id, label: dictReview.statuses[id] }))}
             data-testid="submission-status-select"
           />
-          {moveHint ? (
-            <div className="mt-2">
-              <SecondaryText elementType="p" data-testid="submission-status-move-hint">
-                {dictReview[moveHint]}
-              </SecondaryText>
-            </div>
-          ) : null}
+          <MoveHint hint={moveHintOf(current.status, status)} />
+          <SubmitterEmailHint email={email} />
           {assigning ? (
             <div className="mt-3">
               <Select
@@ -231,8 +274,8 @@ export function SubmissionStatusPanel({
               data-testid="submission-status-comment"
             />
             <Checkbox
-              isSelected={attachComment && !!comment.trim()}
-              isDisabled={saving || !comment.trim()}
+              isSelected={attaching}
+              isDisabled={saving || !canAttach}
               onChange={setAttachComment}
               data-testid="submission-status-attach-comment"
             >

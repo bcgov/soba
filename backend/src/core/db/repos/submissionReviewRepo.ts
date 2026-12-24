@@ -277,19 +277,6 @@ export const addNote = async (
   return sameNote ? 'replayed' : 'taken';
 };
 
-const emailsOf = (rows: Array<{ profile: unknown }>): string[] => [
-  ...new Set(
-    rows.flatMap((row) => profileHelpers.getEmail(row.profile as StoredProfile | null) ?? []),
-  ),
-];
-
-/** A submission's active submitters other than one person: how many, and their emails. */
-export interface OtherSubmitters {
-  count: number;
-  /** Their email addresses, once each; a submitter with none known has no entry. */
-  emails: string[];
-}
-
 /**
  * The submission's owner and active collaborators, leaving out `exceptUserId`, who made the change
  * the email is about.
@@ -297,9 +284,9 @@ export interface OtherSubmitters {
 export const findOtherSubmitters = async (
   submissionId: string,
   exceptUserId: string | null,
-): Promise<OtherSubmitters> => {
+): Promise<SubmissionReviewUser[]> => {
   const rows = await db
-    .select({ profile: appUsers.profile })
+    .select({ id: appUsers.id, profile: appUsers.profile, label: appUsers.displayLabel })
     .from(submissionParticipants)
     .innerJoin(appUsers, eq(appUsers.id, submissionParticipants.userId))
     .where(
@@ -309,7 +296,7 @@ export const findOtherSubmitters = async (
         exceptUserId === null ? undefined : ne(submissionParticipants.userId, exceptUserId),
       ),
     );
-  return { count: rows.length, emails: emailsOf(rows) };
+  return rows.map((row) => reviewUserOf(row.id, row.profile, row.label));
 };
 
 /** A status change as its email needs it. */
@@ -364,7 +351,7 @@ export const findUserEmail = async (userId: string): Promise<string | null> => {
     .from(appUsers)
     .where(eq(appUsers.id, userId))
     .limit(1);
-  return emailsOf(rows)[0] ?? null;
+  return profileHelpers.getEmail((rows[0]?.profile ?? null) as StoredProfile | null);
 };
 
 /** The active users among `userIds`, as review records name them, by name. */

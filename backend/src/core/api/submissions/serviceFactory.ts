@@ -57,6 +57,7 @@ export interface ListMySubmissionsQueryInput {
   offset: number;
   limit: number;
   workflowState?: MySubmissionState;
+  formId?: string;
   q?: string;
   sort: SubmissionListSort;
   locale: SortLocale;
@@ -197,6 +198,7 @@ export function createSubmissionsApiService(submissionService: SubmissionService
         offset: query.offset,
         limit: query.limit,
         workflowState: query.workflowState,
+        formId: query.formId,
         q: query.q,
         sort: query.sort,
         locale: query.locale,
@@ -205,7 +207,7 @@ export function createSubmissionsApiService(submissionService: SubmissionService
         items: result.items.map((item) => toMySubmissionListItemDto(item)),
         forms: result.forms.map(toSubmitterFormDto),
         page: { offset: query.offset, limit: query.limit, total: result.total },
-        filters: { workflowState: query.workflowState, q: query.q },
+        filters: { workflowState: query.workflowState, formId: query.formId, q: query.q },
         sort: query.sort,
       };
     },

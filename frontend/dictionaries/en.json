@@ -587,7 +587,8 @@
       "readOnly": "You can view this submission, but you can no longer change or submit it.",
       "requestFailed": "The request could not be completed. Please try again.",
       "formUpdated": "This form was updated after you opened it. Your answers are kept.",
-      "continueUpdated": "Continue on the updated form"
+      "continueUpdated": "Continue on the updated form",
+      "mySubmissions": "My drafts and submissions for this form"
     }
   },
   "form": {
@@ -894,6 +895,12 @@
       "statusUpdatesOff": "Status changes are turned off in this form's review settings.",
       "revisingHint": "The submitters can change their answers and files, then submit again.",
       "endRevisionHint": "Ending the revision restores the answers from before it. Changes the submitters have not submitted are set aside.",
+      "submitterEmailTo": "An email will be sent to: {recipients}",
+      "noSubmitterEmail": {
+        "own_change": "No email will be sent: you are the submitter, and no one is emailed about a change they made.",
+        "no_address": "No email will be sent: the submitter has no email address on file.",
+        "email_off": "No email will be sent: email is turned off."
+      },
       "assignOrUpdate": "Assign or Update Status",
       "selectPlaceholder": "Select",
       "assignTo": "Assign To",
@@ -926,6 +933,7 @@
       "editData": "Edit",
       "cancelEdit": "Cancel",
       "editingNotice": "You are changing the submitted answers. The form checks them when you update. Files cannot be changed here.",
+      "editHeldForRevision": "The submitter is revising these answers. You can edit them again once the submission is submitted again or the revision ends.",
       "editInvalid": "Some answers are not valid. Correct the marked fields, then update.",
       "submit": "Submit",
       "dataHistoryTitle": "Submitted Data History",
@@ -1091,6 +1099,8 @@
     "reviseSuccess": "Your submission is open to revise.",
     "reviseError": "Could not open this submission to revise.",
     "viewAll": "View my submissions",
+    "formFilter": "Showing only your drafts and submissions for {form}. Reset the filters to see all of them.",
+    "formFilterUnnamed": "Showing only your drafts and submissions for one form. Reset the filters to see all of them.",
     "noCode": "No confirmation ID yet"
   },
   "apiErrors": {

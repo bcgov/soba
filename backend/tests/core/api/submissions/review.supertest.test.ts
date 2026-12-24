@@ -38,6 +38,7 @@ const mockRepo = {
   addNote: jest.fn(),
   changeStatus: jest.fn(),
   listReviewUsers: jest.fn(),
+  findOtherSubmitters: jest.fn(),
 };
 jest.mock('../../../../src/core/db/repos/submissionReviewRepo', () => ({
   listStatusHistory: (...args: unknown[]) => mockRepo.listStatusHistory(...args),
@@ -46,6 +47,7 @@ jest.mock('../../../../src/core/db/repos/submissionReviewRepo', () => ({
   addNote: (...args: unknown[]) => mockRepo.addNote(...args),
   changeStatus: (...args: unknown[]) => mockRepo.changeStatus(...args),
   listReviewUsers: (...args: unknown[]) => mockRepo.listReviewUsers(...args),
+  findOtherSubmitters: (...args: unknown[]) => mockRepo.findOtherSubmitters(...args),
 }));
 
 const mockAccess = {
@@ -68,8 +70,10 @@ jest.mock('../../../../src/core/services/publicUser', () => ({
 
 // What the reactions are does not matter here; the change passes them through to its event.
 const REACTIONS = ['reactions-available-here'];
+const mockEmailAvailable = jest.fn();
 jest.mock('../../../../src/features/submission-review/statusReactions', () => ({
   availableStatusReactions: () => Promise.resolve(REACTIONS),
+  statusEmailAvailable: () => mockEmailAvailable(),
 }));
 const mockEnqueueStatusChanged = jest.fn();
 jest.mock('../../../../src/core/jobs/enqueue', () => ({
@@ -102,6 +106,7 @@ const REVIEWER_ID = '01a1891a-3246-773c-a7ec-39fca5fea6c2';
 const NOTES_PATH = '/submissions/sub1/review/notes';
 const STATUS_PATH = '/submissions/sub1/review/status';
 const REVIEWERS_PATH = '/submissions/sub1/review/reviewers';
+const SUBMITTER_EMAIL_PATH = '/submissions/sub1/review/submitter-email';
 
 const SUBMITTED = {
   id: 'st1',
@@ -117,6 +122,8 @@ const NOTE = {
   createdBy: 'Rev Iewer',
 };
 const REVIEWER = { id: REVIEWER_ID, displayName: 'Grace Hopper', email: 'grace@example.com' };
+const EMAIL_STATUSES = [SubmissionReviewStatuses.revising, SubmissionReviewStatuses.completed];
+const SUBMITTER = { id: 'u-sub', displayName: 'Sub Mitter', email: 'sub@example.com' };
 const ASSIGN = {
   id: STATUS_ID,
   fromStatusId: FROM_STATUS_ID,
@@ -141,11 +148,13 @@ describe('submission review routes', () => {
     mockFindEffectiveReviewSettings.mockResolvedValue(SETTINGS_ON);
     mockGetSubmissionRecordById.mockResolvedValue({ id: 'sub1', submittedBy: 'submitter-1' });
     mockEnqueueStatusChanged.mockResolvedValue(undefined);
+    mockEmailAvailable.mockResolvedValue(true);
   });
 
-  it('gates the read on submission_read, and the writes and reviewers on submission_review', () => {
-    expect(mockPermissionCalls.slice(-4)).toEqual([
+  it('gates the read on submission_read, and the writes, reviewers and email on submission_review', () => {
+    expect(mockPermissionCalls.slice(-5)).toEqual([
       [Permissions.submission_read],
+      [Permissions.submission_review],
       [Permissions.submission_review],
       [Permissions.submission_review],
       [Permissions.submission_review],
@@ -408,6 +417,42 @@ describe('submission review routes', () => {
       Permissions.submission_review,
     );
     expect(mockRepo.listReviewUsers).toHaveBeenCalledWith([REVIEWER_ID]);
+  });
+
+  it('names the submitters other than the caller, once per address', async () => {
+    mockRepo.findOtherSubmitters.mockResolvedValue([
+      SUBMITTER,
+      { id: 'u-none', displayName: 'No Address', email: null },
+    ]);
+    const response = await request(app).get(SUBMITTER_EMAIL_PATH);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      statuses: EMAIL_STATUSES,
+      recipients: [SUBMITTER],
+      noEmailReason: null,
+    });
+    expect(mockRepo.findOtherSubmitters).toHaveBeenCalledWith('sub1', 'a1');
+  });
+
+  it.each([
+    ['the caller is the only submitter', [], 'own_change'],
+    ['the submitter has no address', [{ ...SUBMITTER, email: null }], 'no_address'],
+  ])('says why no one is emailed when %s', async (_case, others, noEmailReason) => {
+    mockRepo.findOtherSubmitters.mockResolvedValue(others);
+    const response = await request(app).get(SUBMITTER_EMAIL_PATH);
+    expect(response.body).toEqual({ statuses: EMAIL_STATUSES, recipients: [], noEmailReason });
+  });
+
+  it('names no one to email when email is turned off', async () => {
+    mockEmailAvailable.mockResolvedValue(false);
+    const response = await request(app).get(SUBMITTER_EMAIL_PATH);
+    expect(response.body).toEqual({
+      statuses: EMAIL_STATUSES,
+      recipients: [],
+      noEmailReason: 'email_off',
+    });
+    expect(mockRepo.findOtherSubmitters).not.toHaveBeenCalled();
   });
 
   it('gates a staff edit of the answers on submission_update', () => {

@@ -45,6 +45,7 @@ export {
   addSobaSubmissionNote,
   updateSobaSubmissionStatus,
   getSobaSubmissionReviewers,
+  getSobaSubmitterEmail,
   downloadSobaSubmissionFile,
   updateSobaSubmissionData,
   getSobaExportFields,

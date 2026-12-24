@@ -18,6 +18,7 @@ import { useSubmissionDeleter } from '@/src/features/designer/data/useFormSubmis
 import {
   useSubmissionReview,
   useSubmissionReviewers,
+  useSubmitterEmail,
 } from '@/src/features/designer/data/useSubmissionReview';
 import {
   isEditConflict,
@@ -118,6 +119,7 @@ export function SubmissionReview({
     submission.formId,
   );
   const reviewers = useSubmissionReviewers(submission.id, canUpdateStatus);
+  const submitterEmail = useSubmitterEmail(submission.id, canUpdateStatus);
   const currentUserId = useCurrentUser().data?.actor.id ?? null;
   const dataEditor = useSubmissionDataEditor(submission.id, submission.formId);
   const [open, setOpen] = useState<'delete' | 'dataHistory' | 'confirmChange' | null>(null);
@@ -129,6 +131,9 @@ export function SubmissionReview({
     dataEditor.canEdit &&
     submission.workflowState === SubmissionWorkflowState.submitted &&
     !!headRevisionId;
+  // Said where Edit would be, so its absence is not a surprise to someone who can edit.
+  const editHeld =
+    dataEditor.canEdit && submission.workflowState === SubmissionWorkflowState.revising;
   // Once the answers are no longer staff's to change, the edit is over and does not come back.
   if (edit && !canEditData) setEdit(null);
   const unsavedEdit = !!edit?.changed;
@@ -301,6 +306,7 @@ export function SubmissionReview({
                 updatesOff={canReview && !canUpdateStatus}
                 reviewers={reviewers.data?.items}
                 currentUserId={currentUserId}
+                submitterEmail={submitterEmail}
                 onUpdate={(change) =>
                   run(
                     (current) => updateStatus(current, change),
@@ -342,6 +348,7 @@ export function SubmissionReview({
             changed={unsavedEdit}
             pending={pending}
             canEdit={canEditData}
+            editHeld={editHeld}
             hasHistory={!!submission.submittedAt && !!review.data}
             onEdit={startEdit}
             onDataChange={(changed) => setEdit((current) => current && { ...current, changed })}
