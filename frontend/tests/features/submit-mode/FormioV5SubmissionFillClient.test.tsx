@@ -1438,7 +1438,7 @@ describe('FormioV5SubmissionFillClient', () => {
       expect(h.getSubmitFillBundle).toHaveBeenCalledTimes(2);
     });
 
-    it('shows a failed keep in the sticky toolbar, where the filler pressed it', async () => {
+    it('shows a failed keep in the toolbar notices, where the filler pressed it', async () => {
       h.saveSobaFormSubmission.mockResolvedValue(saveResponse('rev-x', 'pending', 'conflict'));
       await renderLoaded();
       await saveDraft();
@@ -1446,7 +1446,7 @@ describe('FormioV5SubmissionFillClient', () => {
       h.getSubmitFillBundle.mockRejectedValueOnce(new ApiError('Internal server error', 500));
       await userEvent.click(screen.getByTestId('submission-fill-write-mine'));
       await waitFor(() =>
-        expect(screen.getByTestId('submission-fill-toolbar')).toContainElement(
+        expect(screen.getByTestId('submission-fill-toolbar-notices')).toContainElement(
           screen.getByTestId('submission-fill-render-error'),
         ),
       );

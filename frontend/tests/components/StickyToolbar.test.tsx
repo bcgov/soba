@@ -34,8 +34,10 @@ describe('StickyToolbar', () => {
         <button type="button">Save draft</button>
       </StickyToolbar>,
     );
-    const toolbar = screen.getByTestId('toolbar');
-    expect(toolbar.firstElementChild).toBe(screen.getByTestId('notice'));
+    // The notices sit in their own box, which the stylesheet caps so a long one scrolls in place.
+    const notices = screen.getByTestId('toolbar-notices');
+    expect(screen.getByTestId('toolbar').firstElementChild).toBe(notices);
+    expect(notices.firstElementChild).toBe(screen.getByTestId('notice'));
     expect(screen.getByTestId('actions').textContent).toBe('Save draftPrint');
   });
 

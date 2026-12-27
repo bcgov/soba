@@ -50,7 +50,9 @@ export function StickyToolbar({
 
   return (
     <div ref={toolbarRef} className={styles.toolbar} data-testid={testId}>
-      {notices}
+      <div className={styles.notices} data-testid={testId ? `${testId}-notices` : undefined}>
+        {notices}
+      </div>
       <div className={styles.actions} data-testid={actionsTestId}>
         {children}
         {end ? <div className={styles.end}>{end}</div> : null}
