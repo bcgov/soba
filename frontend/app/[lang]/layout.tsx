@@ -46,7 +46,7 @@ export default async function RootLayout({
             <SideNav designMode={designMode} submitMode={submitMode} />
           </AppAside>
           <main id="main-content" tabIndex={-1} className={shellStyles.main}>
-            <AppAccessGuard locale={locale} designMode={designMode}>
+            <AppAccessGuard locale={locale} designMode={designMode} submitMode={submitMode}>
               {children}
             </AppAccessGuard>
           </main>

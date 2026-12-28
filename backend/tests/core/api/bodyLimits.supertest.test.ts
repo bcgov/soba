@@ -228,6 +228,7 @@ describe('malformed JSON with a valid token', () => {
   it.each([
     ['submit', '/submit/submissions'],
     ['design', '/design/forms'],
+    ['core', '/workspaces'],
   ])('gets 404 on %s while its feature is off', async (_label, path) => {
     jest.mocked(isFeatureEnabledCached).mockResolvedValue(false);
     expect((await post(path, '{')).status).toBe(404);

@@ -5,7 +5,7 @@ import { registerMeOpenApi } from './schema';
 import type { CoreDomain } from '../shared/openapi';
 
 export const meDomain: CoreDomain = {
-  path: '/',
+  path: '/me',
   router: meRouter,
   registerOpenApi: registerMeOpenApi,
 };

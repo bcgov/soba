@@ -30,7 +30,7 @@ function buildApp(claims: Record<string, unknown>) {
     req.actorId = 'actor-1';
     next();
   });
-  app.use('/api/v1', meRouter);
+  app.use('/api/v1/me', meRouter);
   app.use(coreErrorHandler);
   return app;
 }
