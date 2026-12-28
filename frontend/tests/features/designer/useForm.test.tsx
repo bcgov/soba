@@ -234,6 +234,30 @@ describe('useForm', () => {
     expect(saveFormVersionSchema).not.toHaveBeenCalled();
   });
 
+  // Without a schema the server copies the source, so a draft from a lost attempt is only the same
+  // when that attempt sent none either and the source has not been saved since.
+  it('reuses an id without a schema only while the source is at the same number', async () => {
+    createFormVersion.mockRejectedValue(new Error('network'));
+    const { result } = renderHook(() => useFormWriter('f1'), { wrapper });
+    const edited = { components: [{ key: 'edited' }] } as never;
+    const attempt = (schema: never | null, revisionNo: number) =>
+      act(async () => {
+        await expect(
+          result.current.createVersion('token', schema, 'v2', revisionNo),
+        ).rejects.toThrow('network');
+      });
+
+    await attempt(edited, 1);
+    await attempt(null, 1);
+    await attempt(null, 1);
+    await attempt(null, 2);
+
+    const [withEdits, without, same, saved] = createFormVersion.mock.calls.map((c) => c[1].id);
+    expect(without).not.toBe(withEdits);
+    expect(same).toBe(without);
+    expect(saved).not.toBe(without);
+  });
+
   // The first attempt committed but its response was lost, so the draft it returns may hold the
   // schema from before the edit.
   it('saves the schema sent on a retry that got back an earlier draft', async () => {

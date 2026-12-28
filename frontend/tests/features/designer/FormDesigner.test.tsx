@@ -94,6 +94,27 @@ describe('FormDesigner', () => {
     });
   });
 
+  // The builder never drops a handler it was given, and calls the oldest first.
+  it('reports a change to the current callback through the first handler it gave the builder', async () => {
+    keycloakState = { authenticated: true, initializing: false, token: 'token' };
+    const [first, current] = [vi.fn(), vi.fn()];
+    const designer = (onUpdateModel: () => void) => (
+      <Provider store={store}>
+        <FormDesigner onUpdateModel={onUpdateModel} initialModel={null} />
+      </Provider>
+    );
+    const { rerender } = render(designer(first));
+    await screen.findByTestId('formio-builder');
+    const firstHandler = builder.props?.onChange;
+
+    rerender(designer(current));
+    const schema = { components: [] };
+    act(() => firstHandler?.(schema));
+
+    expect(current).toHaveBeenCalledWith(schema);
+    expect(first).not.toHaveBeenCalled();
+  });
+
   describe('undo and redo', () => {
     const base = { components: [{ type: 'button', key: 'submit' }] };
     const changed = { components: [{ type: 'textfield', key: 'name' }, ...base.components] };

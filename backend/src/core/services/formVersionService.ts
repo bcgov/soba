@@ -96,7 +96,10 @@ function assertSchemaWritable(version: FormVersionRecord): void {
   }
 }
 
-/** A write based on an older schema than the saved one would put that schema back. */
+/**
+ * A write based on an older schema than the saved one would put that schema back, and a publish would
+ * put live a schema its caller has not read.
+ */
 function assertSchemaBase(version: FormVersionRecord, baseRevisionNo: number): void {
   if (version.currentRevisionNo !== baseRevisionNo) {
     throw new ConflictError('The schema changed since it was loaded', ApiErrorCodes.schema_changed);
@@ -129,6 +132,11 @@ interface VersionActionInput {
   actorId: string;
   actorDisplayLabel: string | null;
   formVersionId: string;
+}
+
+interface PublishInput extends VersionActionInput {
+  /** The version's revision number as of the schema the caller has read. */
+  baseRevisionNo: number;
 }
 
 interface ListInput {
@@ -339,10 +347,11 @@ export class FormVersionService {
     });
   }
 
-  async publish(input: VersionActionInput) {
+  async publish(input: PublishInput) {
     return withCurrentVersion(input, async (version, tx) => {
       if (version.state === 'published') return version; // idempotent
       assertTransition(version.state, 'published');
+      assertSchemaBase(version, input.baseRevisionNo);
       if (version.engineSyncStatus !== 'ready') {
         throw new ValidationError(
           'Form version is not ready to publish',

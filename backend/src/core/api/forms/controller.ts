@@ -11,6 +11,7 @@ import {
   ListFormVersionsQuerySchema,
   FormVersionLookupQuerySchema,
   ProvisionSchemaBodySchema,
+  PublishFormVersionBodySchema,
   SaveFormVersionBodySchema,
   SaveFormVersionParamsSchema,
   UpdateFormBodySchema,
@@ -28,6 +29,7 @@ type FormIdParams = z.infer<typeof FormIdParamsSchema>;
 type FormVersionIdParams = z.infer<typeof FormVersionIdParamsSchema>;
 type UpdateFormBody = z.infer<typeof UpdateFormBodySchema>;
 type ProvisionSchemaBody = z.infer<typeof ProvisionSchemaBodySchema>;
+type PublishFormVersionBody = z.infer<typeof PublishFormVersionBodySchema>;
 type SaveFormVersionBody = z.infer<typeof SaveFormVersionBodySchema>;
 type SaveFormVersionParams = z.infer<typeof SaveFormVersionParamsSchema>;
 type ListFormsQuery = z.infer<typeof ListFormsQuerySchema>;
@@ -130,9 +132,9 @@ export const createFormVersion = asyncHandler(
 );
 
 export const publishFormVersion = asyncHandler(
-  async (req: Request<FormVersionIdParams>, res: Response) => {
+  async (req: Request<FormVersionIdParams, unknown, PublishFormVersionBody>, res: Response) => {
     const ctx = req.coreContext!;
-    const result = await formsApiService.publish(ctx, req.params.id);
+    const result = await formsApiService.publish(ctx, req.params.id, req.body);
     if (!result) {
       throw new NotFoundError(FORM_VERSION_NOT_FOUND);
     }

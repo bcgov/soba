@@ -36,6 +36,7 @@ vi.mock('@/app/[lang]/Providers', () => ({
       loadSavedDraftError: en.form.loadSavedDraftError,
       versionOpened: en.form.versionOpened,
       publishNotReady: en.form.publishNotReady,
+      publishDraftChanged: en.form.publishDraftChanged,
       publishError: en.form.publishError,
       unsavedChangesTitle: en.form.unsavedChangesTitle,
       unsavedChangesMessage: en.form.unsavedChangesMessage,
@@ -418,7 +419,9 @@ describe('FormForm', () => {
     api.saveFormVersionSchema.mockImplementation((_token: string, id: string) =>
       Promise.resolve({ id, currentRevisionNo: 1 }),
     );
-    api.publishSobaFormVersion.mockResolvedValue({});
+    api.publishSobaFormVersion.mockImplementation((_token: string, id: string, base: number) =>
+      Promise.resolve({ id, currentRevisionNo: base }),
+    );
     builder.onUpdateModel = null;
     builder.onHistoryChange = null;
     preview.form = null;
@@ -1047,6 +1050,82 @@ describe('FormForm', () => {
       expect(screen.getByTestId('publish-form-button')).toBeEnabled();
     });
 
+    it('refuses to publish a draft saved since, shows it, then publishes it', async () => {
+      api.publishSobaFormVersion.mockImplementation((_token: string, id: string, base: number) => {
+        if (base !== saved.currentRevisionNo) {
+          return Promise.reject(new ApiError('Conflict', 409, ApiErrorCodes.schema_changed));
+        }
+        mockWorkspaceState.versions = [{ id: 'v2', versionNo: 2, state: 'published' }];
+        return Promise.resolve({ id, currentRevisionNo: base });
+      });
+      await openDraft();
+      saveElsewhere('theirs');
+
+      await userEvent.click(screen.getByTestId('publish-form-button'));
+
+      await waitFor(() => expect(designer()).toHaveTextContent('theirs'));
+      expect(notices()).toEqual([en.form.publishDraftChanged]);
+      expect(screen.queryByTestId('page-notice-draft-changed')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('page-notice-published-version')).not.toBeInTheDocument();
+
+      const reads = api.getFormVersionSchema.mock.calls.length;
+      await userEvent.click(screen.getByTestId('publish-form-button'));
+      await screen.findByTestId('page-notice-published-version');
+      expect(api.publishSobaFormVersion.mock.calls.map((call) => call[2])).toEqual([4, 5]);
+      expect(api.saveFormVersionSchema).not.toHaveBeenCalled();
+      // What is published is what is on screen, so it is not read again.
+      expect(api.getFormVersionSchema.mock.calls.length).toBe(reads);
+    });
+
+    // Publishing a published version succeeds, whatever it is based on.
+    it('shows what is live when the draft was saved and published elsewhere', async () => {
+      await openDraft();
+      saveElsewhere('theirs');
+      mockWorkspaceState.versions = [{ id: 'v2', versionNo: 2, state: 'published' }];
+      api.publishSobaFormVersion.mockResolvedValueOnce({ id: 'v2', currentRevisionNo: 5 });
+
+      await userEvent.click(screen.getByTestId('publish-form-button'));
+
+      await waitFor(() => expect(designer()).toHaveTextContent('theirs'));
+      expect(screen.getByTestId('page-notice-published-version')).toBeInTheDocument();
+    });
+
+    // The cached schema may be older than the saved one, so the server copies that itself.
+    it('starts a new version from the saved schema when there are no edits', async () => {
+      await openDraft();
+      api.createFormVersion.mockResolvedValue({
+        value: { id: 'v3', versionNo: 3, state: 'opened', currentRevisionNo: 0 },
+        created: true,
+      });
+      api.getFormVersionSchema.mockResolvedValue({ schema: field('copied'), currentRevisionNo: 0 });
+
+      await pick('create');
+
+      await waitFor(() => expect(designer()).toHaveTextContent('copied'));
+      expect(api.createFormVersion).toHaveBeenCalledTimes(1);
+      expect(api.createFormVersion.mock.calls[0][1]).toMatchObject({ fromFormVersionId: 'v2' });
+      expect(api.createFormVersion.mock.calls[0][1].schema).toBeUndefined();
+    });
+
+    // The lost attempt may have made a version, from the schema before the save.
+    it('starts a new version afresh when the draft was saved after a failed attempt', async () => {
+      api.saveFormVersionSchema.mockResolvedValueOnce({ id: 'v2', currentRevisionNo: 5 });
+      api.createFormVersion.mockRejectedValue(new Error('network'));
+      await openDraft();
+
+      await pick('create');
+      await waitFor(() => expect(api.createFormVersion).toHaveBeenCalledTimes(1));
+      await edit('mine');
+      await userEvent.click(screen.getByTestId('save-form-button'));
+      await waitFor(() => expect(api.saveFormVersionSchema).toHaveBeenCalledTimes(1));
+      await pick('create');
+      await waitFor(() => expect(api.createFormVersion).toHaveBeenCalledTimes(2));
+
+      const [lost, next] = api.createFormVersion.mock.calls.map((call) => call[1]);
+      expect(next.schema).toBeUndefined();
+      expect(next.id).not.toBe(lost.id);
+    });
+
     // Its drawers hold unsaved input, which a wait for the schema would close them on.
     it('keeps what is typed in the Settings tab while the schema is read again', async () => {
       session.search = 'tab=settings';
@@ -1146,6 +1225,10 @@ describe('FormForm', () => {
   // screen may be older than the saved one, so it must not be sent.
   it('publishes the current version without writing its schema, and reads the form again', async () => {
     mockWorkspaceState.versions = [{ id: 'v1', versionNo: 1, state: 'draft' }];
+    api.getFormVersionSchema.mockResolvedValue({
+      schema: { components: [] },
+      currentRevisionNo: 3,
+    });
     await act(async () => {
       await renderForm({ formId: 'f1' });
     });
@@ -1153,7 +1236,7 @@ describe('FormForm', () => {
     const formReads = api.getSobaForm.mock.calls.length;
 
     await userEvent.click(screen.getByTestId('publish-form-button'));
-    await waitFor(() => expect(api.publishSobaFormVersion).toHaveBeenCalledWith('token', 'v1'));
+    await waitFor(() => expect(api.publishSobaFormVersion).toHaveBeenCalledWith('token', 'v1', 3));
     await waitFor(() => expect(api.getSobaForm.mock.calls.length).toBeGreaterThan(formReads));
     expect(api.saveFormVersionSchema).not.toHaveBeenCalled();
   });
@@ -1442,7 +1525,7 @@ describe('FormForm', () => {
     });
   });
 
-  it('creates a new version from the saved schema', async () => {
+  it('creates a new version from the edits, in one request', async () => {
     mockWorkspaceState.versions = [{ id: 'v1', versionNo: 1, state: 'draft' }];
     mockWorkspaceState.schemas = { v1: { components: [{ key: 'original' }] } };
     await act(async () => {
@@ -1453,15 +1536,13 @@ describe('FormForm', () => {
     await act(async () => {
       builder.onUpdateModel?.({ components: [{ key: 'edited' }] } as never);
     });
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(api.saveFormVersionSchema).toHaveBeenCalledTimes(1));
 
     const picker = screen
       .getByTestId('form-version-select')
       .querySelector('select') as HTMLSelectElement;
     await userEvent.selectOptions(picker, 'create');
     await waitFor(() => expect(api.createFormVersion).toHaveBeenCalled());
-    // One request carries the schema; nothing is saved to the new version afterwards.
+    // Nothing is saved to the new version afterwards.
     expect(api.createFormVersion).toHaveBeenCalledWith(expect.any(String), {
       id: expect.stringMatching(
         /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
@@ -1470,7 +1551,10 @@ describe('FormForm', () => {
       fromFormVersionId: 'v1',
       schema: { components: [{ key: 'edited' }] },
     });
-    expect(api.saveFormVersionSchema).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(screen.getAllByText('Current Draft (v3)').length).toBeGreaterThan(0),
+    );
+    expect(api.saveFormVersionSchema).not.toHaveBeenCalled();
   });
 
   it('disables New Version while a designer undo is still loading', async () => {
@@ -1611,7 +1695,11 @@ describe('FormForm', () => {
   // can show it, as the current one.
   it('edits a new version the form does not list yet as the current one, and saves to it', async () => {
     mockWorkspaceState.versions = [{ id: 'v1', versionNo: 1, state: 'published' }];
-    mockWorkspaceState.schemas = { v1: { components: [{ key: 'original' }] } };
+    // The server starts the new version from a copy of the published one's schema.
+    mockWorkspaceState.schemas = {
+      v1: { components: [{ key: 'original' }] },
+      'v-new': { components: [{ key: 'original' }] },
+    };
     api.createFormVersion.mockResolvedValue({
       value: { id: 'v-new', versionNo: 2, state: 'opened' },
       created: true,

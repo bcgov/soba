@@ -233,6 +233,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
     historicalVersionNo,
     selectedVersionId,
     schema: formSchema,
+    editedSchema,
     schemaRevisionNo,
     schemaVersionId,
     name: formName,
@@ -401,12 +402,14 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
     }
   };
 
-  const createNewVersion = (sourceSchema?: FormType): Promise<boolean> =>
+  // Without edits the server copies the version's saved schema, which may be newer than the one here.
+  const createNewVersion = (): Promise<boolean> =>
     applyNewVersion(() =>
       formWriter.createVersion(
         token as string,
-        sourceSchema ?? formSchema,
+        editedSchema,
         schemaVersionId ?? undefined,
+        schemaRevisionNo,
       ),
     );
 
@@ -448,12 +451,16 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
     writing.current = true;
     setIsSaving(true);
     try {
-      await formWriter.publishVersion(token, versionId);
+      await formWriter.publishVersion(token, versionId, schemaRevisionNo);
       addNotification({
         text: dict.form.published || 'Form published successfully!',
         type: 'success',
       });
     } catch (e: unknown) {
+      if (isSchemaChanged(e)) {
+        addNotification({ text: dict.form.publishDraftChanged, type: 'error', consoleError: e });
+        return;
+      }
       await reportWriteFailure(
         e,
         isPublishNotReady(e) ? dict.form.publishNotReady : dict.form.publishError,

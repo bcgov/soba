@@ -103,10 +103,19 @@ export async function updateSobaForm(
   return parseJson(response);
 }
 
-export async function publishSobaFormVersion(token: string, id: string) {
+/**
+ * Publish a form version's saved schema. Refused with `schema_changed` when the version is no longer
+ * at `baseRevisionNo`; one already published is returned whatever the number.
+ */
+export async function publishSobaFormVersion(
+  token: string,
+  id: string,
+  baseRevisionNo: number,
+): Promise<SobaFormVersionType> {
   const response = await sobaFetch(`/design/form-versions/${id}/publish`, {
     token,
     method: 'POST',
+    json: { baseRevisionNo },
   });
   return parseJson(response);
 }

@@ -287,7 +287,12 @@ async function createForm(
     ...actor,
   });
   if (planned.published) {
-    await formVersionService.publish({ workspaceId, formVersionId: version.id, ...actor });
+    await formVersionService.publish({
+      workspaceId,
+      formVersionId: version.id,
+      baseRevisionNo: version.currentRevisionNo,
+      ...actor,
+    });
   }
 
   const formRef = { workspaceId, formId: form.id, actorDisplayLabel: admin.displayLabel };
@@ -518,7 +523,12 @@ async function applyChanges(
             fromFormVersionId: versionId,
             ...actor,
           });
-          await formVersionService.publish({ workspaceId, formVersionId: version.id, ...actor });
+          await formVersionService.publish({
+            workspaceId,
+            formVersionId: version.id,
+            baseRevisionNo: version.currentRevisionNo,
+            ...actor,
+          });
           break;
         }
       }

@@ -347,12 +347,17 @@ export function createFormsApiService(
         formVersionId,
       }),
 
-    publish: async (ctx: FormsContextInput, formVersionId: string) => {
+    publish: async (
+      ctx: FormsContextInput,
+      formVersionId: string,
+      input: { baseRevisionNo: number },
+    ) => {
       const row = await formVersionService.publish({
         workspaceId: ctx.workspaceId,
         actorId: ctx.actorId,
         actorDisplayLabel: ctx.actorDisplayLabel,
         formVersionId,
+        baseRevisionNo: input.baseRevisionNo,
       });
       return row ? toFormVersionDto(row) : null;
     },
