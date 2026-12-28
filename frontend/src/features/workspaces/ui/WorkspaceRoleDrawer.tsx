@@ -3,7 +3,11 @@
 import { useMemo, useState } from 'react';
 import { Accordion, Button, ButtonGroup } from '@bcgov/design-system-react-components';
 import { matchesSearchTerm } from '@soba/lib/sort';
-import { ListPageToolbar } from '@/src/components/ListPageLayout';
+import {
+  ListPageActions,
+  ListPageToolbar,
+  ResetFiltersButton,
+} from '@/src/components/ListPageLayout';
 import { DataTable, type Column } from '@/src/components/DataTable';
 import { RowActionButton } from '@/src/components/RowActionButton';
 import { ConfirmModal } from '@/src/components/ConfirmModal';
@@ -195,13 +199,16 @@ export function WorkspaceRoleDrawer({
             onSubmit={query.commitSearch}
             testIdPrefix="ws-roles"
           />
-          <Button
-            variant="primary"
-            data-testid="create-ws-role-button"
-            onPress={() => setFormView((view) => (view === 'new' ? null : 'new'))}
-          >
-            {t.addRole}
-          </Button>
+          <ResetFiltersButton onPress={query.clear} testId="ws-roles-clear-filters" />
+          <ListPageActions>
+            <Button
+              variant="primary"
+              data-testid="create-ws-role-button"
+              onPress={() => setFormView((view) => (view === 'new' ? null : 'new'))}
+            >
+              {t.addRole}
+            </Button>
+          </ListPageActions>
         </ListPageToolbar>
 
         <DataTable<WorkspaceRole>

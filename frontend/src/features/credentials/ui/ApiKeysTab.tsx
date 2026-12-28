@@ -2,7 +2,11 @@
 
 import { useMemo, useState } from 'react';
 import { Button, ButtonGroup, InlineAlert } from '@bcgov/design-system-react-components';
-import { ListPageToolbar } from '@/src/components/ListPageLayout';
+import {
+  ListPageActions,
+  ListPageToolbar,
+  ResetFiltersButton,
+} from '@/src/components/ListPageLayout';
 import { DataTable, type Column } from '@/src/components/DataTable';
 import { RowActionButton } from '@/src/components/RowActionButton';
 import { ConfirmModal } from '@/src/components/ConfirmModal';
@@ -177,14 +181,17 @@ export function ApiKeysTab({ dict, owner }: Readonly<ApiKeysTabProps>) {
           onSubmit={query.commitSearch}
           testIdPrefix="api-keys"
         />
-        <Button
-          variant="primary"
-          data-testid="api-key-add"
-          isDisabled={keys.available !== true || formHeld}
-          onPress={() => setFormView((view) => (view === 'new' ? null : 'new'))}
-        >
-          {t.add}
-        </Button>
+        <ResetFiltersButton onPress={query.clear} testId="api-keys-clear-filters" />
+        <ListPageActions>
+          <Button
+            variant="primary"
+            data-testid="api-key-add"
+            isDisabled={keys.available !== true || formHeld}
+            onPress={() => setFormView((view) => (view === 'new' ? null : 'new'))}
+          >
+            {t.add}
+          </Button>
+        </ListPageActions>
       </ListPageToolbar>
 
       <DataTable<CredentialMetadata>

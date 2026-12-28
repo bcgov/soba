@@ -16,6 +16,7 @@ import {
   offsetQueryFields,
   rejectedCursorField,
 } from '../../core/api/shared/offsetPagination';
+import { engineUnavailableResponse } from '../../core/api/shared/schema';
 
 extendZodWithOpenApi(z);
 
@@ -99,6 +100,7 @@ export function registerSubmissionExportOpenApi(registry: OpenAPIRegistry) {
     responses: {
       200: answer('The field list and submission count.', SubmissionExportFieldsResponseSchema),
       ...accessResponses,
+      ...engineUnavailableResponse,
     },
   });
 

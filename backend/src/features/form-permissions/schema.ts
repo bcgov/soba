@@ -9,7 +9,7 @@ import {
   ListFormPermissionsResponseSchema as LibListResponseSchema,
   PatchFormPermissionsGroupsBodySchema as LibPatchGroupsBodySchema,
 } from '@soba/lib';
-import { FORM_ADMIN_REQUIRED, MEMBER_INACTIVE } from '../../core/messages';
+import { FORM_ADMIN_REQUIRED, GUARDED_GROUP_DENIED, MEMBER_INACTIVE } from '../../core/messages';
 import {
   offsetQueryFields,
   rejectedCursorField,
@@ -72,7 +72,8 @@ const GROUPS_PATH = '/design/forms/{id}/permissions/groups';
 const MEMBER_PATH = '/design/forms/{id}/permissions/{membershipId}';
 const MEMBER_GROUPS_PATH = '/design/forms/{id}/permissions/{membershipId}/groups';
 
-const ERR_FORM_ADMIN = 'Requires every permission on the form: its administrators';
+const ERR_TEAM_UPDATE = 'Requires team_update on the form, which its administrators hold';
+const ERR_GUARDED = `${ERR_TEAM_UPDATE}. ${GUARDED_GROUP_DENIED}`;
 const ERR_FORM_NOT_FOUND = 'Form not found';
 const ERR_MEMBER_NOT_FOUND = 'Form or active workspace member not found';
 const ERR_INVALID_GROUPS = 'Invalid body, or a group that is not active in the workspace';
@@ -100,7 +101,7 @@ export const registerFormPermissionsOpenApi = (registry: OpenAPIRegistry): void 
     responses: {
       200: jsonResponse('A page of members with their groups', ListFormPermissionsResponseSchema),
       400: { description: 'Invalid query' },
-      403: { description: ERR_FORM_ADMIN },
+      403: { description: ERR_TEAM_UPDATE },
       404: { description: ERR_FORM_NOT_FOUND },
     },
   });
@@ -110,11 +111,11 @@ export const registerFormPermissionsOpenApi = (registry: OpenAPIRegistry): void 
     path: GROUPS_PATH,
     tags: [TAG],
     security,
-    description: `The workspace's active groups by name, to choose a member's groups on the form from: the first ${FORM_PERMISSIONS_GROUPS_LIMIT}, and whether there are more.`,
+    description: `The workspace's active groups by name, to choose a member's groups on the form from: the first ${FORM_PERMISSIONS_GROUPS_LIMIT}, and whether there are more. Each says whether the caller may put people in it or take them out: only a form administrator changes a group that grants every permission or team_update.`,
     request: { query: SortLocaleQuerySchema, params: FormPermissionsParamsSchema },
     responses: {
       200: jsonResponse('The groups', ListFormPermissionsGroupsResponseSchema),
-      403: { description: ERR_FORM_ADMIN },
+      403: { description: ERR_TEAM_UPDATE },
       404: { description: ERR_FORM_NOT_FOUND },
     },
   });
@@ -127,7 +128,7 @@ export const registerFormPermissionsOpenApi = (registry: OpenAPIRegistry): void 
     request: { query: SortLocaleQuerySchema, params: FormPermissionsMemberParamsSchema },
     responses: {
       200: jsonResponse('The member with their groups on the form', FormPermissionsMemberSchema),
-      403: { description: ERR_FORM_ADMIN },
+      403: { description: ERR_TEAM_UPDATE },
       404: { description: ERR_MEMBER_NOT_FOUND },
     },
   });
@@ -147,7 +148,7 @@ export const registerFormPermissionsOpenApi = (registry: OpenAPIRegistry): void 
     responses: {
       201: jsonResponse('Member added to the groups', FormPermissionsMemberSchema),
       400: { description: `${ERR_INVALID_GROUPS}, or a user that cannot be added` },
-      403: { description: ERR_FORM_ADMIN },
+      403: { description: ERR_GUARDED },
       404: { description: ERR_FORM_NOT_FOUND },
       409: { description: MEMBER_INACTIVE },
     },
@@ -168,7 +169,7 @@ export const registerFormPermissionsOpenApi = (registry: OpenAPIRegistry): void 
     responses: {
       200: jsonResponse('The member with their groups on the form', FormPermissionsMemberSchema),
       400: { description: ERR_INVALID_GROUPS },
-      403: { description: ERR_FORM_ADMIN },
+      403: { description: ERR_GUARDED },
       404: { description: ERR_MEMBER_NOT_FOUND },
       409: { description: FORM_ADMIN_REQUIRED },
     },

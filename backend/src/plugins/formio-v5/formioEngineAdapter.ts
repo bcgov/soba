@@ -7,16 +7,21 @@ import {
   type UpsertSchemaInput,
 } from '../../core/integrations/form-engine/FormEngineAdapter';
 import { PluginConfigReader } from '../../core/config/pluginConfig';
-import { InternalError, ValidationError } from '../../core/errors';
+import { InternalError, ServiceUnavailableError, ValidationError } from '../../core/errors';
 import { mapInOrder } from '../../core/inOrder';
+import { log } from '../../core/logging';
 import { withoutTrailingSlashes } from '../../core/url';
 import {
+  FormioAuthError,
   getAuthenticatedFormioClient,
   isFormioNotFound,
   type FormioCommunityEditionAPIv5Client,
   type FormioQuery,
 } from './formioV5Client';
 import { ApiErrorCodes, normalizeSchema as normalizeFormioSchema } from '@soba/lib';
+
+const documentMissing = (): InternalError =>
+  new InternalError('Form engine document is missing', ApiErrorCodes.engine_document_missing);
 
 /**
  * The read's result. A document SOBA refers to that Form.io no longer has is an inconsistency, not
@@ -26,12 +31,7 @@ const missingAsError = async <T>(read: Promise<T>): Promise<T> => {
   try {
     return await read;
   } catch (err) {
-    if (isFormioNotFound(err)) {
-      throw new InternalError(
-        'Form engine document is missing',
-        ApiErrorCodes.engine_document_missing,
-      );
-    }
+    if (isFormioNotFound(err)) throw documentMissing();
     throw err;
   }
 };
@@ -86,19 +86,23 @@ const ENGINE_REJECTIONS = {
   data: { subject: 'the submission data', code: ApiErrorCodes.engine_data_rejected },
 } as const;
 
+/** The statuses that are about the document written: invalid, conflicting or too large. */
+const REJECTION_STATUSES = new Set([400, 409, 413, 422]);
+
 /**
- * Map a Form.io rejection that carries a 4xx status into a coded ValidationError (HTTP 400), so a
- * rejected schema or submission surfaces as a client error rather than a 500. Re-throws anything
- * else (network/5xx) unchanged.
+ * Maps a write Form.io rejects into a coded ValidationError (HTTP 400), so a rejected schema or
+ * submission is a client error rather than a 500. A write to a document Form.io no longer has fails
+ * with engine_document_missing, as a read does. Anything else is rethrown unchanged.
  */
 const rethrowEngineRejection =
   (what: keyof typeof ENGINE_REJECTIONS) =>
   (err: unknown): never => {
+    if (isFormioNotFound(err)) throw documentMissing();
     const status =
       typeof err === 'object' && err !== null && 'status' in err
         ? Number((err as { status: unknown }).status)
         : Number.NaN;
-    if (Number.isFinite(status) && status >= 400 && status < 500) {
+    if (REJECTION_STATUSES.has(status)) {
       const { subject, code } = ENGINE_REJECTIONS[what];
       const detail = err instanceof Error && err.message ? `: ${err.message}` : '';
       throw new ValidationError(`Form engine rejected ${subject}${detail}`, code);
@@ -230,6 +234,85 @@ export function buildSubmissionBody(input: CreateSubmissionInput): Record<string
   };
 }
 
+/** Finds the version's document by its name and updates it, or creates it. */
+const writeSchema = async (
+  client: FormioCommunityEditionAPIv5Client,
+  input: UpsertSchemaInput,
+): Promise<{ engineRef: string }> => {
+  const body = buildSchemaBody(input);
+  const name = sobaEngineName(input.formVersionId);
+
+  // Find existing documents by the deterministic name so a retry updates instead of duplicating.
+  const findIds = async (): Promise<string[]> => {
+    const found = (await client.loadForms({ params: { name } }, input.signal)) as Array<
+      Record<string, unknown>
+    >;
+    return found.map((doc) => doc._id).filter((id): id is string => typeof id === 'string');
+  };
+  const found = await findIds();
+  const existingId =
+    input.engineRef && found.includes(input.engineRef) ? input.engineRef : found[0];
+  if (input.engineRef) {
+    // Overlapping creates can each leave a document with the name, and Form.io refuses a name
+    // another document has.
+    await Promise.all(
+      found
+        .filter((id) => id !== existingId)
+        .map((id) => deleteFormIfPresent(client, id, input.signal)),
+    );
+  }
+  if (existingId) {
+    body._id = existingId;
+  }
+
+  let saved: Record<string, unknown> | null;
+  try {
+    saved = (await client.saveForm(body, input.signal)) as Record<string, unknown> | null;
+  } catch (err) {
+    // Nothing was written, so there is no document to look for.
+    if (err instanceof FormioAuthError) throw err;
+    // A concurrent write for the same version created the document first: update that one.
+    const createdId = existingId ? undefined : (await findIds())[0];
+    if (!createdId) rethrowEngineRejection('schema')(err);
+    saved = (await client
+      .saveForm({ ...body, _id: createdId }, input.signal)
+      .catch(rethrowEngineRejection('schema'))) as Record<string, unknown> | null;
+  }
+  const engineRef = saved?._id;
+  if (typeof engineRef !== 'string' || engineRef === '') {
+    throw new Error('Form.io saveForm did not return an _id');
+  }
+  return { engineRef };
+};
+
+/** Creates the revision's document, or finds the one an earlier attempt created. */
+const writeSubmission = async (
+  client: FormioCommunityEditionAPIv5Client,
+  input: CreateSubmissionInput,
+): Promise<{ engineRef: string }> => {
+  const existing = (await missingAsError(
+    client.loadSubmissions(input.engineFormRef, {
+      params: { [`metadata.${SOBA_REVISION_ID_FIELD}`]: input.revisionId },
+    }),
+  )) as Array<Record<string, unknown>>;
+  const existingRef = existing[0]?._id;
+  if (typeof existingRef === 'string' && existingRef !== '') {
+    return { engineRef: existingRef };
+  }
+
+  const body = buildSubmissionBody(input);
+  // Form.io validates every submission, drafts included; only an admin's noValidate skips it.
+  const query = input.validate ? undefined : { params: { noValidate: true } };
+  const saved = (await client
+    .saveSubmission(input.engineFormRef, body, query)
+    .catch(rethrowEngineRejection('data'))) as Record<string, unknown> | null;
+  const engineRef = saved?._id;
+  if (typeof engineRef !== 'string' || engineRef === '') {
+    throw new Error('Form.io saveSubmission did not return an _id');
+  }
+  return { engineRef };
+};
+
 export class FormioEngineAdapter implements FormEngineAdapter {
   private readonly config: FormioV5Config;
   private readonly pluginConfig: PluginConfigReader;
@@ -255,58 +338,36 @@ export class FormioEngineAdapter implements FormEngineAdapter {
     }
   }
 
+  /** Runs `call` with the admin client. A failed admin session is logged and thrown as a 503. */
+  private async withClient<T>(
+    action: string,
+    call: (client: FormioCommunityEditionAPIv5Client) => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    try {
+      const client = await getAuthenticatedFormioClient(this.pluginConfig, signal);
+      if (!client) throw new Error(`Form.io admin client unavailable; cannot ${action}`);
+      return await call(client);
+    } catch (err) {
+      if (!(err instanceof FormioAuthError)) throw err;
+      log.error({ err, plugin: 'formio-v5', action }, 'Form.io admin session failed');
+      throw new ServiceUnavailableError(
+        'Form engine is unavailable',
+        ApiErrorCodes.engine_unavailable,
+      );
+    }
+  }
+
   /**
    * Idempotent create-or-update of the Form.io document for a form version, keyed by the
    * deterministic name `soba-{formVersionId}`. Retries converge on a single document.
    */
   async upsertSchema(input: UpsertSchemaInput): Promise<{ engineRef: string }> {
-    const client = await getAuthenticatedFormioClient(this.pluginConfig);
-    if (!client) {
-      throw new Error('Form.io admin client unavailable; cannot upsert form schema');
-    }
-
-    const body = buildSchemaBody(input);
-    const name = sobaEngineName(input.formVersionId);
-
-    // Find existing documents by the deterministic name so a retry updates instead of duplicating.
-    const findIds = async (): Promise<string[]> => {
-      const found = (await client.loadForms({ params: { name } }, input.signal)) as Array<
-        Record<string, unknown>
-      >;
-      return found.map((doc) => doc._id).filter((id): id is string => typeof id === 'string');
-    };
-    const found = await findIds();
-    const existingId =
-      input.engineRef && found.includes(input.engineRef) ? input.engineRef : found[0];
-    if (input.engineRef) {
-      // Overlapping creates can each leave a document with the name, and Form.io refuses a name
-      // another document has.
-      await Promise.all(
-        found
-          .filter((id) => id !== existingId)
-          .map((id) => deleteFormIfPresent(client, id, input.signal)),
-      );
-    }
-    if (existingId) {
-      body._id = existingId;
-    }
-
-    let saved: Record<string, unknown> | null;
-    try {
-      saved = (await client.saveForm(body, input.signal)) as Record<string, unknown> | null;
-    } catch (err) {
-      // A concurrent write for the same version created the document first: update that one.
-      const createdId = existingId ? undefined : (await findIds())[0];
-      if (!createdId) rethrowEngineRejection('schema')(err);
-      saved = (await client
-        .saveForm({ ...body, _id: createdId }, input.signal)
-        .catch(rethrowEngineRejection('schema'))) as Record<string, unknown> | null;
-    }
-    const engineRef = saved?._id;
-    if (typeof engineRef !== 'string' || engineRef === '') {
-      throw new Error('Form.io saveForm did not return an _id');
-    }
-    return { engineRef };
+    return this.withClient(
+      'upsert form schema',
+      (client) => writeSchema(client, input),
+      input.signal,
+    );
   }
 
   /**
@@ -314,24 +375,15 @@ export class FormioEngineAdapter implements FormEngineAdapter {
    * no longer has fails with engine_document_missing.
    */
   async readSchema(engineRef: string): Promise<Record<string, unknown> | null> {
-    const client = await getAuthenticatedFormioClient(this.pluginConfig);
-    if (!client) {
-      throw new Error('Form.io admin client unavailable; cannot read form schema');
-    }
-    const doc = (await missingAsError(client.loadForm(engineRef))) as Record<
-      string,
-      unknown
-    > | null;
+    const doc = await this.withClient('read form schema', (client) =>
+      missingAsError(client.loadForm(engineRef)),
+    );
     return doc ? stripEngineManagedFields(doc) : null;
   }
 
   /** Delete the Form.io document by engine ref (compensation / cleanup). */
   async deleteSchema(engineRef: string): Promise<void> {
-    const client = await getAuthenticatedFormioClient(this.pluginConfig);
-    if (!client) {
-      throw new Error('Form.io admin client unavailable; cannot delete form schema');
-    }
-    await client.deleteForm(engineRef);
+    await this.withClient('delete form schema', (client) => client.deleteForm(engineRef));
   }
 
   /** Normalize a schema (import or export) to a clean, portable, builder-ready form definition. */
@@ -350,30 +402,7 @@ export class FormioEngineAdapter implements FormEngineAdapter {
    * creating a duplicate.
    */
   async createSubmission(input: CreateSubmissionInput): Promise<{ engineRef: string }> {
-    const client = await getAuthenticatedFormioClient(this.pluginConfig);
-    if (!client) {
-      throw new Error('Form.io admin client unavailable; cannot create submission');
-    }
-
-    const existing = (await client.loadSubmissions(input.engineFormRef, {
-      params: { [`metadata.${SOBA_REVISION_ID_FIELD}`]: input.revisionId },
-    })) as Array<Record<string, unknown>>;
-    const existingRef = existing[0]?._id;
-    if (typeof existingRef === 'string' && existingRef !== '') {
-      return { engineRef: existingRef };
-    }
-
-    const body = buildSubmissionBody(input);
-    // Form.io validates every submission, drafts included; only an admin's noValidate skips it.
-    const query = input.validate ? undefined : { params: { noValidate: true } };
-    const saved = (await client
-      .saveSubmission(input.engineFormRef, body, query)
-      .catch(rethrowEngineRejection('data'))) as Record<string, unknown> | null;
-    const engineRef = saved?._id;
-    if (typeof engineRef !== 'string' || engineRef === '') {
-      throw new Error('Form.io saveSubmission did not return an _id');
-    }
-    return { engineRef };
+    return this.withClient('create submission', (client) => writeSubmission(client, input));
   }
 
   /** Read a Form.io submission by form ref + submission ref, stripped of engine-managed fields and
@@ -383,14 +412,9 @@ export class FormioEngineAdapter implements FormEngineAdapter {
     engineFormRef: string,
     engineRef: string,
   ): Promise<Record<string, unknown> | null> {
-    const client = await getAuthenticatedFormioClient(this.pluginConfig);
-    if (!client) {
-      throw new Error('Form.io admin client unavailable; cannot read submission');
-    }
-    const doc = (await missingAsError(client.loadSubmission(engineFormRef, engineRef))) as Record<
-      string,
-      unknown
-    > | null;
+    const doc = await this.withClient('read submission', (client) =>
+      missingAsError(client.loadSubmission(engineFormRef, engineRef)),
+    );
     return doc ? answerDocument(doc) : null;
   }
 
@@ -405,16 +429,17 @@ export class FormioEngineAdapter implements FormEngineAdapter {
     { full = false }: ReadSubmissionsOptions = {},
   ): Promise<ReadSubmissionsResult> {
     if (engineRefs.length === 0) return { found: new Map(), missing: [] };
-    const client = await getAuthenticatedFormioClient(this.pluginConfig);
-    if (!client) {
-      throw new Error('Form.io admin client unavailable; cannot read submissions');
-    }
     const batches: string[][] = [];
     for (let start = 0; start < engineRefs.length; start += READ_BATCH_SIZE) {
       batches.push(engineRefs.slice(start, start + READ_BATCH_SIZE));
     }
-    const pages = await mapInOrder(batches, (refs) =>
-      missingAsError(client.loadSubmissions(engineFormRef, batchQuery(refs, full), signal)),
+    const pages = await this.withClient(
+      'read submissions',
+      (client) =>
+        mapInOrder(batches, (refs) =>
+          missingAsError(client.loadSubmissions(engineFormRef, batchQuery(refs, full), signal)),
+        ),
+      signal,
     );
     const found = new Map<string, Record<string, unknown>>(
       pages.flat().map((doc) => [doc._id, answerDocument(doc)]),
@@ -424,10 +449,8 @@ export class FormioEngineAdapter implements FormEngineAdapter {
 
   /** Delete a Form.io submission by form ref + submission ref (compensation / cleanup). */
   async deleteSubmission(engineFormRef: string, engineRef: string): Promise<void> {
-    const client = await getAuthenticatedFormioClient(this.pluginConfig);
-    if (!client) {
-      throw new Error('Form.io admin client unavailable; cannot delete submission');
-    }
-    await client.deleteSubmission(engineFormRef, engineRef);
+    await this.withClient('delete submission', (client) =>
+      client.deleteSubmission(engineFormRef, engineRef),
+    );
   }
 }

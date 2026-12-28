@@ -2,8 +2,9 @@ import express from 'express';
 import request from 'supertest';
 
 // The real middleware resolves the form and the caller's access from the database, which these
-// tests are not about. The stand-ins record what the routes ask for, resolve to a fixed form, and
-// refuse a request that carries x-deny.
+// tests are not about. The stand-ins record what the routes ask for, resolve to a fixed form,
+// refuse a request that carries x-deny, and otherwise give the caller the codes in x-permissions
+// (team_update by default).
 const mockPermissionCalls: string[][] = [];
 
 jest.mock('../../../src/core/middleware/workspaceContext', () => ({
@@ -23,8 +24,16 @@ jest.mock('../../../src/core/middleware/requireFormPermissions', () => {
   return {
     requireFormPermissions: (required: readonly string[]) => {
       mockPermissionCalls.push([...required]);
-      return (req: express.Request, _res: unknown, next: (err?: unknown) => void) =>
-        next(req.get('x-deny') ? new ForbiddenError('Insufficient form permissions') : undefined);
+      return (req: express.Request, _res: unknown, next: (err?: unknown) => void) => {
+        if (req.get('x-deny')) {
+          next(new ForbiddenError('Insufficient form permissions'));
+          return;
+        }
+        req.coreContext!.permissions = new Set(
+          (req.get('x-permissions') ?? 'team_update').split(','),
+        );
+        next();
+      };
     },
   };
 });
@@ -37,6 +46,9 @@ jest.mock('../../../src/core/db/repos/formPermissionsRepo', () => ({
   patchFormMemberGroups: jest.fn(),
 }));
 
+import { ApiErrorCodes } from '@soba/lib';
+import { ForbiddenError } from '../../../src/core/errors';
+import { GUARDED_GROUP_DENIED } from '../../../src/core/messages';
 import { coreErrorHandler } from '../../../src/core/middleware/errorHandler';
 import { Permissions } from '../../../src/core/db/codes';
 import {
@@ -61,6 +73,7 @@ const MEMBER = {
   groups: [{ id: GROUP_ID, name: 'Reviewers', source: 'added' }],
 };
 const RESOLVED = { workspaceId: 'resolved-workspace', formId: 'resolved-form' };
+const TEAM_MANAGER = new Set([Permissions.team_update]);
 
 const app = express();
 app.use(express.json());
@@ -76,9 +89,9 @@ describe('form permissions routes', () => {
     jest.mocked(patchFormMemberGroups).mockResolvedValue(undefined);
   });
 
-  it('needs every permission on the form', () => {
+  it('needs team_update on the form, which a form administrator holds through the wildcard', () => {
     expect(mockPermissionCalls.length).toBeGreaterThan(0);
-    for (const required of mockPermissionCalls) expect(required).toEqual([Permissions.all]);
+    for (const required of mockPermissionCalls) expect(required).toEqual([Permissions.team_update]);
   });
 
   it('refuses every read and write without it', async () => {
@@ -114,15 +127,41 @@ describe('form permissions routes', () => {
     );
   });
 
-  it("offers the form's workspace groups to choose from", async () => {
-    const choices = { items: [{ id: GROUP_ID, name: 'Reviewers' }], truncated: false };
-    jest.mocked(listFormGroupChoices).mockResolvedValue(choices);
+  const withGroupChoices = () =>
+    jest.mocked(listFormGroupChoices).mockResolvedValue({
+      items: [
+        { id: GROUP_ID, name: 'Reviewers', guarded: false },
+        { id: 'g-admins', name: 'Form administrators', guarded: true },
+      ],
+      truncated: true,
+    });
+
+  it('offers the workspace groups, a guarded one unchangeable for a team manager', async () => {
+    withGroupChoices();
 
     const res = await request(app).get(`${BASE}/groups`);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual(choices);
+    expect(res.body).toEqual({
+      items: [
+        { id: GROUP_ID, name: 'Reviewers', changeable: true },
+        { id: 'g-admins', name: 'Form administrators', changeable: false },
+      ],
+      truncated: true,
+    });
     expect(listFormGroupChoices).toHaveBeenCalledWith('resolved-workspace', 500, 'en');
+  });
+
+  it('offers every group as changeable to a form administrator', async () => {
+    withGroupChoices();
+
+    const res = await request(app).get(`${BASE}/groups`).set('x-permissions', Permissions.all);
+
+    expect(res.status).toBe(200);
+    expect(res.body.items.map((group: { changeable: boolean }) => group.changeable)).toEqual([
+      true,
+      true,
+    ]);
   });
 
   it('answers 404 for a member who is not active in the workspace', async () => {
@@ -144,6 +183,7 @@ describe('form permissions routes', () => {
       groupIds: [GROUP_ID],
       actorId: 'actor1',
       displayLabel: 'Actor One',
+      callerPermissions: TEAM_MANAGER,
     });
   });
 
@@ -167,7 +207,26 @@ describe('form permissions routes', () => {
       add: [GROUP_ID],
       remove: [OTHER_GROUP],
       displayLabel: 'Actor One',
+      callerPermissions: TEAM_MANAGER,
     });
+  });
+
+  it('answers a guarded group refused by the write as 403 guarded_group_denied', async () => {
+    const refusal = new ForbiddenError(GUARDED_GROUP_DENIED, ApiErrorCodes.guarded_group_denied);
+    jest.mocked(addFormMember).mockRejectedValue(refusal);
+    jest.mocked(patchFormMemberGroups).mockRejectedValue(refusal);
+
+    const added = await request(app)
+      .post(BASE)
+      .send({ userId: USER_ID, groupIds: [GROUP_ID] });
+    const patched = await request(app)
+      .patch(`${BASE}/${MEMBERSHIP}/groups`)
+      .send({ add: [], remove: [GROUP_ID] });
+
+    for (const res of [added, patched]) {
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe(ApiErrorCodes.guarded_group_denied);
+    }
   });
 
   it('refuses a patch that lists the same group in both add and remove', async () => {

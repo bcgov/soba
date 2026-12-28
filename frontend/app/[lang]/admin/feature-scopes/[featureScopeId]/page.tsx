@@ -1,9 +1,11 @@
+import { notFound } from 'next/navigation';
 import { getDictionary, resolveLocale } from '../../../dictionaries';
 import FeatureScopePanel from '@/src/features/admin/ui/FeatureScopePanel';
 import { PageLayout } from '@/src/components/PageLayout';
 import { loadFeaturesMeta } from '@/src/shared/config/featuresMeta';
 import { getAdminFeatureMeta } from '@/src/features/admin/featureMeta';
 import { pageMetadata } from '@/src/shared/config/pageMetadata';
+import { isUuid } from '@/src/shared/util/uuid';
 
 type PageProps = {
   params: Promise<{ lang: string; featureScopeId: string }>;
@@ -18,6 +20,8 @@ export async function generateMetadata({ params }: PageProps) {
 
 export default async function Page({ params }: Readonly<PageProps>) {
   const [{ lang, featureScopeId }, featuresMeta] = await Promise.all([params, loadFeaturesMeta()]);
+  // The API refuses any other id; old links to the removed create page land here too.
+  if (!isUuid(featureScopeId)) notFound();
   const dict = await getDictionary(resolveLocale(lang));
   const { scopedFeatureCodes } = getAdminFeatureMeta(featuresMeta);
 

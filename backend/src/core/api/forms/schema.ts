@@ -32,6 +32,7 @@ import {
   SOURCE_VERSION_HAS_NO_SCHEMA,
 } from '../../messages';
 import {
+  engineUnavailableResponse,
   workspaceIdQueryField,
   formIdQueryField,
   formVersionIdQueryField,
@@ -336,6 +337,7 @@ export const registerFormsOpenApi = (registry: OpenAPIRegistry) => {
       409: {
         description: `${FORM_NAME_TAKEN}, or the id belongs to another form or version`,
       },
+      ...engineUnavailableResponse,
     },
   });
 
@@ -508,6 +510,7 @@ export const registerFormsOpenApi = (registry: OpenAPIRegistry) => {
       409: {
         description: `The id belongs to another form or a deleted version, or no schema is sent and ${SOURCE_VERSION_HAS_NO_SCHEMA.toLowerCase()}`,
       },
+      ...engineUnavailableResponse,
     },
   });
 
@@ -623,6 +626,7 @@ export const registerFormsOpenApi = (registry: OpenAPIRegistry) => {
         content: { 'application/json': { schema: z.record(z.string(), z.unknown()) } },
       },
       404: { description: 'Form version or schema not found' },
+      ...engineUnavailableResponse,
     },
   });
 
@@ -646,6 +650,7 @@ export const registerFormsOpenApi = (registry: OpenAPIRegistry) => {
       400: { description: 'Engine rejected the schema' },
       404: { description: FORM_VERSION_NOT_FOUND },
       409: { description: SCHEMA_WRITE_CONFLICT },
+      ...engineUnavailableResponse,
     },
   });
 };

@@ -2,7 +2,12 @@
 
 import { useEffect, useMemo, useState, type Key } from 'react';
 import { Accordion, Button, ButtonGroup, Select } from '@bcgov/design-system-react-components';
-import { ListPageFilters, ListPageToolbar } from '@/src/components/ListPageLayout';
+import {
+  ListPageActions,
+  ListPageFilterField,
+  ListPageToolbar,
+  ResetFiltersButton,
+} from '@/src/components/ListPageLayout';
 import { DataTable, type Column } from '@/src/components/DataTable';
 import { RowActionButton } from '@/src/components/RowActionButton';
 import { ConfirmModal } from '@/src/components/ConfirmModal';
@@ -21,7 +26,6 @@ import type { WorkspaceAccessInclude, WorkspaceAccessMember } from '@/src/types/
 import { useWorkspaceAccess } from '../data/useWorkspaceAccess';
 import { useWorkspaceAccessWriter } from '../data/useWorkspaceAccessWriter';
 import WorkspaceAccessForm from './WorkspaceAccessForm';
-import styles from './WorkspaceForm.module.css';
 
 export interface WorkspaceAccessDrawerProps {
   dict: Dictionary;
@@ -197,21 +201,7 @@ export function WorkspaceAccessDrawer({
             onSubmit={query.commitSearch}
             testIdPrefix="ws-access"
           />
-          {searchAllowed && (
-            <Button
-              variant="primary"
-              data-testid="add-ws-member-button"
-              onPress={() => setFormView((view) => (view === 'add' ? null : 'add'))}
-            >
-              {t.addMember}
-            </Button>
-          )}
-        </ListPageToolbar>
-
-        <ListPageFilters>
-          {/* The design system replaces its own root class when given one, so the width sits
-              on a wrapper. */}
-          <div className={styles.filterField}>
+          <ListPageFilterField>
             <Select
               size="medium"
               label={t.show}
@@ -222,8 +212,20 @@ export function WorkspaceAccessDrawer({
               }
               data-testid="ws-access-include-filter"
             />
-          </div>
-        </ListPageFilters>
+          </ListPageFilterField>
+          <ResetFiltersButton onPress={query.clear} testId="ws-access-clear-filters" />
+          {searchAllowed && (
+            <ListPageActions>
+              <Button
+                variant="primary"
+                data-testid="add-ws-member-button"
+                onPress={() => setFormView((view) => (view === 'add' ? null : 'add'))}
+              >
+                {t.addMember}
+              </Button>
+            </ListPageActions>
+          )}
+        </ListPageToolbar>
 
         <DataTable<WorkspaceAccessMember>
           {...table}

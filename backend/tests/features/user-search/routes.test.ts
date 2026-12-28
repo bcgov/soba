@@ -78,37 +78,52 @@ describe('user search routes', () => {
   });
 
   it.each(['owner', 'admin'])(
-    'lets a workspace %s search without a permission lookup',
+    'lets a workspace %s search the workspace without a permission lookup',
     async (role) => {
-      const res = await request(app).get(`${FORM_SEARCH}?email=al`).set('x-test-role', role);
+      const res = await request(app).get(`${WORKSPACE_SEARCH}?email=al`).set('x-test-role', role);
 
       expect(res.status).toBe(200);
       expect(res.headers['cache-control']).toBe('no-store');
+      expect(resolveWorkspacePermissions).not.toHaveBeenCalled();
       expect(resolveFormPermissions).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['member', 'viewer'])(
+    'refuses a workspace %s the workspace routes, whatever they hold on forms',
+    async (role) => {
+      jest.mocked(resolveWorkspacePermissions).mockResolvedValue(new Set(['team_update']));
+
+      const res = await request(app).get(`${WORKSPACE_SEARCH}?email=al`).set('x-test-role', role);
+
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('workspace_manage_denied');
+      expect(searchUsers).not.toHaveBeenCalled();
     },
   );
 
   it('lets a team_update holder on the form search that form', async () => {
     jest.mocked(resolveFormPermissions).mockResolvedValue(new Set(['team_update']));
 
-    const res = await request(app).get(`${FORM_SEARCH}?email=al`).set('x-test-role', 'member');
+    const res = await request(app).get(`${FORM_SEARCH}?email=al`).set('x-test-role', 'viewer');
 
     expect(res.status).toBe(200);
     expect(resolveFormPermissions).toHaveBeenCalledWith('actor1', 'ws1', 'form-1');
   });
 
-  it('checks team_update on the workspace for the workspace routes', async () => {
-    jest.mocked(resolveWorkspacePermissions).mockResolvedValue(new Set(['team_update']));
+  it.each(['owner', 'admin'])(
+    'refuses a workspace %s a form they hold no team_update on',
+    async (role) => {
+      const res = await request(app).get(`${FORM_SEARCH}?email=al`).set('x-test-role', role);
 
-    const res = await request(app).get(`${WORKSPACE_SEARCH}?email=al`).set('x-test-role', 'viewer');
-
-    expect(res.status).toBe(200);
-    expect(resolveWorkspacePermissions).toHaveBeenCalledWith('actor1', 'ws1');
-    expect(resolveFormPermissions).not.toHaveBeenCalled();
-  });
+      expect(res.status).toBe(403);
+      expect(resolveFormPermissions).toHaveBeenCalledWith('actor1', 'ws1', 'form-1');
+      expect(searchUsers).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(['member', 'viewer'])('refuses a %s without team_update', async (role) => {
-    jest.mocked(resolveFormPermissions).mockResolvedValue(new Set(['form_read', 'team_read']));
+    jest.mocked(resolveFormPermissions).mockResolvedValue(new Set(['form_read']));
 
     const search = await request(app).get(`${FORM_SEARCH}?email=al`).set('x-test-role', role);
     const capabilities = await request(app)
@@ -138,13 +153,15 @@ describe('user search routes', () => {
   });
 
   it('passes the trimmed filters, and the identity provider when given, to the search', async () => {
+    jest.mocked(resolveFormPermissions).mockResolvedValue(new Set(['team_update']));
+
     const everyProvider = await request(app)
       .get(`${FORM_SEARCH}?firstName=%20Alice%20&guid=F0E1`)
-      .set('x-test-role', 'owner')
+      .set('x-test-role', 'viewer')
       .set('accept-language', 'fr-CA');
     const oneProvider = await request(app)
       .get(`${FORM_SEARCH}?identityProvider=%20azureidir&email=al`)
-      .set('x-test-role', 'owner');
+      .set('x-test-role', 'viewer');
 
     expect(everyProvider.status).toBe(200);
     expect(oneProvider.status).toBe(200);
@@ -179,19 +196,24 @@ describe('user search routes', () => {
 
     const res = await request(app)
       .post(`${FORM_SEARCH}/users`)
-      .set('x-test-role', 'member')
+      .set('x-test-role', 'viewer')
       .send(PERSON);
 
     expect(res.status).toBe(201);
   });
 
   it('refuses making a user to someone who cannot search here', async () => {
-    const res = await request(app)
+    const onForm = await request(app)
       .post(`${FORM_SEARCH}/users`)
-      .set('x-test-role', 'member')
+      .set('x-test-role', 'owner')
+      .send(PERSON);
+    const onWorkspace = await request(app)
+      .post(`${WORKSPACE_SEARCH}/users`)
+      .set('x-test-role', 'viewer')
       .send(PERSON);
 
-    expect(res.status).toBe(403);
+    expect(onForm.status).toBe(403);
+    expect(onWorkspace.status).toBe(403);
     expect(createUserFromSearch).not.toHaveBeenCalled();
   });
 

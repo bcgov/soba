@@ -16,12 +16,7 @@ export const PERMISSION_AREAS: readonly { area: PermissionArea; codes: Code[] }[
   },
   {
     area: 'designs',
-    codes: [
-      Permissions.design_create,
-      Permissions.design_read,
-      Permissions.design_update,
-      Permissions.design_delete,
-    ],
+    codes: [Permissions.design_create, Permissions.design_update, Permissions.design_delete],
   },
   {
     area: 'submissions',
@@ -36,7 +31,7 @@ export const PERMISSION_AREAS: readonly { area: PermissionArea; codes: Code[] }[
   },
   {
     area: 'team',
-    codes: [Permissions.team_read, Permissions.team_update],
+    codes: [Permissions.team_update],
   },
   {
     area: 'documentTemplates',
@@ -57,7 +52,6 @@ const NEEDS: Partial<Record<string, readonly Code[]>> = {
   [Permissions.form_update]: [Permissions.form_read, Permissions.document_template_read],
   [Permissions.form_delete]: [Permissions.form_read],
   [Permissions.design_create]: [Permissions.form_read, Permissions.design_update],
-  [Permissions.design_read]: [Permissions.form_read],
   [Permissions.design_update]: [Permissions.form_read, Permissions.design_create],
   [Permissions.design_delete]: [Permissions.form_read],
   [Permissions.submission_read]: [Permissions.form_read],
@@ -65,8 +59,7 @@ const NEEDS: Partial<Record<string, readonly Code[]>> = {
   [Permissions.submission_delete]: [Permissions.submission_read],
   [Permissions.submission_review]: [Permissions.submission_read],
   [Permissions.submission_print_upload]: [Permissions.submission_read],
-  [Permissions.team_read]: [Permissions.form_read],
-  [Permissions.team_update]: [Permissions.team_read],
+  [Permissions.team_update]: [Permissions.form_read],
   [Permissions.document_template_create]: [Permissions.form_update],
   [Permissions.document_template_delete]: [Permissions.form_update],
 };

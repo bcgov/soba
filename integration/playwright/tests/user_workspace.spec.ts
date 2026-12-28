@@ -28,8 +28,9 @@ async function searchWorkspaceMembers(page: Page) {
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
   const content = page.getByTestId('workspace-members');
-  await content.getByRole('textbox', { name: /search/i }).fill(MEMBER_EMAIL);
-  await content.getByTestId('search-ws-members-button').click();
+  const search = content.getByRole('textbox', { name: /search/i });
+  await search.fill(MEMBER_EMAIL);
+  await search.press('Enter');
   await expect(page).toHaveURL(
     (url) => url.searchParams.get('workspaceMembers.q') === MEMBER_EMAIL,
   );
@@ -59,7 +60,7 @@ test.beforeEach(async ({ page, baseURL, workspaceName }) => {
   const search = page.getByTestId('search-workspaces-text').getByRole('textbox');
   await expect(search).toBeEditable({ timeout: 15000 });
   await search.fill(workspaceName);
-  await page.getByTestId('search-workspaces-button').click();
+  await search.press('Enter');
 
   await expect(page).toHaveURL((url) => url.searchParams.get('workspaces.q') === workspaceName);
 
@@ -467,11 +468,9 @@ test('User can manage access drawer settings for a workspace', async ({ page }) 
     .getByTestId('workspace-access-drawer-content')
     .or(page.getByTestId('workspace-access-tab-content'));
   const searchBox = accessContent.getByRole('textbox', { name: /search/i });
-  const searchButton = accessContent.getByTestId('search-ws-access-button');
   await expect(searchBox).toBeVisible();
-  await searchButton.click();
   await searchBox.fill(MEMBER_EMAIL);
-  await searchButton.click();
+  await searchBox.press('Enter');
   await expect(page).toHaveURL((url) => url.searchParams.get('workspaceAccess.q') === MEMBER_EMAIL);
   const memberRow = accessContent.getByRole('row').filter({
     has: page.getByRole('cell', { name: MEMBER_EMAIL, exact: true }),
@@ -607,8 +606,9 @@ test.describe('Workspace roles', () => {
     const rolesContent = page
       .getByTestId('workspace-roles-drawer-content')
       .or(page.getByTestId('workspace-roles-tab-content'));
-    await rolesContent.getByRole('textbox', { name: /search/i }).fill(roleName);
-    await rolesContent.getByTestId('search-ws-roles-button').click();
+    const rolesSearch = rolesContent.getByRole('textbox', { name: /search/i });
+    await rolesSearch.fill(roleName);
+    await rolesSearch.press('Enter');
     await expect(rolesContent.getByTestId('datatable-empty')).toHaveText(roleLabels.empty);
     await rolesContent.getByTestId('create-ws-role-button').click();
 
@@ -667,8 +667,9 @@ test.describe('Workspace groups', () => {
     ];
 
     for (const { name, role } of defaultGroups) {
-      await groupsContent.getByRole('textbox', { name: /search/i }).fill(name);
-      await groupsContent.getByTestId('search-ws-groups-button').click();
+      const groupsSearch = groupsContent.getByRole('textbox', { name: /search/i });
+      await groupsSearch.fill(name);
+      await groupsSearch.press('Enter');
       const row = groupsContent.getByRole('row').filter({
         has: page.getByRole('cell', { name, exact: true }),
       });
@@ -696,8 +697,9 @@ test.describe('Workspace groups', () => {
     const groupsContent = page
       .getByTestId('workspace-groups-drawer-content')
       .or(page.getByTestId('workspace-groups-tab-content'));
-    await groupsContent.getByRole('textbox', { name: /search/i }).fill(groupName);
-    await groupsContent.getByTestId('search-ws-groups-button').click();
+    const groupsSearch = groupsContent.getByRole('textbox', { name: /search/i });
+    await groupsSearch.fill(groupName);
+    await groupsSearch.press('Enter');
     await expect(page).toHaveURL((url) => url.searchParams.get('workspaceGroups.q') === groupName);
     await expect(groupsContent.getByTestId('datatable-empty')).toHaveText(groupLabels.empty);
     await groupsContent.getByTestId('create-ws-group-button').click();

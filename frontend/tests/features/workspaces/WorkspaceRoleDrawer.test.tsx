@@ -47,6 +47,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 import { AccordionGroup } from '@bcgov/design-system-react-components';
+import { PERMISSION_AREAS } from '@/src/features/workspaces/rolePermissions';
 import WorkspaceRoleDrawer from '@/src/features/workspaces/ui/WorkspaceRoleDrawer';
 
 const role = (
@@ -61,12 +62,8 @@ const FORM_SUBMITTER = role('form_submitter', 'Form submitter', [
   'document_template_read',
   'submission_create',
 ]);
-const TEAM_MANAGER = role('team_manager', 'Team manager', [
-  'form_read',
-  'team_read',
-  'team_update',
-]);
-const FORM_DESIGNER = role('form_designer', 'Form designer', ['design_read', 'form_read']);
+const TEAM_MANAGER = role('team_manager', 'Team manager', ['form_read', 'team_update']);
+const FORM_DESIGNER = role('form_designer', 'Form designer', ['design_update', 'form_read']);
 const FIXED = [TEAM_MANAGER, FORM_ADMIN, FORM_SUBMITTER, FORM_DESIGNER];
 const AUDITOR = role('custom-1', 'Auditor', ['form_read', 'submission_read'], false);
 
@@ -140,7 +137,7 @@ describe('WorkspaceRoleDrawer', () => {
     expect(mockApi.listWorkspaceRoles).toHaveBeenCalledWith('token', WORKSPACE_ID);
     expect(screen.getByTestId('role-type-form_admin')).toHaveTextContent(t.types.fixed);
     expect(screen.getByTestId('role-permissions-form_admin')).toHaveTextContent(t.allPermissions);
-    expect(screen.getByTestId('role-permissions-team_manager')).toHaveTextContent('3 permissions');
+    expect(screen.getByTestId('role-permissions-team_manager')).toHaveTextContent('2 permissions');
     expect(screen.getByTestId('role-name-custom-1')).toHaveTextContent('Auditor');
     expect(screen.getByTestId('role-type-custom-1')).toHaveTextContent(t.types.custom);
     expect(screen.getByTestId('role-permissions-custom-1')).toHaveTextContent('2 permissions');
@@ -273,7 +270,7 @@ describe('WorkspaceRoleDrawer', () => {
     const section = await screen.findByTestId('workspace-role-edit-form');
     await within(section).findByTestId('fixed-role-alert');
     const boxes = within(section).getAllByRole('checkbox');
-    expect(boxes).toHaveLength(19);
+    expect(boxes).toHaveLength(PERMISSION_AREAS.flatMap(({ codes }) => codes).length);
     for (const box of boxes) expect(box).toBeChecked();
   });
 
@@ -435,7 +432,7 @@ describe('WorkspaceRoleDrawer', () => {
     renderDrawer();
     await user.click(await screen.findByTestId('edit-role-button-custom-1'));
     await screen.findByDisplayValue('Auditor');
-    await user.click(permissionBox('team_read'));
+    await user.click(permissionBox('team_update'));
     expect(saveButton()).toBeEnabled();
 
     await user.click(screen.getByTestId('view-role-button-form_admin'));
@@ -449,14 +446,14 @@ describe('WorkspaceRoleDrawer', () => {
     renderDrawer();
     await user.click(await screen.findByTestId('edit-role-button-custom-1'));
     await screen.findByDisplayValue('Auditor');
-    await user.click(permissionBox('team_read'));
+    await user.click(permissionBox('team_update'));
     await user.click(screen.getByTestId('role-submit-button'));
 
     await waitFor(() => expect(mockApi.updateWorkspaceRole).toHaveBeenCalled());
     const [, , , body] = mockApi.updateWorkspaceRole.mock.calls[0];
     expect(Object.keys(body)).toEqual(['permissionCodes']);
     expect(new Set(body.permissionCodes)).toEqual(
-      new Set(['form_read', 'submission_read', 'team_read']),
+      new Set(['form_read', 'submission_read', 'team_update']),
     );
   });
 

@@ -5,7 +5,7 @@ import { requireFeature } from '../../core/middleware/requireFeature';
 import { sortLocale } from '../../core/middleware/sortLocale';
 import { workspaceFromResource } from '../../core/middleware/workspaceContext';
 import { Features } from '../../core/db/codes';
-import { requireUserSearchAccess } from './access';
+import { requireFormUserSearch, requireWorkspaceUserSearch } from './access';
 import {
   createUserFromSearchHandler,
   getUserSearchCapabilitiesHandler,
@@ -21,14 +21,17 @@ import {
  * GET / searches; GET /capabilities lists what can be searched; POST /users makes a Soba user for
  * a person found.
  */
-function userSearchRouter(resolveScope: RequestHandler): express.Router {
+function userSearchRouter(
+  resolveScope: RequestHandler,
+  requireAccess: RequestHandler,
+): express.Router {
   const router = express.Router({ mergeParams: true });
   router.use(requireFeature(Features.user_search));
   router.get(
     '/capabilities',
     validateRequest({ params: UserSearchScopeParamsSchema }),
     resolveScope,
-    requireUserSearchAccess,
+    requireAccess,
     sortLocale,
     asyncHandler(getUserSearchCapabilitiesHandler),
   );
@@ -36,7 +39,7 @@ function userSearchRouter(resolveScope: RequestHandler): express.Router {
     '/',
     validateRequest({ params: UserSearchScopeParamsSchema, query: UserSearchQuerySchema }),
     resolveScope,
-    requireUserSearchAccess,
+    requireAccess,
     sortLocale,
     asyncHandler(searchUsersHandler),
   );
@@ -44,7 +47,7 @@ function userSearchRouter(resolveScope: RequestHandler): express.Router {
     '/users',
     validateRequest({ params: UserSearchScopeParamsSchema, body: CreateUserFromSearchBodySchema }),
     resolveScope,
-    requireUserSearchAccess,
+    requireAccess,
     sortLocale,
     asyncHandler(createUserFromSearchHandler),
   );
@@ -54,9 +57,11 @@ function userSearchRouter(resolveScope: RequestHandler): express.Router {
 /** Mounted at /workspaces/:id/user-search. */
 export const workspaceUserSearchRouter = userSearchRouter(
   workspaceFromResource({ kind: 'workspace', idFrom: 'paramsId' }),
+  requireWorkspaceUserSearch,
 );
 
 /** Mounted at /forms/:id/user-search on the design surface. */
 export const formUserSearchRouter = userSearchRouter(
   workspaceFromResource({ kind: 'form', idFrom: 'paramsId' }),
+  requireFormUserSearch,
 );

@@ -42,8 +42,9 @@ test('User can submit the shared form and find it in My Submissions', async ({
     page.getByRole('heading', { name: dictionaries.general.mySubmissions, exact: true }),
   ).toBeVisible();
   await page.getByTestId('my-submissions-clear-filters').click();
-  await page.getByTestId('search-my-submissions-text').getByRole('textbox').fill(title);
-  await page.getByTestId('search-my-submissions-button').click();
+  const searchInput = page.getByTestId('search-my-submissions-text').getByRole('textbox');
+  await searchInput.fill(title);
+  await searchInput.press('Enter');
 
   const submissionsTable = page.getByRole('table', {
     name: dictionaries.general.mySubmissions,

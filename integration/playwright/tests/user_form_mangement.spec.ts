@@ -1,3 +1,4 @@
+import { dragComponentToCanvas } from '../support/drag_component_to_canvas';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/form_setup';
 import dictionaries from '../../../frontend/dictionaries/en.json';
@@ -32,16 +33,8 @@ async function mockInheritedFormSetting<T>(page: Page, key: string, workspace: T
   });
 }
 
-test.beforeEach(async ({ page, baseURL, title, workspaceName }) => {
-  if (!baseURL) throw new Error('Playwright baseURL must be configured');
-  await openAuthenticatedPage(page, `${baseURL.replace(/\/$/, '')}/forms`);
-  await expect(page).toHaveURL(/\/forms(?:\?|$)/);
-  await expect(page.getByRole('table', { name: 'Forms', exact: true })).toBeVisible();
-
-  // Reuse the form name saved by form_creation.spec.ts through the shared fixture.
-  const search = page.getByTestId('search-forms-text').getByRole('textbox', { name: 'Search' });
-  await search.fill(title);
-  await page.getByText(title, { exact: true }).click();
+test.beforeEach(async ({ page, formUrl, title, workspaceName }) => {
+  await openAuthenticatedPage(page, formUrl);
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   await expect(page.getByText(`Workspace: ${workspaceName}`, { exact: true })).toBeVisible();
 });
@@ -525,7 +518,7 @@ test('User can edit and cancel review settings for a public form', async ({ page
   await expect(save).toBeDisabled();
 });
 
-test('User can validate version history and open the published version', async ({ page }) => {
+async function openVersionHistory(page: Page) {
   const versionTab = page.getByTestId('version-tab');
   await expect(versionTab).toBeEnabled();
   await versionTab.click();
@@ -534,6 +527,11 @@ test('User can validate version history and open the published version', async (
   const panel = page.getByRole('tabpanel', { name: dictionaries.form.historyTab, exact: true });
   const table = panel.getByRole('table', { name: dictionaries.form.historyTab, exact: true });
   await expect(table).toBeVisible();
+  return table;
+}
+
+test('User can validate version history and open the published version', async ({ page }) => {
+  const table = await openVersionHistory(page);
   for (const name of [
     dictionaries.general.version,
     dictionaries.form.status,
@@ -567,6 +565,65 @@ test('User can validate version history and open the published version', async (
   await publishedRow.getByText(dictionaries.header.design, { exact: true }).click();
   await expect(page.getByTestId('designer-tab')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('page-notice-published-version')).toBeVisible();
+});
+
+test('User can save a new version with an additional component and keep the published version unchanged', async ({
+  page,
+}) => {
+  const table = await openVersionHistory(page);
+  const versionRow = (name: string) =>
+    table.getByRole('row').filter({
+      has: page.getByRole('cell', { name, exact: true }),
+    });
+  const published = versionRow('1');
+  const draft = versionRow('2');
+  const label = 'Delivery instructions';
+  await expect(published.getByTestId(/-status-tag$/)).toHaveText('Published');
+  await expect(published.getByTestId(/-deleteVersion-link$/)).toHaveCount(0);
+  await expect(draft).toHaveCount(0);
+  await published.getByTestId(/-newVersionFrom-link$/).click();
+  await expect(page.getByTestId('designer-tab')).toHaveAttribute('aria-selected', 'true');
+  await expect(
+    page.getByText(dictionaries.form.versionOpened.replace('{version}', '2')),
+  ).toBeVisible();
+
+  const canvas = page.locator('.builder-components.drag-container');
+  await expect(canvas.locator('input[name="data[textField]"]')).toBeVisible();
+  await dragComponentToCanvas(
+    page.locator('span[data-group="basic"][data-type="textfield"]'),
+    canvas,
+  );
+  await page.locator('input[name="data[label]"]').fill(label);
+  await page.locator('button[ref="saveButton"]').click();
+  await expect(canvas.getByText(label, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Form saved successfully.', { exact: true })).toBeVisible();
+
+  try {
+    await page.reload();
+    await openVersionHistory(page);
+    await expect(table.getByTestId(/-status-tag$/)).toHaveText(['Draft', 'Published']);
+    await expect(draft.getByTestId(/-created-date$/)).not.toBeEmpty();
+    for (const row of [published, draft]) {
+      await row.getByTestId(/-design-link$/).click();
+      await expect(page.getByTestId('designer-tab')).toHaveAttribute('aria-selected', 'true');
+      await page.getByRole('button', { name: 'Preview', exact: true }).click();
+      const preview = page.getByRole('dialog', { name: /Form Preview/ });
+      await expect(preview.locator('input[name="data[textField]"]')).toBeVisible();
+      await expect(preview.getByText(label, { exact: true })).toHaveCount(row === draft ? 1 : 0);
+      await page.getByRole('button', { name: 'Close Preview', exact: true }).click();
+      await openVersionHistory(page);
+    }
+  } finally {
+    if (!(await table.isVisible())) {
+      await page.reload();
+      await openVersionHistory(page);
+    }
+    await draft.getByTestId(/-deleteVersion-link$/).click();
+    await page.getByTestId('confirm-modal-confirm').click();
+    await expect(draft).toHaveCount(0);
+    await expect(published.getByTestId(/-status-tag$/)).toHaveText('Published');
+  }
 });
 
 test('User can validate the submissions tab for the created form', async ({ page }) => {

@@ -54,6 +54,9 @@ const createInput = {
 describe('FormioEngineAdapter submission methods', () => {
   beforeEach(() => jest.clearAllMocks());
 
+  const resourceNotFound = () =>
+    new FormioApiError(400, 'Error: Resource not found', 'http://formio.test/form/x');
+
   it('buildSubmissionBody keeps answers clean in data and puts the correlation key in metadata', () => {
     const body = buildSubmissionBody(createInput);
     // Form.io strips non-component data keys, so the correlation key must NOT be in data.
@@ -114,19 +117,46 @@ describe('FormioEngineAdapter submission methods', () => {
     expect(client.saveSubmission).not.toHaveBeenCalled();
   });
 
-  it('maps a Form.io 4xx rejection to a coded ValidationError about the data', async () => {
-    const rejected = Object.assign(new Error('invalid submission'), { status: 400 });
-    const client = makeClient({ saveSubmission: jest.fn().mockRejectedValue(rejected) });
-    mockedGetClient.mockResolvedValue(client);
+  it.each([400, 409, 413, 422])(
+    'maps a %i to a coded ValidationError about the data',
+    async (status) => {
+      const rejected = Object.assign(new Error('invalid submission'), { status });
+      const client = makeClient({ saveSubmission: jest.fn().mockRejectedValue(rejected) });
+      mockedGetClient.mockResolvedValue(client);
 
-    const adapter = new FormioEngineAdapter(makeConfig());
-    const created = adapter.createSubmission(createInput);
-    await expect(created).rejects.toBeInstanceOf(ValidationError);
-    await expect(created).rejects.toMatchObject({
-      code: 'engine_data_rejected',
-      message: 'Form engine rejected the submission data: invalid submission',
-    });
+      const adapter = new FormioEngineAdapter(makeConfig());
+      const created = adapter.createSubmission(createInput);
+      await expect(created).rejects.toBeInstanceOf(ValidationError);
+      await expect(created).rejects.toMatchObject({
+        code: 'engine_data_rejected',
+        message: 'Form engine rejected the submission data: invalid submission',
+      });
+    },
+  );
+
+  it.each([403, 405])('rethrows a %i on the write unchanged', async (status) => {
+    const answer = new FormioApiError(status, 'refused', 'http://formio.test');
+    mockedGetClient.mockResolvedValue(
+      makeClient({ saveSubmission: jest.fn().mockRejectedValue(answer) }),
+    );
+    await expect(new FormioEngineAdapter(makeConfig()).createSubmission(createInput)).rejects.toBe(
+      answer,
+    );
   });
+
+  it.each(['loadSubmissions', 'saveSubmission'] as const)(
+    'fails a create with engine_document_missing when %s finds no form',
+    async (method) => {
+      const client = makeClient({ [method]: jest.fn().mockRejectedValue(resourceNotFound()) });
+      mockedGetClient.mockResolvedValue(client);
+
+      const created = new FormioEngineAdapter(makeConfig()).createSubmission(createInput);
+      await expect(created).rejects.toMatchObject({
+        statusCode: 500,
+        code: 'engine_document_missing',
+      });
+    },
+  );
 
   it('throws when no admin client is available', async () => {
     mockedGetClient.mockResolvedValue(null);
@@ -159,9 +189,6 @@ describe('FormioEngineAdapter submission methods', () => {
     const adapter = new FormioEngineAdapter(makeConfig());
     expect(await adapter.readSubmission('form-ref-1', 'missing')).toBeNull();
   });
-
-  const resourceNotFound = () =>
-    new FormioApiError(400, 'Error: Resource not found', 'http://formio.test/form/x');
 
   it.each([
     ['400 Resource not found', resourceNotFound()],

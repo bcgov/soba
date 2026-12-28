@@ -1,29 +1,45 @@
-/* Bottom-aligned, so a button lines up with a labelled field's input rather than its label. */
+/* Top-aligned, so a hint or error under one field grows the row downward without lifting the
+   others. Reset Filters comes last among the filters, so it is what wraps onto a second row. */
 .toolbar {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: var(--layout-margin-medium);
   margin-bottom: var(--layout-margin-medium);
 }
 
-.toolbarEnd {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: flex-end;
-  gap: var(--layout-margin-medium);
-  margin-bottom: var(--layout-margin-medium);
+/* Next to labelled fields, an unlabelled control drops by the design system's label (its line
+   height plus padding above and below) and takes a medium field's 2.5rem height, so it lines up
+   with the inputs. Actions holding a labelled field line up by that label instead. */
+.toolbar:has(.filterField) > :not(.filterField, .labelled) {
+  min-height: 2.5rem;
+  margin-top: calc(var(--typography-line-heights-xxdense) + 2 * var(--layout-padding-xsmall));
 }
 
-/* A list's filters, between its toolbar and its table. */
-.filters {
+.actions {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
   gap: var(--layout-margin-small);
-  margin-bottom: var(--layout-margin-medium);
+  margin-inline-start: auto;
+}
+
+.labelled {
+  align-items: flex-end;
+}
+
+/* The design system has no width tokens. One width for every filter keeps the row even. */
+.filterField {
+  width: 16rem;
+  max-width: 100%;
+}
+
+.filterField > * {
+  width: 100%;
+}
+
+/* A native input keeps its default character width as a floor, which pushed it over the field's
+   border and the search icon. */
+.filterField input {
+  min-width: 0;
 }
 
 /* Padding tokens stop at 2rem, so the vertical inset comes off the margin scale. */

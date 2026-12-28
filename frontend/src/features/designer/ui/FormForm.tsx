@@ -297,9 +297,9 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
     return hasPermission(permissions, Permissions.submission_read);
   }, [permissions]);
 
-  // Only the form's administrators, who hold every permission on it, see or change its groups.
+  // team_update, which form administrators hold through `*`, opens who is in which group here.
   const canSeePermissionsTab = useMemo(() => {
-    return hasPermission(permissions, Permissions.all);
+    return hasPermission(permissions, Permissions.team_update);
   }, [permissions]);
 
   // The tab needs the Settings tab's permission and, for this form, either of its parts available:

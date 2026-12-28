@@ -15,14 +15,13 @@ const listed = PERMISSION_AREAS.flatMap(({ codes }) => codes);
 
 /** The fixed roles' permissions, as the migrations leave them. */
 const FIXED_ROLES = {
-  form_designer: ['design_create', 'design_delete', 'design_read', 'design_update', 'form_read'],
+  form_designer: ['design_create', 'design_delete', 'design_update', 'form_read'],
   form_submitter: ['document_template_read', 'submission_create'],
   submission_approver: [
     'form_read',
     'submission_print_upload',
     'submission_read',
     'submission_review',
-    'team_read',
   ],
   submission_reviewer: [
     'form_read',
@@ -31,9 +30,8 @@ const FIXED_ROLES = {
     'submission_read',
     'submission_review',
     'submission_update',
-    'team_read',
   ],
-  team_manager: ['form_read', 'team_read', 'team_update'],
+  team_manager: ['form_read', 'team_update'],
 };
 
 describe('role permissions', () => {
@@ -82,7 +80,6 @@ describe('role permissions', () => {
     ['form_update', ['form_read', 'document_template_read']],
     ['form_delete', ['form_read']],
     ['design_create', ['form_read', 'design_update']],
-    ['design_read', ['form_read']],
     ['design_update', ['form_read', 'design_create']],
     ['design_delete', ['form_read']],
     ['submission_create', []],
@@ -91,8 +88,7 @@ describe('role permissions', () => {
     ['submission_delete', ['submission_read', 'form_read']],
     ['submission_review', ['submission_read', 'form_read']],
     ['submission_print_upload', ['submission_read', 'form_read']],
-    ['team_read', ['form_read']],
-    ['team_update', ['team_read', 'form_read']],
+    ['team_update', ['form_read']],
     ['document_template_create', ['form_update', 'form_read', 'document_template_read']],
     ['document_template_read', []],
     ['document_template_delete', ['form_update', 'form_read', 'document_template_read']],
