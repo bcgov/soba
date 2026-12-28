@@ -27,6 +27,7 @@ const actor = {
   actorDisplayLabel: 'Author',
   formVersionId: 'v1',
 };
+const publishing = { ...actor, baseRevisionNo: 4 };
 
 const svc = new FormVersionService();
 
@@ -45,10 +46,11 @@ describe('FormVersionService state transitions', () => {
       formId: 'f1',
       state: 'draft',
       engineSyncStatus: 'ready',
+      currentRevisionNo: 4,
     });
     getPublished.mockResolvedValue({ id: 'old', formId: 'f1', state: 'published' });
 
-    await svc.publish(actor);
+    await svc.publish(publishing);
 
     expect(updateDraft).toHaveBeenCalledWith(
       'ws1',
@@ -80,12 +82,13 @@ describe('FormVersionService state transitions', () => {
       formId: 'f1',
       state: 'opened',
       engineSyncStatus: 'ready',
+      currentRevisionNo: 4,
     });
     getCurrent.mockResolvedValue(null);
     getPublished.mockResolvedValue(null);
     nextNo.mockResolvedValue(1);
 
-    await svc.publish(actor);
+    await svc.publish(publishing);
 
     expect(updateDraft).toHaveBeenCalledWith(
       'ws1',
@@ -109,19 +112,42 @@ describe('FormVersionService state transitions', () => {
       formId: 'f1',
       state: 'draft',
       engineSyncStatus: 'pending',
+      currentRevisionNo: 4,
     });
-    await expect(svc.publish(actor)).rejects.toThrow(/ready/i);
+    await expect(svc.publish(publishing)).rejects.toMatchObject({
+      statusCode: 400,
+      code: 'form_not_ready',
+    });
     expect(updateDraft).not.toHaveBeenCalled();
   });
 
-  it('publish: idempotent no-op when already published', async () => {
-    getById.mockResolvedValue({
+  // The person publishing approves the schema they have read, not one saved since. Only the locked
+  // row tells: a save can finish after any earlier read.
+  it.each([3, 5])('publish: refuses a base of %s when the version is at 4', async (base) => {
+    const row = { id: 'v1', formId: 'f1', state: 'draft', engineSyncStatus: 'ready' };
+    getById.mockResolvedValue({ ...row, currentRevisionNo: base });
+    lock.mockResolvedValue({ ...row, currentRevisionNo: 4 });
+
+    await expect(svc.publish({ ...actor, baseRevisionNo: base })).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'schema_changed',
+    });
+    expect(getPublished).not.toHaveBeenCalled();
+    expect(updateDraft).not.toHaveBeenCalled();
+  });
+
+  // A publish that is tried again has succeeded already, whatever it was based on.
+  it.each([3, 4])('publish: returns a published version to a base of %s', async (base) => {
+    const row = {
       id: 'v1',
       formId: 'f1',
       state: 'published',
       engineSyncStatus: 'ready',
-    });
-    await svc.publish(actor);
+      currentRevisionNo: 4,
+    };
+    getById.mockResolvedValue(row);
+
+    await expect(svc.publish({ ...actor, baseRevisionNo: base })).resolves.toBe(row);
     expect(updateDraft).not.toHaveBeenCalled();
   });
 
@@ -131,6 +157,7 @@ describe('FormVersionService state transitions', () => {
       formId: 'f1',
       state: 'published',
       engineSyncStatus: 'ready',
+      currentRevisionNo: 4,
     });
     await svc.unpublish(actor);
     expect(updateDraft).toHaveBeenCalledWith(
@@ -147,6 +174,7 @@ describe('FormVersionService state transitions', () => {
       formId: 'f1',
       state: 'draft',
       engineSyncStatus: 'ready',
+      currentRevisionNo: 4,
     });
     await expect(svc.unpublish(actor)).rejects.toThrow(/Cannot change/i);
     expect(updateDraft).not.toHaveBeenCalled();
@@ -188,7 +216,7 @@ describe('FormVersionService state transitions', () => {
 
   // Lookups skip deleted rows; the transition table refuses them even when one is read.
   it.each([
-    ['publish', () => svc.publish(actor)],
+    ['publish', () => svc.publish(publishing)],
     ['unpublish', () => svc.unpublish(actor)],
   ])('%s: a deleted version stays deleted', async (_label, action) => {
     getById.mockResolvedValue({
@@ -196,6 +224,7 @@ describe('FormVersionService state transitions', () => {
       formId: 'f1',
       state: 'deleted',
       engineSyncStatus: 'ready',
+      currentRevisionNo: 4,
     });
     await expect(action()).rejects.toThrow(/Cannot change form version state from 'deleted'/);
     expect(updateDraft).not.toHaveBeenCalled();
@@ -203,7 +232,7 @@ describe('FormVersionService state transitions', () => {
 
   it('publish: throws NotFoundError when the version is missing', async () => {
     getById.mockResolvedValue(null);
-    await expect(svc.publish(actor)).rejects.toThrow(/not found/i);
+    await expect(svc.publish(publishing)).rejects.toThrow(/not found/i);
     expect(updateDraft).not.toHaveBeenCalled();
   });
 
@@ -227,10 +256,11 @@ describe('FormVersionService state transitions', () => {
       formId: 'f1',
       state: 'archived',
       engineSyncStatus: 'ready',
+      currentRevisionNo: 4,
     });
     getCurrent.mockResolvedValue({ id: 'v2' });
 
-    await expect(svc.publish(actor)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(svc.publish(publishing)).rejects.toMatchObject({ statusCode: 409 });
     expect(getPublished).not.toHaveBeenCalled();
     expect(updateDraft).not.toHaveBeenCalled();
   });
@@ -253,6 +283,7 @@ describe('FormVersionService state transitions', () => {
       formId: 'f1',
       state: 'draft',
       engineSyncStatus: 'ready',
+      currentRevisionNo: 4,
     });
     getPublished.mockResolvedValue(null);
     const violation = Object.assign(new Error('duplicate key'), {
@@ -262,7 +293,7 @@ describe('FormVersionService state transitions', () => {
     });
     updateDraft.mockRejectedValue(violation);
 
-    const outcome = svc.publish(actor);
+    const outcome = svc.publish(publishing);
 
     if (statusCode) await expect(outcome).rejects.toMatchObject({ statusCode });
     else await expect(outcome).rejects.toBe(violation);

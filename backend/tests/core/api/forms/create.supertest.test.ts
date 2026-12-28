@@ -30,7 +30,14 @@ jest.mock('../../../../src/core/middleware/workspaceContext', () => {
 });
 
 jest.mock('../../../../src/core/container', () => ({
-  formsApiService: { createForm: jest.fn(), createDraft: jest.fn(), deleteForm: jest.fn() },
+  formsApiService: {
+    createForm: jest.fn(),
+    createDraft: jest.fn(),
+    deleteForm: jest.fn(),
+    getSchema: jest.fn(),
+    provision: jest.fn(),
+    publish: jest.fn(),
+  },
 }));
 
 import { designFormsRouter } from '../../../../src/core/api/forms/route';
@@ -41,6 +48,9 @@ import { Permissions } from '../../../../src/core/db/codes';
 const createFormMock = formsApiService.createForm as jest.Mock;
 const createDraftMock = formsApiService.createDraft as jest.Mock;
 const deleteFormMock = formsApiService.deleteForm as jest.Mock;
+const getSchemaMock = formsApiService.getSchema as jest.Mock;
+const provisionMock = formsApiService.provision as jest.Mock;
+const publishMock = formsApiService.publish as jest.Mock;
 
 const FORM_ID = '01a11400-0000-7000-8000-000000000001';
 const VERSION_ID = '01a11400-0000-7000-8000-000000000002';
@@ -54,6 +64,9 @@ beforeEach(() => {
   createFormMock.mockReset();
   createDraftMock.mockReset();
   deleteFormMock.mockReset();
+  getSchemaMock.mockReset();
+  provisionMock.mockReset();
+  publishMock.mockReset();
 });
 
 describe('DELETE /forms/:id', () => {
@@ -160,5 +173,70 @@ describe('POST /form-versions', () => {
       .send({ ...body, id: 'not-a-uuid' });
     expect(res.status).toBe(400);
     expect(createDraftMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /form-versions/:id/schema', () => {
+  it('answers with the schema, under the version id, and its revision number', async () => {
+    getSchemaMock.mockResolvedValue({ schema: { components: [] }, currentRevisionNo: 4 });
+
+    const res = await request(app).get(`/form-versions/${VERSION_ID}/schema`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      schema: { _id: VERSION_ID, components: [] },
+      currentRevisionNo: 4,
+    });
+  });
+
+  it('returns 404 when the version has no schema', async () => {
+    getSchemaMock.mockResolvedValue(null);
+    expect((await request(app).get(`/form-versions/${VERSION_ID}/schema`)).status).toBe(404);
+  });
+});
+
+describe('POST /form-versions/:id/schema', () => {
+  const path = `/form-versions/${VERSION_ID}/schema`;
+  const body = { schema: { components: [] }, baseRevisionNo: 0 };
+
+  it('saves the schema against the base it was sent with', async () => {
+    provisionMock.mockResolvedValue({ id: VERSION_ID, currentRevisionNo: 1 });
+
+    const res = await request(app).post(path).send(body);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: VERSION_ID, currentRevisionNo: 1 });
+    expect(provisionMock).toHaveBeenCalledWith(expect.anything(), VERSION_ID, body);
+  });
+
+  it.each([undefined, null, '0', 1.5, -1])('refuses a base of %s', async (baseRevisionNo) => {
+    const res = await request(app)
+      .post(path)
+      .send({ ...body, baseRevisionNo });
+    expect(res.status).toBe(400);
+    expect(provisionMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /form-versions/:id/publish', () => {
+  const path = `/form-versions/${VERSION_ID}/publish`;
+
+  it('publishes against the base it was sent with', async () => {
+    publishMock.mockResolvedValue({ id: VERSION_ID, state: 'published' });
+
+    const res = await request(app).post(path).send({ baseRevisionNo: 4 });
+
+    expect(res.status).toBe(200);
+    expect(publishMock).toHaveBeenCalledWith(expect.anything(), VERSION_ID, { baseRevisionNo: 4 });
+  });
+
+  it.each([undefined, null, '0', 1.5, -1])('refuses a base of %s', async (baseRevisionNo) => {
+    expect((await request(app).post(path).send({ baseRevisionNo })).status).toBe(400);
+    expect(publishMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses a publish with no body', async () => {
+    expect((await request(app).post(path)).status).toBe(400);
+    expect(publishMock).not.toHaveBeenCalled();
   });
 });

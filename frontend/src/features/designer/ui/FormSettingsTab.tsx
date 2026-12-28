@@ -3,7 +3,7 @@
 import type { Dictionary } from '@/src/types/dictionary';
 import { AccordionGroup } from '@bcgov/design-system-react-components';
 import { CenteredProgress } from '@/app/ui/base/CenteredProgress';
-import { useForm } from '@/src/features/designer/data/useForm';
+import { useDesignFormRead } from '@/src/features/designer/data/useForm';
 import { useFormSettingsSections } from '@/src/features/form-settings/data/sections';
 
 interface FormSettingsTabProps {
@@ -14,11 +14,12 @@ interface FormSettingsTabProps {
 export default function FormSettingsTab({ dict, formId }: Readonly<FormSettingsTabProps>) {
   const defExpanded = ['form-settings'];
   // One read for the tab: the section list needs the form's workspace, and the drawers that edit
-  // the form itself share this key.
-  const { form, loading } = useForm(formId);
+  // the form itself share this key. Waiting on more would close the drawers, and lose what is typed
+  // in them, whenever it is read again.
+  const { data: form, error } = useDesignFormRead(formId);
   const sections = useFormSettingsSections(formId, form?.workspaceId ?? null);
 
-  if (loading) {
+  if (!form && !error) {
     return <CenteredProgress label={dict.general.loading} />;
   }
 

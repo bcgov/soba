@@ -347,12 +347,17 @@ export function createFormsApiService(
         formVersionId,
       }),
 
-    publish: async (ctx: FormsContextInput, formVersionId: string) => {
+    publish: async (
+      ctx: FormsContextInput,
+      formVersionId: string,
+      input: { baseRevisionNo: number },
+    ) => {
       const row = await formVersionService.publish({
         workspaceId: ctx.workspaceId,
         actorId: ctx.actorId,
         actorDisplayLabel: ctx.actorDisplayLabel,
         formVersionId,
+        baseRevisionNo: input.baseRevisionNo,
       });
       return row ? toFormVersionDto(row) : null;
     },
@@ -370,14 +375,15 @@ export function createFormsApiService(
     provision: async (
       ctx: FormsContextInput,
       formVersionId: string,
-      schema: Record<string, unknown>,
+      input: { schema: Record<string, unknown>; baseRevisionNo: number },
     ) => {
       const row = await formVersionService.provision({
         workspaceId: ctx.workspaceId,
         actorId: ctx.actorId,
         actorDisplayLabel: ctx.actorDisplayLabel,
         formVersionId,
-        schema,
+        schema: input.schema,
+        baseRevisionNo: input.baseRevisionNo,
       });
       return row ? toFormVersionDto(row) : null;
     },

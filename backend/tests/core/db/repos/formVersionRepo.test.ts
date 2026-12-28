@@ -1,6 +1,7 @@
 jest.mock('../../../../src/core/db/client', () => ({ db: {} }));
 
 import {
+  appendFormVersionRevision,
   createFormVersionDraft,
   nextFormVersionNo,
 } from '../../../../src/core/db/repos/formVersionRepo';
@@ -25,6 +26,27 @@ const txReading = (form: unknown[], latest: unknown[] = []) => {
     insert: jest.fn(() => ({ values })),
   } as unknown as Tx;
   return { tx, formQuery, values };
+};
+
+const revision = {
+  workspaceId: 'ws1',
+  formVersionId: 'v1',
+  actorId: 'a1',
+  actorDisplayLabel: 'Author',
+  eventType: 'save_schema',
+};
+/** A transaction whose select reads `version`, and what is written through it. */
+const txWriting = (version: unknown[]) => {
+  const values = jest.fn().mockResolvedValue(undefined);
+  const set = jest.fn((patch: object) => ({
+    where: () => ({ returning: () => Promise.resolve([{ id: 'v1', ...patch }]) }),
+  }));
+  const tx = {
+    select: jest.fn(() => chain(version)),
+    insert: jest.fn(() => ({ values })),
+    update: jest.fn(() => ({ set })),
+  } as unknown as Tx;
+  return { tx, values, set };
 };
 
 describe('formVersionRepo', () => {
@@ -76,5 +98,31 @@ describe('formVersionRepo', () => {
     expect(values).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'v3', versionNo: 3, state: 'opened', currentRevisionNo: 0 }),
     );
+  });
+
+  it('adds a revision one past the current one and gives the version its number', async () => {
+    const { tx, values, set } = txWriting([{ currentRevisionNo: 4, engineSchemaRef: 'eng-1' }]);
+
+    await expect(appendFormVersionRevision(revision, tx)).resolves.toMatchObject({
+      id: 'v1',
+      currentRevisionNo: 5,
+    });
+    expect(values).toHaveBeenCalledWith(
+      expect.objectContaining({
+        formVersionId: 'v1',
+        revisionNo: 5,
+        eventType: 'save_schema',
+        changedBy: 'a1',
+      }),
+    );
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ currentRevisionNo: 5 }));
+  });
+
+  it('adds no revision to a version that is not there', async () => {
+    const { tx, values, set } = txWriting([]);
+
+    await expect(appendFormVersionRevision(revision, tx)).resolves.toBeNull();
+    expect(values).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
   });
 });
