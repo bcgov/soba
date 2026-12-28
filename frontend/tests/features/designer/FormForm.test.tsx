@@ -1009,7 +1009,7 @@ describe('FormForm', () => {
       saveElsewhere('theirs');
       const reads = api.getFormVersionSchema.mock.calls.length;
       await act(async () => refuse(new ApiError('A save is already in progress', 409)));
-      await waitFor(() => expect(api.getFormVersionSchema.mock.calls.length).toBe(reads + 1));
+      await waitFor(() => expect(api.getFormVersionSchema).toHaveBeenCalledTimes(reads + 1));
       await waitFor(() => expect(screen.getByTestId('save-form-button')).toBeEnabled());
 
       await userEvent.click(screen.getByTestId('save-form-button'));
@@ -1074,7 +1074,7 @@ describe('FormForm', () => {
       expect(api.publishSobaFormVersion.mock.calls.map((call) => call[2])).toEqual([4, 5]);
       expect(api.saveFormVersionSchema).not.toHaveBeenCalled();
       // What is published is what is on screen, so it is not read again.
-      expect(api.getFormVersionSchema.mock.calls.length).toBe(reads);
+      expect(api.getFormVersionSchema).toHaveBeenCalledTimes(reads);
     });
 
     // Publishing a published version succeeds, whatever it is based on.
@@ -1139,7 +1139,7 @@ describe('FormForm', () => {
         void mutate(['form-version-schema', 'v2'], undefined);
       });
 
-      expect(api.getFormVersionSchema.mock.calls.length).toBe(reads + 1);
+      expect(api.getFormVersionSchema).toHaveBeenCalledTimes(reads + 1);
       expect(screen.getByLabelText(/Form Name/)).toHaveValue('Test typed');
     });
 
