@@ -96,6 +96,13 @@ function assertSchemaWritable(version: FormVersionRecord): void {
   }
 }
 
+/** A write based on an older schema than the saved one would put that schema back. */
+function assertSchemaBase(version: FormVersionRecord, baseRevisionNo: number): void {
+  if (version.currentRevisionNo !== baseRevisionNo) {
+    throw new ConflictError('The schema changed since it was loaded', ApiErrorCodes.schema_changed);
+  }
+}
+
 interface CreateDraftInput {
   /** Minted by the caller, so a retried create returns the draft the first one made. */
   id?: string;
@@ -392,10 +399,13 @@ export class FormVersionService {
     actorDisplayLabel: string | null;
     formVersionId: string;
     schema: Record<string, unknown>;
+    /** The version's revision number as of the schema this one was edited from. */
+    baseRevisionNo: number;
   }) {
     // The engine document is updated in place, so writing a published version changes the live form.
     const claim = await withCurrentVersion(input, async (locked, tx) => {
       assertSchemaWritable(locked);
+      assertSchemaBase(locked, input.baseRevisionNo);
 
       const engineCode = await getFormEngineCodeForForm(input.workspaceId, locked.formId);
       if (!engineCode) {

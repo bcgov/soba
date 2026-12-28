@@ -42,6 +42,7 @@ const actor = {
   actorId: 'actor-1',
   actorDisplayLabel: 'Author',
   formVersionId: 'v1',
+  baseRevisionNo: 4,
 };
 const schema = { components: [] };
 const CLAIMED_AT = new Date('2026-09-13T10:00:00.000Z');
@@ -56,8 +57,11 @@ describe('FormVersionService provision/getSchema', () => {
     appendRevision.mockResolvedValue({ id: 'v1', currentRevisionNo: 5 });
     getFormById.mockResolvedValue({ id: 'f1', name: 'My Form' });
     getEngineCode.mockResolvedValue('formio-v5');
-    // The locked row is the row the service read; v1 is the form's current version.
-    lock.mockImplementation((workspaceId: string, id: string) => getById(workspaceId, id));
+    // The locked row is the row the service read, at the base; v1 is the form's current version.
+    lock.mockImplementation(async (workspaceId: string, id: string) => {
+      const row = await getById(workspaceId, id);
+      return row && { currentRevisionNo: 4, ...row };
+    });
     getCurrent.mockResolvedValue({ id: 'v1' });
   });
 
@@ -98,6 +102,39 @@ describe('FormVersionService provision/getSchema', () => {
     // A draft already has its number.
     expect(nextNo).not.toHaveBeenCalled();
     expect(finish.mock.calls[0][4]).not.toHaveProperty('versionNo');
+  });
+
+  it.each([
+    ['older', 3],
+    ['newer', 5],
+  ])('provision: refuses a base %s than the locked row before writing', async (_, base) => {
+    getById.mockResolvedValue({ id: 'v1', formId: 'f1', engineSchemaRef: 'eng-1', state: 'draft' });
+    const upsertSchema = jest.fn();
+    createAdapter.mockReturnValue({ upsertSchema });
+
+    await expect(svc.provision({ ...actor, baseRevisionNo: base, schema })).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'schema_changed',
+    });
+
+    expect(upsertSchema).not.toHaveBeenCalled();
+    expect(updateDraft).not.toHaveBeenCalled();
+    expect(finish).not.toHaveBeenCalled();
+    expect(appendRevision).not.toHaveBeenCalled();
+  });
+
+  it('provision: a save still running is reported as such, whatever the base', async () => {
+    getById.mockResolvedValue({
+      id: 'v1',
+      formId: 'f1',
+      state: 'draft',
+      engineSyncStatus: 'provisioning',
+      updatedAt: new Date(),
+    });
+
+    const refused = svc.provision({ ...actor, baseRevisionNo: 3, schema });
+    await expect(refused).rejects.toThrow('Form version schema is already being saved');
+    await expect(refused).rejects.toMatchObject({ statusCode: 409, code: undefined });
   });
 
   it('provision: a completed save adds a revision and answers with its number', async () => {

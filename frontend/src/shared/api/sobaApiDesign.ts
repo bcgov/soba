@@ -306,16 +306,20 @@ export async function createFormVersion(
   return createResult(response);
 }
 
-/** Save a form version's schema; the server provisions it in the engine (Form.io). */
+/**
+ * Save a form version's schema; the server provisions it in the engine (Form.io). Refused with
+ * `schema_changed` when the version is no longer at `baseRevisionNo`.
+ */
 export async function saveFormVersionSchema(
   token: string,
   id: string,
   schema: FormType,
+  baseRevisionNo: number,
 ): Promise<SobaFormVersionType> {
   const response = await sobaFetch(`/design/form-versions/${id}/schema`, {
     token,
     method: 'POST',
-    json: { schema },
+    json: { schema, baseRevisionNo },
   });
   return parseJson(response);
 }

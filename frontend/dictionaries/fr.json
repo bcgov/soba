@@ -606,6 +606,8 @@
     "versionConflict": "Ce formulaire a été modifié depuis son ouverture. Enregistrez vos modifications comme nouvelle version, ou abandonnez-les.",
     "staleEdits": "Vos modifications non enregistrées ont été faites sur une version antérieure de ce formulaire. Enregistrez-les comme nouvelle version, ou abandonnez-les.",
     "discardEdits": "Abandonner les modifications",
+    "loadSavedDraft": "Charger le brouillon enregistré",
+    "loadSavedDraftError": "Échec du chargement du brouillon enregistré. Vos modifications sont toujours là.",
     "noActiveWorkspace": "Sélectionnez un espace de travail avant de créer un formulaire.",
     "noActiveWorkspaceError": "Sélectionnez un espace de travail avant d'enregistrer ce formulaire.",
     "published": "Formulaire publié avec succès !",
@@ -1175,7 +1177,8 @@
     "try_again": "Une autre modification était en cours d’enregistrement. Veuillez réessayer.",
     "internal_error": "Une erreur s’est produite sur le serveur. Veuillez réessayer.",
     "revision_needs_submitter": "Une soumission anonyme ne peut pas être renvoyée pour révision, car personne ne pourrait la rouvrir.",
-    "data_changed": "Quelqu’un d’autre a modifié ces réponses en premier. La page affiche maintenant ses réponses; refaites votre modification."
+    "data_changed": "Quelqu’un d’autre a modifié ces réponses en premier. La page affiche maintenant ses réponses; refaites votre modification.",
+    "schema_changed": "Ce brouillon a été enregistré après son ouverture; vos modifications ne peuvent donc pas être enregistrées. Copiez ce dont vous avez besoin, puis chargez le brouillon enregistré."
   },
   "myForms": {
     "columns": {

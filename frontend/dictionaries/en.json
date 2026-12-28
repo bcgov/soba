@@ -606,6 +606,8 @@
     "versionConflict": "This form changed since you opened it. Save your edits as a new version, or discard them.",
     "staleEdits": "Your unsaved edits were made on an older version of this form. Save them as a new version, or discard them.",
     "discardEdits": "Discard edits",
+    "loadSavedDraft": "Load saved draft",
+    "loadSavedDraftError": "Failed to load the saved draft. Your edits are still here.",
     "noActiveWorkspace": "Select a workspace before creating a form.",
     "noActiveWorkspaceError": "Select a workspace before saving this form.",
     "published": "Form published successfully!",
@@ -1175,7 +1177,8 @@
     "try_again": "Another change was being saved at the same time. Please try again.",
     "internal_error": "Something went wrong on the server. Please try again.",
     "revision_needs_submitter": "An anonymous submission cannot be sent back for revision, as no one could open it again.",
-    "data_changed": "Someone else changed these answers first. The page now shows theirs; make your change again."
+    "data_changed": "Someone else changed these answers first. The page now shows theirs; make your change again.",
+    "schema_changed": "This draft was saved after you opened it, so your edits cannot be saved. Copy what you need, then load the saved draft."
   },
   "myForms": {
     "columns": {

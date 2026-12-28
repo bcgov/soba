@@ -251,7 +251,7 @@ describe('useForm', () => {
 
     const outcome = await act(() => result.current.writer.createVersion('token', edited, 'v2'));
 
-    expect(saveFormVersionSchema).toHaveBeenCalledWith('token', 'v3', edited);
+    expect(saveFormVersionSchema).toHaveBeenCalledWith('token', 'v3', edited, 0);
     // The save raised the number the create answered with.
     expect(outcome).toEqual({ status: 'applied', value: saved });
     expect(cachedSchema(result.current.cache, 'v3')).toEqual({
@@ -290,8 +290,9 @@ describe('useForm', () => {
     const edited = { components: [{ key: 'edited' }] } as never;
 
     await act(async () => {
-      await result.current.writer.saveSchema('token', 'v2', edited);
+      await result.current.writer.saveSchema('token', 'v2', edited, 4);
     });
+    expect(saveFormVersionSchema).toHaveBeenCalledWith('token', 'v2', edited, 4);
 
     expect(cachedSchema(result.current.cache, 'v2')).toEqual({
       schema: edited,

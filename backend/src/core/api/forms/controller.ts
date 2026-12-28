@@ -154,7 +154,7 @@ export const unpublishFormVersion = asyncHandler(
 export const provisionFormVersionSchema = asyncHandler(
   async (req: Request<FormVersionIdParams, unknown, ProvisionSchemaBody>, res: Response) => {
     const ctx = req.coreContext!;
-    const result = await formsApiService.provision(ctx, req.params.id, req.body.schema);
+    const result = await formsApiService.provision(ctx, req.params.id, req.body);
     if (!result) {
       throw new NotFoundError(FORM_VERSION_NOT_FOUND);
     }

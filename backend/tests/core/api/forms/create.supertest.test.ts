@@ -35,6 +35,7 @@ jest.mock('../../../../src/core/container', () => ({
     createDraft: jest.fn(),
     deleteForm: jest.fn(),
     getSchema: jest.fn(),
+    provision: jest.fn(),
   },
 }));
 
@@ -47,6 +48,7 @@ const createFormMock = formsApiService.createForm as jest.Mock;
 const createDraftMock = formsApiService.createDraft as jest.Mock;
 const deleteFormMock = formsApiService.deleteForm as jest.Mock;
 const getSchemaMock = formsApiService.getSchema as jest.Mock;
+const provisionMock = formsApiService.provision as jest.Mock;
 
 const FORM_ID = '01a11400-0000-7000-8000-000000000001';
 const VERSION_ID = '01a11400-0000-7000-8000-000000000002';
@@ -61,6 +63,7 @@ beforeEach(() => {
   createDraftMock.mockReset();
   deleteFormMock.mockReset();
   getSchemaMock.mockReset();
+  provisionMock.mockReset();
 });
 
 describe('DELETE /forms/:id', () => {
@@ -186,5 +189,28 @@ describe('GET /form-versions/:id/schema', () => {
   it('returns 404 when the version has no schema', async () => {
     getSchemaMock.mockResolvedValue(null);
     expect((await request(app).get(`/form-versions/${VERSION_ID}/schema`)).status).toBe(404);
+  });
+});
+
+describe('POST /form-versions/:id/schema', () => {
+  const path = `/form-versions/${VERSION_ID}/schema`;
+  const body = { schema: { components: [] }, baseRevisionNo: 0 };
+
+  it('saves the schema against the base it was sent with', async () => {
+    provisionMock.mockResolvedValue({ id: VERSION_ID, currentRevisionNo: 1 });
+
+    const res = await request(app).post(path).send(body);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: VERSION_ID, currentRevisionNo: 1 });
+    expect(provisionMock).toHaveBeenCalledWith(expect.anything(), VERSION_ID, body);
+  });
+
+  it.each([undefined, null, '0', 1.5, -1])('refuses a base of %s', async (baseRevisionNo) => {
+    const res = await request(app)
+      .post(path)
+      .send({ ...body, baseRevisionNo });
+    expect(res.status).toBe(400);
+    expect(provisionMock).not.toHaveBeenCalled();
   });
 });

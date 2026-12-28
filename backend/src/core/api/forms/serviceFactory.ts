@@ -370,14 +370,15 @@ export function createFormsApiService(
     provision: async (
       ctx: FormsContextInput,
       formVersionId: string,
-      schema: Record<string, unknown>,
+      input: { schema: Record<string, unknown>; baseRevisionNo: number },
     ) => {
       const row = await formVersionService.provision({
         workspaceId: ctx.workspaceId,
         actorId: ctx.actorId,
         actorDisplayLabel: ctx.actorDisplayLabel,
         formVersionId,
-        schema,
+        schema: input.schema,
+        baseRevisionNo: input.baseRevisionNo,
       });
       return row ? toFormVersionDto(row) : null;
     },

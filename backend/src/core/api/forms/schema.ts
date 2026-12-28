@@ -136,6 +136,10 @@ export const SaveFormVersionBodySchema = z
 export const ProvisionSchemaBodySchema = z
   .object({
     schema: z.record(z.string(), z.unknown()),
+    baseRevisionNo: z.number().int().min(0).openapi({
+      description:
+        "The version's currentRevisionNo as of the schema this one was edited from; 0 when it had none.",
+    }),
   })
   .openapi('Forms_ProvisionSchemaBody');
 
@@ -654,7 +658,9 @@ export const registerFormsOpenApi = (registry: OpenAPIRegistry) => {
       },
       400: { description: 'Engine rejected the schema' },
       404: { description: FORM_VERSION_NOT_FOUND },
-      409: { description: SCHEMA_WRITE_CONFLICT },
+      409: {
+        description: `${SCHEMA_WRITE_CONFLICT}, or it changed since it was read (schema_changed)`,
+      },
       ...engineUnavailableResponse,
     },
   });
