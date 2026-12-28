@@ -7,7 +7,7 @@ import { INTEGRATION_API_DOCS_NAME } from '@soba/lib';
 import cors from 'cors';
 import passport from 'passport';
 import { checkJwt } from './core/middleware/auth';
-import { designRouter, submitRouter, filesApiRouter, coreRouter } from './core/api';
+import { designRouter, submitRouter, filesApiRouter, meApiRouter, coreRouter } from './core/api';
 import { healthRouter } from './core/api/health';
 import { metaRouter } from './core/api/meta';
 import { buildOpenApiSpec } from './core/api/shared/openapi';
@@ -161,9 +161,20 @@ export const createApp = () => {
     adminRouter,
   );
 
-  // Core: workspace/account management and staff document templates (mandatory auth). Mounted last
-  // so the more specific paths win.
-  app.use(apiPath('/api/v1'), apiRateLimit, checkJwt(), resolveActor, parseJson, coreRouter);
+  // The caller's own account (mandatory auth). Submitters read it too, so no feature gates it.
+  app.use(apiPath('/api/v1/me'), apiRateLimit, checkJwt(), resolveActor, parseJson, meApiRouter);
+
+  // Core: workspace management and staff document templates (mandatory auth). 404s when design-mode
+  // is disabled. Mounted last so the more specific paths win.
+  app.use(
+    apiPath('/api/v1'),
+    apiRateLimit,
+    checkJwt(),
+    resolveActor,
+    requireFeature(Features.design_mode),
+    parseJson,
+    coreRouter,
+  );
 
   // Paths outside every surface, and errors raised by the surface middleware above (auth, feature
   // gates, body parsing), which run before a surface router's own error handler.
