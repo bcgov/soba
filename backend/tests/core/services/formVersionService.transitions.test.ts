@@ -121,15 +121,12 @@ describe('FormVersionService state transitions', () => {
     expect(updateDraft).not.toHaveBeenCalled();
   });
 
-  // The person publishing approves the schema they have read, not one saved since.
+  // The person publishing approves the schema they have read, not one saved since. Only the locked
+  // row tells: a save can finish after any earlier read.
   it.each([3, 5])('publish: refuses a base of %s when the version is at 4', async (base) => {
-    getById.mockResolvedValue({
-      id: 'v1',
-      formId: 'f1',
-      state: 'draft',
-      engineSyncStatus: 'ready',
-      currentRevisionNo: 4,
-    });
+    const row = { id: 'v1', formId: 'f1', state: 'draft', engineSyncStatus: 'ready' };
+    getById.mockResolvedValue({ ...row, currentRevisionNo: base });
+    lock.mockResolvedValue({ ...row, currentRevisionNo: 4 });
 
     await expect(svc.publish({ ...actor, baseRevisionNo: base })).rejects.toMatchObject({
       statusCode: 409,

@@ -613,7 +613,7 @@ export const registerFormsOpenApi = (registry: OpenAPIRegistry) => {
         description: 'Form version publish action',
         content: { 'application/json': { schema: FormVersionResponseSchema } },
       },
-      400: { description: 'Invalid state transition, or not ready to publish' },
+      400: { description: 'Invalid body or state transition, or not ready to publish' },
       404: { description: FORM_VERSION_NOT_FOUND },
       409: { description: `${VERSION_CONFLICT}, or ${SCHEMA_CHANGED}` },
     },
@@ -669,7 +669,7 @@ export const registerFormsOpenApi = (registry: OpenAPIRegistry) => {
         description: 'Provisioned form version (schema saved to the engine)',
         content: { 'application/json': { schema: FormVersionResponseSchema } },
       },
-      400: { description: 'Engine rejected the schema' },
+      400: { description: 'Invalid body, or engine rejected the schema' },
       404: { description: FORM_VERSION_NOT_FOUND },
       409: {
         description: `${SCHEMA_WRITE_CONFLICT}, or ${SCHEMA_CHANGED}`,
