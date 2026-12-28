@@ -301,8 +301,9 @@ gone.
 2. Write the template beside the feature that sends it, in English and French.
 3. Build its link with a link helper, or add one to `backend/src/core/appLinks.ts` if the page is new.
 4. Add a `JobType` code (`backend/src/core/db/codes/index.ts`) and a job spec in
-   `backend/src/core/jobs/` with its pool, `maxAttempts`, `timeoutMs` and params schema. Keep the
-   spec apart from the handler, so queuing the job does not load the handler.
+   `backend/src/core/jobs/` with its pool, `requiredFeatures` (`notifications`, and any other
+   feature it can't run without), `maxAttempts`, `timeoutMs` and params schema. Keep the spec apart
+   from the handler, so queuing the job does not load the handler.
 5. Write the handler beside the feature. It loads the event and checks it still applies, resolves
    the recipients without the person who caused it, renders with `DEFAULT_EMAIL_LANGUAGE`, and
    calls `sendEachAddress` with `jobNotifications(job, () => Promise.resolve(actorId))`.

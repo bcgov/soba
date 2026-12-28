@@ -6,5 +6,10 @@ export const postSubmissionActionPluginDefinition = {
   metadata: { code: 'post-submission-test-bad-retention', name: 'Test, bad retention' },
   scopes: ['form'],
   optionsSchema: z.object({}),
-  job: { pool: 'heavy', resultRetentionDays: 0, run: () => Promise.resolve() },
+  job: {
+    pool: 'heavy',
+    requiredFeatures: [],
+    resultRetentionDays: 0,
+    run: () => Promise.resolve(),
+  },
 };

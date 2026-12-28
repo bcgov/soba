@@ -5,5 +5,5 @@ export const postSubmissionActionPluginDefinition = {
   metadata: { code: 'post-submission-test-echo', name: 'Test echo' },
   scopes: ['workspace', 'form'],
   optionsSchema: z.object({ note: z.string() }),
-  job: { pool: 'light', run: () => Promise.resolve() },
+  job: { pool: 'light', requiredFeatures: [], run: () => Promise.resolve() },
 };

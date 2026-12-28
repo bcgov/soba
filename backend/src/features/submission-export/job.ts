@@ -171,6 +171,8 @@ const runExport = async ({
 export const submissionExportJob: JobTypeDefinition = {
   type: JobType.submission_export,
   pool: JobPool.heavy,
+  // Only the design side serves the file.
+  requiredFeatures: [Features.submission_export, Features.design_mode],
   maxAttempts: SUBMISSION_EXPORT_MAX_ATTEMPTS,
   run: runExport,
 };

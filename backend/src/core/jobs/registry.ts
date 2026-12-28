@@ -1,5 +1,6 @@
 import type { Logger } from 'pino';
 import type { JobPoolCode } from '../config/env';
+import type { FeatureCode } from '../db/codes';
 import type { ChildJob } from '../db/repos/jobRepo';
 import type { TempResource } from '../integrations/temp-storage/TempStorageAdapter';
 import type { JobFacts } from './facts';
@@ -64,6 +65,11 @@ export interface JobEmails {
 export interface JobTypeDefinition {
   type: string;
   pool: JobPoolCode;
+  /**
+   * Features the job can't run without; empty when there are none. Checked for its workspace and
+   * form before `run`: one that is not available ends the job cancelled.
+   */
+  requiredFeatures: readonly FeatureCode[];
   /** Set on a type that emails the `to` list in its options. */
   emails?: JobEmails;
   /** Attempts before the job is dead; JOB_MAX_ATTEMPTS when unset. */

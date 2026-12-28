@@ -1,4 +1,5 @@
 import { postSubmissionActionStepType } from '@soba/lib';
+import { Features } from '../../core/db/codes';
 import type { ChildJob } from '../../core/db/repos/jobRepo';
 import type {
   PostSubmissionActionJobSettings,
@@ -44,8 +45,9 @@ export const nextStepJob = (
 });
 
 /**
- * The job type for one step of an action, which `runActionStep` runs. The next step is queued in the
- * transaction that records this one as succeeded.
+ * The job type for one step of an action, which `runActionStep` runs. It requires post-submission,
+ * the action's own feature and the step's. The next step is queued in the transaction that records
+ * this one as succeeded.
  */
 const stepJobDefinition = (
   plugin: PostSubmissionActionPluginDefinition,
@@ -55,6 +57,11 @@ const stepJobDefinition = (
 ): JobTypeDefinition => ({
   type: step.type,
   pool: step.pool,
+  requiredFeatures: [
+    Features.post_submission,
+    ...(plugin.featureCode ? [plugin.featureCode] : []),
+    ...step.requiredFeatures,
+  ],
   maxAttempts: step.maxAttempts,
   timeoutMs: step.timeoutMs,
   resultRetentionDays: step.resultRetentionDays,

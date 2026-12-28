@@ -6,6 +6,14 @@ export const postSubmissionActionPluginDefinition = {
   metadata: { code: 'post-submission-test-steps-misspelled', name: 'Test, misspelled step key' },
   scopes: ['form'],
   optionsSchema: z.object({}),
-  job: { pool: 'light', run: () => Promise.resolve() },
-  steps: [{ name: 'email', pool: 'light', maxAttempt: 3, run: () => Promise.resolve() }],
+  job: { pool: 'light', requiredFeatures: [], run: () => Promise.resolve() },
+  steps: [
+    {
+      name: 'email',
+      pool: 'light',
+      requiredFeatures: [],
+      maxAttempt: 3,
+      run: () => Promise.resolve(),
+    },
+  ],
 };

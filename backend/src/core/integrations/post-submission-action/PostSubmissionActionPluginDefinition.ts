@@ -3,6 +3,7 @@ import type { Logger } from 'pino';
 import type { z } from 'zod';
 import type { PostSubmissionActionScope } from '@soba/lib';
 import type { JobPoolCode } from '../../config/env';
+import type { FeatureCode } from '../../db/codes';
 import type { JobEmails, StoredJobResult } from '../../jobs/registry';
 import type { SendEmail } from '../notification/NotificationAdapter';
 import type { TempResource, TempStorageAdapter } from '../temp-storage/TempStorageAdapter';
@@ -183,6 +184,11 @@ export interface PostSubmissionActionContext<TOptions> {
 /** How one step of an action runs as a job. */
 export interface PostSubmissionActionJobSettings<TOptions = Record<string, unknown>> {
   pool: JobPoolCode;
+  /**
+   * Features this step can't run without, besides post-submission and the action's own; empty when
+   * there are none. One that is not available for the form ends the step's job cancelled.
+   */
+  requiredFeatures: readonly FeatureCode[];
   /** Set on a step that emails the `to` list in its options, so the Jobs pages count it. */
   emails?: JobEmails;
   maxAttempts?: number;
@@ -220,7 +226,7 @@ export interface PostSubmissionActionPluginDefinition<TOptions = Record<string, 
   code: string;
   metadata: { code: string; name: string; description?: string; version?: string };
   /** When set, the action is configurable and runs only where this feature is available. */
-  featureCode?: string;
+  featureCode?: FeatureCode;
   /** Where it is configured. Without `form`, every form follows the workspace's default. */
   scopes: PostSubmissionActionScope[];
   /** Which submits queue the action; 'every' when unset. */
