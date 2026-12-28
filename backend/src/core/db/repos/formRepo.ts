@@ -82,7 +82,6 @@ interface UpdateFormInput {
   formId: string;
   name?: string;
   description?: string | null;
-  status?: string;
   org?: string;
   useCase?: string;
 }
@@ -273,7 +272,6 @@ export const updateForm = async (input: UpdateFormInput): Promise<FormRecord | n
     .set({
       name: input.name,
       description: input.description,
-      status: input.status,
       org: input.org,
       useCase: input.useCase,
       updatedBy: input.actorDisplayLabel,
