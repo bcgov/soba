@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import useSWR, { SWRConfig, unstable_serialize, useSWRConfig } from 'swr';
+import useSWR, { SWRConfig, unstable_serialize, useSWRConfig, type Cache } from 'swr';
 
 const getSobaForm = vi.fn();
 const lookupFormVersions = vi.fn();
@@ -28,6 +28,7 @@ vi.mock('@/src/shared/api/sobaApiDesign', async (importActual) => ({
 import makeStore from '@/lib/store';
 import { setAuthenticated, setToken } from '@/lib/slices/keycloakSlice';
 import { useDesignFormRead, useForm, useFormWriter } from '@/src/features/designer/data/useForm';
+import { formVersionSchemaKey } from '@/src/features/designer/data/useFormVersionSchema';
 import * as designApi from '@/src/shared/api/sobaApiDesign';
 import { ApiError } from '@/src/shared/api/sobaHelpers';
 
@@ -37,6 +38,9 @@ const V1 = { id: 'v1', versionNo: 1, state: 'published' };
 const V2 = { id: 'v2', versionNo: 2, state: 'draft' };
 const V3 = { id: 'v3', versionNo: 3, state: 'draft' };
 const deleteForm = vi.spyOn(designApi, 'deleteSobaForm');
+
+const cachedSchema = (cache: Cache, versionId: string): unknown =>
+  cache.get(unstable_serialize(formVersionSchemaKey(versionId)))?.data;
 
 let store: ReturnType<typeof makeStore>;
 
@@ -64,7 +68,7 @@ describe('useForm', () => {
     getSobaFormVersion.mockImplementation((_token: string, id: string) =>
       Promise.resolve([V1, V2].find((v) => v.id === id)),
     );
-    getFormVersionSchema.mockResolvedValue({ components: [] });
+    getFormVersionSchema.mockResolvedValue({ schema: { components: [] }, currentRevisionNo: 4 });
   });
 
   it('clears a deleted form and refreshes lists without requesting its detail again', async () => {
@@ -233,16 +237,67 @@ describe('useForm', () => {
   // The first attempt committed but its response was lost, so the draft it returns may hold the
   // schema from before the edit.
   it('saves the schema sent on a retry that got back an earlier draft', async () => {
-    createFormVersion.mockResolvedValue({ value: V3, created: false });
-    saveFormVersionSchema.mockResolvedValue(V3);
-    const { result } = renderHook(() => useFormWriter('f1'), { wrapper });
+    createFormVersion.mockResolvedValue({
+      value: { ...V3, currentRevisionNo: 0 },
+      created: false,
+    });
+    const saved = { ...V3, currentRevisionNo: 1 };
+    saveFormVersionSchema.mockResolvedValue(saved);
+    const { result } = renderHook(
+      () => ({ writer: useFormWriter('f1'), cache: useSWRConfig().cache }),
+      { wrapper },
+    );
+    const edited = { components: [{ key: 'edited' }] } as never;
+
+    const outcome = await act(() => result.current.writer.createVersion('token', edited, 'v2'));
+
+    expect(saveFormVersionSchema).toHaveBeenCalledWith('token', 'v3', edited);
+    // The save raised the number the create answered with.
+    expect(outcome).toEqual({ status: 'applied', value: saved });
+    expect(cachedSchema(result.current.cache, 'v3')).toEqual({
+      schema: edited,
+      currentRevisionNo: 1,
+    });
+  });
+
+  it('caches a new version with the number it was created with', async () => {
+    createFormVersion.mockResolvedValue({ value: { ...V3, currentRevisionNo: 0 }, created: true });
+    const { result } = renderHook(
+      () => ({ writer: useFormWriter('f1'), cache: useSWRConfig().cache }),
+      { wrapper },
+    );
+    const schema = { components: [] } as never;
+
+    await act(async () => {
+      await result.current.writer.createVersion('token', schema, 'v2');
+    });
+
+    expect(cachedSchema(result.current.cache, 'v3')).toEqual({ schema, currentRevisionNo: 0 });
+  });
+
+  it('caches a saved schema with the number the save answered with', async () => {
+    saveFormVersionSchema.mockResolvedValue({ ...V2, currentRevisionNo: 5 });
+    const { result } = renderHook(
+      () => ({ form: useForm('f1'), writer: useFormWriter('f1'), cache: useSWRConfig().cache }),
+      { wrapper },
+    );
+    await waitFor(() =>
+      expect(cachedSchema(result.current.cache, 'v2')).toEqual({
+        schema: { components: [] },
+        currentRevisionNo: 4,
+      }),
+    );
     const edited = { components: [{ key: 'edited' }] } as never;
 
     await act(async () => {
-      await result.current.createVersion('token', edited, 'v2');
+      await result.current.writer.saveSchema('token', 'v2', edited);
     });
 
-    expect(saveFormVersionSchema).toHaveBeenCalledWith('token', 'v3', edited);
+    expect(cachedSchema(result.current.cache, 'v2')).toEqual({
+      schema: edited,
+      currentRevisionNo: 5,
+    });
+    expect(result.current.form.schema).toEqual(edited);
   });
 
   // A refusal answers the request, so trying again is a new create under a new id.

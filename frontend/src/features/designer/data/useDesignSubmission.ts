@@ -16,11 +16,11 @@ export const designSubmissionKey = (submissionId: string) => ['design-submission
 
 async function loadDesignSubmission(token: string, submissionId: string) {
   const submission = await getSobaSubmission(token, submissionId);
-  const [schema, content] = await Promise.all([
+  const [versionSchema, content] = await Promise.all([
     getFormVersionSchema(token, submission.formVersionId),
     getSobaSubmissionData(token, submissionId),
   ]);
-  return { submission, schema, content };
+  return { submission, schema: versionSchema?.schema ?? null, content };
 }
 
 /** Staff view of one submission: the record, its version schema, and the answers. */

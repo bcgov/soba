@@ -82,6 +82,12 @@ export const FormVersionResponseSchema = z.object({
   updatedAt: z.string(),
 });
 
+/** A form version's schema, with the version's revision number read before it. */
+export const FormVersionSchemaResponseSchema = z.object({
+  schema: z.record(z.string(), z.unknown()),
+  currentRevisionNo: z.number().int(),
+});
+
 export const FormWithVersionResponseSchema = FormResponseSchema.extend({
   formVersion: FormVersionResponseSchema.nullable(),
 });
@@ -119,6 +125,7 @@ export type UpdateFormBody = z.infer<typeof UpdateFormBodySchema>;
 export type FormListItem = z.infer<typeof FormListItemSchema>;
 export type FormResponse = z.infer<typeof FormResponseSchema>;
 export type FormVersionResponse = z.infer<typeof FormVersionResponseSchema>;
+export type FormVersionSchemaResponse = z.infer<typeof FormVersionSchemaResponseSchema>;
 export type FormWithVersionResponse = z.infer<typeof FormWithVersionResponseSchema>;
 export type FormVersionSummary = z.infer<typeof FormVersionSummarySchema>;
 export type FormWithPermissionsResponse = z.infer<typeof FormWithPermissionsResponseSchema>;

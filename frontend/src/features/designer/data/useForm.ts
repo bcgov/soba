@@ -29,6 +29,7 @@ import type {
   CreateSobaFormioFormResponse,
   FormVersionSummary,
   SobaFormType,
+  SobaFormVersionSchema,
   SobaFormVersionType,
   SobaResponseFormType,
 } from '@/src/types/forms';
@@ -103,23 +104,12 @@ export function useForm(formId?: string) {
     : currentVersion;
 
   const {
-    data: loadedSchema,
+    data: loadedVersionSchema,
     isLoading: schemaLoading,
     error: schemaError,
   } = useFormVersionSchema(activeVersion?.id);
 
   const { mutate: globalMutate } = useSWRConfig();
-
-  /**
-   * The schema just written to a version, as the new cached value. Without this a save drops back
-   * to the pre-save body: the read never revalidates, so the next save or new version would post
-   * the schema as it was before the edits.
-   */
-  const commitSchema = useCallback(
-    (versionId: string, next: FormType) =>
-      globalMutate(formVersionSchemaKey(versionId), next, { revalidate: false }),
-    [globalMutate],
-  );
 
   /**
    * After a version write. The form carries the current version; the key prefix reaches the
@@ -205,7 +195,7 @@ export function useForm(formId?: string) {
     selectedVersionId,
     isHistoryView,
     historicalVersionNo: isHistoryView ? (activeVersion?.versionNo ?? null) : null,
-    schema: editedSchema ?? loadedSchema ?? null,
+    schema: editedSchema ?? loadedVersionSchema?.schema ?? null,
     // The version the schema came from: the one the edits were made on, else the active version.
     schemaVersionId: (editedSchema === null ? null : editsBaseVersionId) ?? activeVersionId,
     name: editedName ?? form?.name ?? '',
@@ -227,7 +217,6 @@ export function useForm(formId?: string) {
     setSchema,
     discardEdits,
     discardUnsaved,
-    commitSchema,
     selectVersion,
     openVersion,
     openedVersion,
@@ -279,10 +268,16 @@ export function useFormWriter(formId: string) {
     ]);
   }, [mutate, formId, refreshForm]);
   // The schema just written, seeded into the cache so the next read does not drop back to the
-  // pre-save body (these reads do not revalidate on their own).
+  // pre-save body (these reads do not revalidate on their own). `version` is the write's response,
+  // so the number is the one that write left.
   const commitSchema = useCallback(
-    (versionId: string, schema: FormType) =>
-      mutate(formVersionSchemaKey(versionId), schema, { revalidate: false }),
+    (version: SobaFormVersionType, schema: FormType) => {
+      const written: SobaFormVersionSchema = {
+        schema,
+        currentRevisionNo: version.currentRevisionNo,
+      };
+      return mutate(formVersionSchemaKey(version.id), written, { revalidate: false });
+    },
     [mutate],
   );
 
@@ -309,12 +304,12 @@ export function useFormWriter(formId: string) {
       fromVersionId?: string,
     ): Promise<WriteOutcome<SobaFormVersionType>> => {
       const schema = sourceSchema ?? undefined;
-      const { value, created } = await withNewVersionId(`${formId}:${fromVersionId}`, (id) =>
+      const { value: made, created } = await withNewVersionId(`${formId}:${fromVersionId}`, (id) =>
         createFormVersion(token, { id, formId, fromFormVersionId: fromVersionId, schema }),
       );
       // A retry got back the draft an earlier attempt made, maybe from an older schema: save this one.
-      if (schema && !created) await saveFormVersionSchema(token, value.id, schema);
-      if (schema) await commitSchema(value.id, schema);
+      const value = schema && !created ? await saveFormVersionSchema(token, made.id, schema) : made;
+      if (schema) await commitSchema(value, schema);
       await refreshVersions();
       return { status: 'applied', value };
     },
@@ -335,8 +330,8 @@ export function useFormWriter(formId: string) {
 
   const saveSchema = useCallback(
     async (token: string, versionId: string, schema: FormType): Promise<WriteOutcome<void>> => {
-      await saveFormVersionSchema(token, versionId, schema);
-      await commitSchema(versionId, schema);
+      const saved = await saveFormVersionSchema(token, versionId, schema);
+      await commitSchema(saved, schema);
       // A save makes an opened version a draft, which the form then counts as current.
       await refreshVersions();
       return { status: 'applied', value: undefined };

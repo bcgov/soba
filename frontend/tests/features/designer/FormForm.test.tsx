@@ -380,7 +380,10 @@ describe('FormForm', () => {
     mockWorkspaceState.versionOptions = null;
     mockWorkspaceState.schemas = {};
     api.getFormVersionSchema.mockImplementation((_token: string, versionId: string) =>
-      Promise.resolve(mockWorkspaceState.schemas[versionId] ?? { components: [] }),
+      Promise.resolve({
+        schema: mockWorkspaceState.schemas[versionId] ?? { components: [] },
+        currentRevisionNo: 0,
+      }),
     );
     // The server's current version is the highest-numbered one.
     api.getSobaForm.mockImplementation(() =>
@@ -408,7 +411,9 @@ describe('FormForm', () => {
       value: { id: 'v-new', versionNo: 3, state: 'draft' },
       created: true,
     });
-    api.saveFormVersionSchema.mockResolvedValue({});
+    api.saveFormVersionSchema.mockImplementation((_token: string, id: string) =>
+      Promise.resolve({ id, currentRevisionNo: 1 }),
+    );
     api.publishSobaFormVersion.mockResolvedValue({});
     builder.onUpdateModel = null;
     builder.onHistoryChange = null;

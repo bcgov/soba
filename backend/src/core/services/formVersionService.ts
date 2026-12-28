@@ -1,5 +1,5 @@
 import { v7 as uuidv7 } from 'uuid';
-import { ApiErrorCodes, newFormSchema } from '@soba/lib';
+import { ApiErrorCodes, newFormSchema, type FormVersionSchemaResponse } from '@soba/lib';
 import {
   FormVersionListSort,
   appendFormVersionRevision,
@@ -447,8 +447,8 @@ export class FormVersionService {
     }
 
     // Only an opened version or a draft gets this far, so either way the save leaves a draft.
-    const finished = await db.transaction(async (tx) =>
-      finishFormVersionProvisioning(
+    const finished = await db.transaction(async (tx) => {
+      const ready = await finishFormVersionProvisioning(
         input.workspaceId,
         input.formVersionId,
         input.actorDisplayLabel,
@@ -461,8 +461,20 @@ export class FormVersionService {
           engineSyncError: null,
         },
         tx,
-      ),
-    );
+      );
+      if (!ready) return null;
+      // Only a completed save moves the number.
+      return appendFormVersionRevision(
+        {
+          workspaceId: input.workspaceId,
+          formVersionId: input.formVersionId,
+          actorId: input.actorId,
+          actorDisplayLabel: input.actorDisplayLabel,
+          eventType: 'save_schema',
+        },
+        tx,
+      );
+    });
     // Another save took the version over after this one's stale window, or it stopped being a draft/opened.
     if (!finished) {
       throw new ConflictError('Form version changed while its schema was being saved');
@@ -470,14 +482,21 @@ export class FormVersionService {
     return finished;
   }
 
-  /** Reads the form version's schema back from the form engine (null if unprovisioned). */
-  async getSchema(input: { workspaceId: string; formVersionId: string }) {
+  /**
+   * The form version's schema (null if unprovisioned), with its revision number. The row is read
+   * first, so a save between the reads never pairs the older schema with the newer number.
+   */
+  async getSchema(input: {
+    workspaceId: string;
+    formVersionId: string;
+  }): Promise<FormVersionSchemaResponse | null> {
     const version = await getFormVersionById(input.workspaceId, input.formVersionId);
     if (!version) return null;
-    return this.getSchemaForVersion(version);
+    const schema = await this.getSchemaForVersion(version);
+    return schema && { schema, currentRevisionNo: version.currentRevisionNo };
   }
 
-  /** As getSchema, but for an already-loaded version row — skips the re-fetch by id. */
+  /** The schema of an already-loaded version row. */
   async getSchemaForVersion(version: {
     workspaceId: string;
     formId: string;

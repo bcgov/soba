@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   CreateFormBodySchema as SobaCreateFormBodySchema,
   FormVersionResponseSchema as SobaFormVersionResponseSchema,
+  FormVersionSchemaResponseSchema as SobaFormVersionSchemaResponseSchema,
   FormVersionListItemSchema as SobaFormVersionListItemSchema,
   FormResponseSchema as SobaFormResponseSchema,
   UpdateFormBodySchema as SobaUpdateFormBodySchema,
@@ -56,6 +57,9 @@ export const FormListItemSchema = SobaFormListItemSchema.clone().openapi('Forms_
 export const FormResponseSchema = SobaFormResponseSchema.clone().openapi('Forms_FormResponse');
 export const FormVersionResponseSchema = SobaFormVersionResponseSchema.clone().openapi(
   'Forms_FormVersionResponse',
+);
+export const FormVersionSchemaResponseSchema = SobaFormVersionSchemaResponseSchema.clone().openapi(
+  'Forms_FormVersionSchemaResponse',
 );
 export const FormWithVersionResponseSchema = FormResponseSchema.extend({
   formVersion: FormVersionResponseSchema.nullable(),
@@ -622,8 +626,9 @@ export const registerFormsOpenApi = (registry: OpenAPIRegistry) => {
     request: { params: FormVersionIdParamsSchema },
     responses: {
       200: {
-        description: 'Form version schema (engine document; engine-managed fields stripped)',
-        content: { 'application/json': { schema: z.record(z.string(), z.unknown()) } },
+        description:
+          "Form version schema (engine document; engine-managed fields stripped), and the version's revision number, which each completed schema save raises",
+        content: { 'application/json': { schema: FormVersionSchemaResponseSchema } },
       },
       404: { description: 'Form version or schema not found' },
       ...engineUnavailableResponse,

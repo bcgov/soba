@@ -10,6 +10,7 @@ import type {
   CreateSobaFormioFormResponse,
   SobaResponseFormType,
   SobaFormDetail,
+  SobaFormVersionSchema,
   SobaFormVersionType,
   ListFormsResponse,
   ListFormVersionsResponse,
@@ -319,8 +320,11 @@ export async function saveFormVersionSchema(
   return parseJson(response);
 }
 
-/** Read a form version's schema back from the engine (null if not yet provisioned). */
-export async function getFormVersionSchema(token: string, id: string): Promise<FormType | null> {
+/** Read a form version's schema and its revision number (null if not yet provisioned). */
+export async function getFormVersionSchema(
+  token: string,
+  id: string,
+): Promise<SobaFormVersionSchema | null> {
   const response = await sobaFetch(`/design/form-versions/${id}/schema`, { token });
   if (response.status === 404) return null;
   return parseJson(response);
