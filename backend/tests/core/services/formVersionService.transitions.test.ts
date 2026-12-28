@@ -110,7 +110,10 @@ describe('FormVersionService state transitions', () => {
       state: 'draft',
       engineSyncStatus: 'pending',
     });
-    await expect(svc.publish(actor)).rejects.toThrow(/ready/i);
+    await expect(svc.publish(actor)).rejects.toMatchObject({
+      statusCode: 400,
+      code: 'form_not_ready',
+    });
     expect(updateDraft).not.toHaveBeenCalled();
   });
 

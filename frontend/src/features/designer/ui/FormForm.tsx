@@ -28,7 +28,7 @@ import FormPermissionsTab from '@/src/features/form-permissions/ui/FormPermissio
 import { withBasePath } from '@/src/shared/config/basePath';
 import { useWorkspace } from '@/src/shared/api/useWorkspaces';
 import { lookupTruncatedNote, withSelectedOption } from '@/src/shared/list/lookupOptions';
-import { useForm, useFormWriter } from '@/src/features/designer/data/useForm';
+import { isPublishNotReady, useForm, useFormWriter } from '@/src/features/designer/data/useForm';
 import { useNotificationStore } from '@/lib/hooks/useNotificationStore';
 import { useLeaveGuard } from '@/src/shared/hooks/useLeaveGuard';
 
@@ -402,16 +402,33 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
     }
   };
 
-  const saveFormPublish = async () => {
-    await saveForm(true);
-  };
-
-  const saveFormDraft = async () => {
-    await saveForm(false);
+  /** Publish is off while there are unsaved edits, so there is no schema to send. */
+  const publishForm = async (): Promise<void> => {
+    const versionId = currentVersion?.id;
+    if (writing.current || designerHistory?.isLoading || draftUnavailable || !token || !versionId) {
+      return;
+    }
+    writing.current = true;
+    setIsSaving(true);
+    try {
+      await formWriter.publishVersion(token, versionId);
+      addNotification({
+        text: dict.form.published || 'Form published successfully!',
+        type: 'success',
+      });
+    } catch (e: unknown) {
+      await reportWriteFailure(
+        e,
+        isPublishNotReady(e) ? dict.form.publishNotReady : dict.form.publishError,
+      );
+    } finally {
+      writing.current = false;
+      setIsSaving(false);
+    }
   };
 
   /** True once the edits are saved. */
-  const saveForm = async (publish: boolean = false): Promise<boolean> => {
+  const saveForm = async (): Promise<boolean> => {
     if (writing.current || designerHistory?.isLoading || draftUnavailable || !token) return false;
     writing.current = true;
     setIsSaving(true);
@@ -424,11 +441,8 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
         if (created.status !== 'applied') return false;
         targetId = created.value.id;
       }
-      await formWriter.saveSchema(token, targetId, schema, publish);
-      addNotification({
-        text: publish ? dict.form.published || 'Form published successfully!' : dict.form.saved,
-        type: 'success',
-      });
+      await formWriter.saveSchema(token, targetId, schema);
+      addNotification({ text: dict.form.saved, type: 'success' });
       discardEdits();
       return true;
     } catch (e: unknown) {
@@ -475,7 +489,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
       pendingLeave.cancel();
       return;
     }
-    if (answer === 'save' && !(await saveForm(false))) {
+    if (answer === 'save' && !(await saveForm())) {
       // The failure is reported; the edits are still here to save again or discard.
       setPendingLeave(null);
       pendingLeave.cancel();
@@ -574,7 +588,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
         <div className="d-flex gap-2">
           <Button
             variant="secondary"
-            onPress={saveFormDraft}
+            onPress={() => void saveForm()}
             data-testid="save-form-button"
             isDisabled={
               isHistoryView ||
@@ -602,7 +616,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
             <Button
               variant="primary"
               data-testid="publish-form-button"
-              onPress={saveFormPublish}
+              onPress={() => void publishForm()}
               isDisabled={
                 isHistoryView ||
                 isCurrentPublished ||

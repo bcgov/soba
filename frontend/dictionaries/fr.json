@@ -609,6 +609,8 @@
     "noActiveWorkspace": "Sélectionnez un espace de travail avant de créer un formulaire.",
     "noActiveWorkspaceError": "Sélectionnez un espace de travail avant d'enregistrer ce formulaire.",
     "published": "Formulaire publié avec succès !",
+    "publishError": "Échec de la publication du formulaire.",
+    "publishNotReady": "Le dernier enregistrement de ce brouillon n'a pas abouti. Enregistrez-le de nouveau, puis publiez-le.",
     "versionOpened": "La version {version} est ouverte dans le concepteur. Enregistrez-la pour la conserver.",
     "unsavedChangesTitle": "Modifications non enregistrées",
     "unsavedChangesMessage": "Vos modifications à ce formulaire n'ont pas été enregistrées. Enregistrez-les d'abord, sinon elles seront perdues.",

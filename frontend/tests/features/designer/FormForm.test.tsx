@@ -33,6 +33,8 @@ vi.mock('@/app/[lang]/Providers', () => ({
       staleEdits: 'Your unsaved edits were made on an older version of this form.',
       discardEdits: 'Discard edits',
       versionOpened: en.form.versionOpened,
+      publishNotReady: en.form.publishNotReady,
+      publishError: en.form.publishError,
       unsavedChangesTitle: en.form.unsavedChangesTitle,
       unsavedChangesMessage: en.form.unsavedChangesMessage,
       unsavedChangesCannotSave: en.form.unsavedChangesCannotSave,
@@ -311,7 +313,7 @@ import { setAuthenticated, setToken } from '@/lib/slices/keycloakSlice';
 import FormForm from '@/src/features/designer/ui/FormForm';
 import { PageLayout } from '@/src/components/PageLayout';
 import { ApiError } from '@/src/shared/api/sobaHelpers';
-import { newFormSchema } from '@soba/lib';
+import { ApiErrorCodes, newFormSchema } from '@soba/lib';
 
 let store: ReturnType<typeof makeStore>;
 
@@ -739,8 +741,9 @@ describe('FormForm', () => {
     expect(api.saveFormVersionSchema).toHaveBeenCalledTimes(1);
   });
 
-  // Publishing changes the state that gates Save, and that state comes from the form.
-  it('publishes the current version and reads the form again', async () => {
+  // Publishing changes the state that gates Save, and that state comes from the form. The schema on
+  // screen may be older than the saved one, so it must not be sent.
+  it('publishes the current version without writing its schema, and reads the form again', async () => {
     mockWorkspaceState.versions = [{ id: 'v1', versionNo: 1, state: 'draft' }];
     await act(async () => {
       await renderForm({ formId: 'f1' });
@@ -751,6 +754,50 @@ describe('FormForm', () => {
     await userEvent.click(screen.getByTestId('publish-form-button'));
     await waitFor(() => expect(api.publishSobaFormVersion).toHaveBeenCalledWith('token', 'v1'));
     await waitFor(() => expect(api.getSobaForm.mock.calls.length).toBeGreaterThan(formReads));
+    expect(api.saveFormVersionSchema).not.toHaveBeenCalled();
+  });
+
+  // A save that failed leaves the version not ready, and Save works without edits.
+  it('asks for a new save when the last one failed, and leaves Save on', async () => {
+    mockWorkspaceState.versions = [{ id: 'v1', versionNo: 1, state: 'draft' }];
+    api.publishSobaFormVersion.mockRejectedValueOnce(
+      new ApiError('Form version is not ready to publish', 400, ApiErrorCodes.form_not_ready),
+    );
+    await act(async () => {
+      await renderForm({ formId: 'f1' });
+    });
+    await waitFor(() => expect(screen.getByTestId('publish-form-button')).toBeEnabled());
+
+    await userEvent.click(screen.getByTestId('publish-form-button'));
+
+    const notices = () => store.getState().notification.notifications.map((n) => n.text);
+    await waitFor(() => expect(notices()).toEqual([en.form.publishNotReady]));
+    expect(screen.getByTestId('save-form-button')).toBeEnabled();
+  });
+
+  it('reports any other failed publish as a publish error', async () => {
+    mockWorkspaceState.versions = [{ id: 'v1', versionNo: 1, state: 'draft' }];
+    api.publishSobaFormVersion.mockRejectedValueOnce(new ApiError('Request failed (500)', 500));
+    await act(async () => {
+      await renderForm({ formId: 'f1' });
+    });
+    await waitFor(() => expect(screen.getByTestId('publish-form-button')).toBeEnabled());
+
+    await userEvent.click(screen.getByTestId('publish-form-button'));
+
+    const notices = () => store.getState().notification.notifications.map((n) => n.text);
+    await waitFor(() => expect(notices()).toEqual([en.form.publishError]));
+  });
+
+  // The default form it starts from is an unsaved edit, so there is always something to save first.
+  it('keeps publish off for a form with no saved version', async () => {
+    mockWorkspaceState.versions = [];
+    await act(async () => {
+      await renderForm({ formId: 'f1' });
+    });
+    await waitFor(() => expect(screen.getByTestId('save-form-button')).toBeEnabled());
+
+    expect(screen.getByTestId('publish-form-button')).toBeDisabled();
   });
 
   // Switching versions changes which schema is read, and the read-only notice explains why save is

@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 import { v7 as uuidv7 } from 'uuid';
 import type { FormType } from '@formio/react';
+import { ApiErrorCodes } from '@soba/lib';
 import {
   createFormVersion,
   createSobaFormioForm,
@@ -35,6 +36,10 @@ import { versionsKey } from './useFormVersions';
 import { formVersionSchemaKey, useFormVersionSchema } from './useFormVersionSchema';
 
 const EMPTY_VERSIONS: FormVersionSummary[] = [];
+
+/** Publish was refused because the version's last schema save failed or is still running. */
+export const isPublishNotReady = (error: unknown) =>
+  error instanceof ApiError && error.code === ApiErrorCodes.form_not_ready;
 
 /** The design read of a form, with the caller's permissions on it. */
 export const designFormKey = (formId: string) => ['design-form', formId] as const;
@@ -329,22 +334,24 @@ export function useFormWriter(formId: string) {
   );
 
   const saveSchema = useCallback(
-    async (
-      token: string,
-      versionId: string,
-      schema: FormType,
-      publish: boolean,
-    ): Promise<WriteOutcome<void>> => {
+    async (token: string, versionId: string, schema: FormType): Promise<WriteOutcome<void>> => {
       await saveFormVersionSchema(token, versionId, schema);
-      if (publish) {
-        await publishSobaFormVersion(token, versionId);
-      }
       await commitSchema(versionId, schema);
-      // needs to always happen as opened->draft or published (this also refreshes form)
+      // A save makes an opened version a draft, which the form then counts as current.
       await refreshVersions();
       return { status: 'applied', value: undefined };
     },
     [commitSchema, refreshVersions],
+  );
+
+  /** Publishes the schema saved on the server; none is sent. */
+  const publishVersion = useCallback(
+    async (token: string, versionId: string): Promise<WriteOutcome<void>> => {
+      await publishSobaFormVersion(token, versionId);
+      await refreshVersions();
+      return { status: 'applied', value: undefined };
+    },
+    [refreshVersions],
   );
 
   // Only a draft can be deleted; the server refuses any other state.
@@ -370,7 +377,15 @@ export function useFormWriter(formId: string) {
     [formId, mutate],
   );
 
-  return { update, createVersion, restoreVersion, saveSchema, deleteVersion, remove };
+  return {
+    update,
+    createVersion,
+    restoreVersion,
+    saveSchema,
+    publishVersion,
+    deleteVersion,
+    remove,
+  };
 }
 
 /**

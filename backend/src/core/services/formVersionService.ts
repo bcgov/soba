@@ -1,5 +1,5 @@
 import { v7 as uuidv7 } from 'uuid';
-import { newFormSchema } from '@soba/lib';
+import { ApiErrorCodes, newFormSchema } from '@soba/lib';
 import {
   FormVersionListSort,
   appendFormVersionRevision,
@@ -337,7 +337,10 @@ export class FormVersionService {
       if (version.state === 'published') return version; // idempotent
       assertTransition(version.state, 'published');
       if (version.engineSyncStatus !== 'ready') {
-        throw new ValidationError('Form version is not ready to publish');
+        throw new ValidationError(
+          'Form version is not ready to publish',
+          ApiErrorCodes.form_not_ready,
+        );
       }
       const incumbent = await getPublishedVersionForForm(input.workspaceId, version.formId, tx);
       if (incumbent && incumbent.id !== version.id) {

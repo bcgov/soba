@@ -609,6 +609,8 @@
     "noActiveWorkspace": "Select a workspace before creating a form.",
     "noActiveWorkspaceError": "Select a workspace before saving this form.",
     "published": "Form published successfully!",
+    "publishError": "Failed to publish the form.",
+    "publishNotReady": "The last save of this draft did not finish. Save it again, then publish.",
     "versionOpened": "Version {version} is open in the designer. Save it to keep it.",
     "unsavedChangesTitle": "Unsaved changes",
     "unsavedChangesMessage": "Your changes to this form have not been saved. Save them first, or they will be lost.",
