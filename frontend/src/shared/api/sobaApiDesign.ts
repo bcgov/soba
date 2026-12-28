@@ -340,7 +340,11 @@ export async function getFormVersionSchema(
 ): Promise<SobaFormVersionSchema | null> {
   const response = await sobaFetch(`/design/form-versions/${id}/schema`, { token });
   if (response.status === 404) return null;
-  return parseJson(response);
+  const body = await parseJson<SobaFormVersionSchema | null>(response);
+  // Read as a version with no schema, it would open the default form over the saved one. A backend
+  // of another release can answer with the Form.io document itself.
+  if (!body?.schema) throw new Error('Invalid form version schema response');
+  return body;
 }
 
 /**
