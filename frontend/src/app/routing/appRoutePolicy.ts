@@ -20,6 +20,9 @@ export type AppSessionSnapshot = {
   hasWorkspaces: boolean;
 };
 
+/** Which of the two modes this deployment allows. */
+export type AppModes = { designMode: boolean; submitMode: boolean };
+
 /** Where the guard sends the visitor: another app path, or sign-in and back to this page. */
 export type RouteRedirect = { kind: 'path'; to: string } | { kind: 'sign-in' };
 
@@ -41,10 +44,10 @@ function resolveLanding(
   locale: string,
   onboarding: string,
   session: AppSessionSnapshot,
-  designMode: boolean,
+  { designMode, submitMode }: AppModes,
 ): string {
   if (!designMode) {
-    return `/${locale}/my-forms`;
+    return submitMode ? `/${locale}/my-forms` : `/${locale}`;
   }
   if (session.needsOnboarding) {
     return onboarding;
@@ -61,14 +64,14 @@ function resolveLanding(
  * visitor on a guarded route signs in and comes back to it, unless Keycloak failed to start.
  * Caller should wait until `sessionReady` before redirecting authenticated users.
  *
- * `designMode` is this deployment's DESIGN_MODE gate. When off, users land on My Forms and
+ * With design mode off, users land on My Forms, or stay on home if submit mode is off too, and
  * workspace onboarding is skipped; `canCreateWorkspace` is per-user and not mode-aware.
  */
 export function resolveRedirect(
   pathname: string,
   locale: string,
   session: AppSessionSnapshot,
-  designMode: boolean,
+  modes: AppModes,
 ): RouteRedirect | null {
   // Before Keycloak has answered, `authenticated: false` is only a default, so acting on it would
   // send a signed-in visitor to sign in.
@@ -91,15 +94,11 @@ export function resolveRedirect(
     return null;
   }
 
-  const needsOnboarding = designMode && session.needsOnboarding;
-  const landing = resolveLanding(locale, onboarding, session, designMode);
+  const needsOnboarding = modes.designMode && session.needsOnboarding;
+  const landing = resolveLanding(locale, onboarding, session, modes);
 
-  if (kind === 'home') {
-    return toPath(landing);
-  }
-
-  if (kind === 'onboarding') {
-    return needsOnboarding ? null : toPath(landing);
+  if (kind === 'home' || kind === 'onboarding') {
+    return classifyRoute(landing) === kind ? null : toPath(landing);
   }
 
   if (needsOnboarding && kind !== 'public') {

@@ -67,9 +67,9 @@ const SIGNED_OUT: AppSessionSnapshot = {
   sessionLoadedOnce: false,
 };
 
-function renderGuard(designMode = true) {
+function renderGuard({ designMode = true, submitMode = true } = {}) {
   return render(
-    <AppAccessGuard locale="en" designMode={designMode}>
+    <AppAccessGuard locale="en" designMode={designMode} submitMode={submitMode}>
       visible child
     </AppAccessGuard>,
   );
@@ -154,7 +154,7 @@ describe('AppAccessGuard', () => {
     h.session = { ...SIGNED_OUT };
     await act(async () => {
       view.rerender(
-        <AppAccessGuard locale="en" designMode={true}>
+        <AppAccessGuard locale="en" designMode={true} submitMode={true}>
           visible child
         </AppAccessGuard>,
       );
@@ -202,7 +202,19 @@ describe('AppAccessGuard', () => {
     h.pathname = '/en/my-forms';
 
     await act(async () => {
-      renderGuard(false);
+      renderGuard({ designMode: false });
+    });
+
+    expect(h.replace).not.toHaveBeenCalled();
+    expect(screen.getByText('visible child')).toBeInTheDocument();
+  });
+
+  // Redirecting home to itself would hold the page on the spinner for good.
+  it('renders home for a signed-in visitor when neither mode is on', async () => {
+    h.pathname = '/en';
+
+    await act(async () => {
+      renderGuard({ designMode: false, submitMode: false });
     });
 
     expect(h.replace).not.toHaveBeenCalled();
@@ -218,7 +230,7 @@ describe('AppAccessGuard', () => {
     h.session = { ...READY, sessionReady: false };
     await act(async () => {
       view.rerender(
-        <AppAccessGuard locale="en" designMode={true}>
+        <AppAccessGuard locale="en" designMode={true} submitMode={true}>
           visible child
         </AppAccessGuard>,
       );
@@ -234,7 +246,7 @@ describe('AppAccessGuard', () => {
     h.session = { ...READY, sessionReady: false, sessionFailed: true };
     await act(async () => {
       view.rerender(
-        <AppAccessGuard locale="en" designMode={true}>
+        <AppAccessGuard locale="en" designMode={true} submitMode={true}>
           visible child
         </AppAccessGuard>,
       );
