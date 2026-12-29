@@ -135,6 +135,15 @@ describe('submission access OpenAPI', () => {
     expect(operation.responses['404']).toBeDefined();
     expect(operation.responses['404'].description).toMatch(/token/i);
   });
+
+  it.each([
+    ['/submit/submissions/{id}/schema', /schema not found/i],
+    ['/submit/submissions/{id}/fill', /schema not found/i],
+    ['/submit/submissions/{id}/data', /content not found/i],
+  ])('documents missing resources in the 404 for get %s', (path, reason) => {
+    const operation = (document.paths?.[path] as Record<string, Operation>).get;
+    expect(operation.responses['404'].description).toMatch(reason);
+  });
 });
 
 /** Every operation, as `METHOD /path`. */

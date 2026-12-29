@@ -209,7 +209,7 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
       },
       401: { description: SUBMISSION_AUTH_REQUIRED },
       403: { description: NOT_PARTICIPANT },
-      404: { description: 'Submission or schema not found' },
+      404: { description: `${SUBMISSION_ACCESS_NOT_FOUND}, or schema not found` },
       ...engineUnavailableResponse,
     },
   });
@@ -231,7 +231,7 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
       },
       401: { description: SUBMISSION_AUTH_REQUIRED },
       403: { description: NOT_PARTICIPANT },
-      404: { description: 'Submission or schema not found' },
+      404: { description: `${SUBMISSION_ACCESS_NOT_FOUND}, or schema not found` },
       ...engineUnavailableResponse,
     },
   });
@@ -364,7 +364,7 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
       },
       401: { description: SUBMISSION_AUTH_REQUIRED },
       403: { description: NOT_PARTICIPANT },
-      404: { description: 'Submission or its content not found' },
+      404: { description: `${SUBMISSION_ACCESS_NOT_FOUND}, or its content not found` },
       ...engineUnavailableResponse,
     },
   });
