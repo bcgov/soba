@@ -278,7 +278,7 @@ describe('SubmissionView', () => {
       });
       expect(id).toHaveTextContent(/^Confirmation ID: K7M2Q9XA$/);
       expect(id).toHaveClass('h3', 'fw-bold');
-      expect(id).toHaveRole('heading', { level: 2 });
+      expect(screen.getByRole('heading', { level: 2, name: /^Confirmation ID:/ })).toBe(id);
       expect(name).not.toHaveClass('fw-bold');
       expect(name.tagName).not.toMatch(/^H[1-6]$/);
       expect(screen.getByTestId('submission-view-confirmation-code')).toHaveTextContent(
