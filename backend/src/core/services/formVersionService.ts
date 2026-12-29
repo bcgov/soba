@@ -416,13 +416,12 @@ export class FormVersionService {
       assertSchemaWritable(locked);
       assertSchemaBase(locked, input.baseRevisionNo);
 
-      const engineCode = await getFormEngineCodeForForm(input.workspaceId, locked.formId);
-      if (!engineCode) {
+      const form = await getFormById(input.workspaceId, locked.formId, tx);
+      if (!form?.formEngineCode) {
         throw new ValidationError('Form has no form engine configured');
       }
       // Resolved before the claim, so an engine that cannot write schemas claims nothing.
-      const upsertSchema = schemaWriterFor(engineCode);
-      const form = await getFormById(input.workspaceId, locked.formId);
+      const upsertSchema = schemaWriterFor(form.formEngineCode);
 
       const claimed = await updateFormVersionDraft(
         input.workspaceId,
@@ -434,7 +433,7 @@ export class FormVersionService {
       if (!claimed) throw new NotFoundError(FORM_VERSION_NOT_FOUND);
       return {
         upsertSchema,
-        title: form?.name,
+        title: form.name,
         engineRef: locked.engineSchemaRef ?? undefined,
         claimedAt: claimed.updatedAt,
         version: locked,

@@ -55,7 +55,7 @@ describe('FormVersionService provision/getSchema', () => {
     updateDraft.mockResolvedValue({ id: 'v1', updatedAt: CLAIMED_AT });
     finish.mockResolvedValue({ id: 'v1', currentRevisionNo: 4 });
     appendRevision.mockResolvedValue({ id: 'v1', currentRevisionNo: 5 });
-    getFormById.mockResolvedValue({ id: 'f1', name: 'My Form' });
+    getFormById.mockResolvedValue({ id: 'f1', name: 'My Form', formEngineCode: 'formio-v5' });
     getEngineCode.mockResolvedValue('formio-v5');
     // The locked row is the row the service read, at the base; v1 is the form's current version.
     lock.mockImplementation(async (workspaceId: string, id: string) => {
@@ -257,9 +257,23 @@ describe('FormVersionService provision/getSchema', () => {
     expect(appendRevision).not.toHaveBeenCalled();
   });
 
-  it('provision: rejects when the form has no engine configured', async () => {
+  // Reading it on the pool would hold a second connection while the transaction holds one.
+  it('provision: reads the form through the transaction that locks the version', async () => {
     getById.mockResolvedValue({ id: 'v1', formId: 'f1', engineSchemaRef: null, state: 'draft' });
-    getEngineCode.mockResolvedValue(null);
+    createAdapter.mockReturnValue({
+      upsertSchema: jest.fn().mockResolvedValue({ engineRef: 'eng-1' }),
+    });
+
+    await svc.provision({ ...actor, schema });
+
+    expect(getFormById).toHaveBeenCalledTimes(1);
+    expect(getFormById.mock.calls[0][2]).toBe(lock.mock.calls[0][2]);
+    expect(getEngineCode).not.toHaveBeenCalled();
+  });
+
+  it('provision: rejects when the form is missing', async () => {
+    getById.mockResolvedValue({ id: 'v1', formId: 'f1', engineSchemaRef: null, state: 'draft' });
+    getFormById.mockResolvedValue(null);
 
     await expect(svc.provision({ ...actor, schema })).rejects.toThrow(/form engine/i);
     expect(updateDraft).not.toHaveBeenCalled();
