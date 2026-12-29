@@ -855,8 +855,8 @@
   "submission": {
     "success": {
       "pageTitle": "Submission Confirmation",
-      "message": "Your form has been submitted successfully.",
-      "keepConfirmation": "Keep this confirmation ID for your records.",
+      "message": "Form submitted successfully.",
+      "keepConfirmation": "Keep this information for your records.",
       "notSubmitted": "This form has not been submitted yet."
     },
     "submissions": "Submissions",

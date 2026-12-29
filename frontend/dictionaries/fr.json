@@ -855,8 +855,8 @@
   "submission": {
     "success": {
       "pageTitle": "Confirmation de soumission",
-      "message": "Votre formulaire a été soumis avec succès.",
-      "keepConfirmation": "Conservez cet ID de confirmation dans vos dossiers.",
+      "message": "Le formulaire a été soumis avec succès.",
+      "keepConfirmation": "Conservez cette information dans vos dossiers.",
       "notSubmitted": "Ce formulaire n’a pas encore été soumis."
     },
     "submissions": "Soumissions",
