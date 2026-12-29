@@ -768,7 +768,10 @@ describe('FormioV5NewSubmissionClient', () => {
       await waitFor(() => expect(screen.getByTestId('fill-form')).toBeInTheDocument());
       expect(screen.queryByTestId('submission-fill-save-draft')).not.toBeInTheDocument();
       await submit({ name: 'Ada' });
-      expect(screen.getByTestId('submission-fill-form-updated')).toBeInTheDocument();
+      // In the sticky toolbar, so a filler scrolled down to Submit sees it.
+      expect(screen.getByTestId('submission-fill-toolbar')).toContainElement(
+        screen.getByTestId('submission-fill-form-updated'),
+      );
       expect(h.instance.emit).toHaveBeenCalledWith('submitError', '');
       expect(screen.queryByTestId('submission-fill-render-error')).not.toBeInTheDocument();
       expect(h.submitSobaFormSubmission).not.toHaveBeenCalled();

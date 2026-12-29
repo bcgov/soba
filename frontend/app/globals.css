@@ -49,9 +49,9 @@
   );
 }
 
-/* The header is sticky, so anchor and focus scrolling has to clear it. */
+/* The header and a page's StickyToolbar are sticky, so anchor and focus scrolling has to clear them. */
 html {
-  scroll-padding-top: var(--app-header-height, 0px);
+  scroll-padding-top: calc(var(--app-header-height, 0px) + var(--sticky-toolbar-height, 0px));
 }
 
 body {
