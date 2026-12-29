@@ -36,9 +36,12 @@ export class FormioAuthError extends Error {
 }
 
 /** The whole body, as a validation error's body repeats the answers. */
-const NOT_FOUND_BODY = /^"?(?:Error: )?Resource not found"?$/i;
+const NOT_FOUND_BODY = /^"?(?:Error: )?(?:Resource|Submission) not found"?$/i;
 
-/** Form.io answers for a missing form or submission with 404, or 400 "Resource not found". */
+/**
+ * Form.io answers for a missing form or submission with 404, or with 400 "Resource not found" or
+ * "Submission not found".
+ */
 export const isFormioNotFound = (err: unknown): boolean =>
   err instanceof FormioApiError &&
   (err.status === 404 || (err.status === 400 && NOT_FOUND_BODY.test(err.body.trim())));
@@ -344,10 +347,16 @@ export class FormioCommunityEditionAPIv5Client {
     );
   }
 
-  async deleteSubmission(formId: string, submissionId: string): Promise<void> {
+  async deleteSubmission(
+    formId: string,
+    submissionId: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
     await this.request(
       `/form/${idSegment(formId)}/submission/${idSegment(submissionId)}`,
       'DELETE',
+      undefined,
+      signal,
     );
   }
 
