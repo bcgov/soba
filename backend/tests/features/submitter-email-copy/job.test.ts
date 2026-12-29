@@ -53,6 +53,7 @@ const REQUEST = {
 };
 
 let emails: SendEmail[] = [];
+const mockCheckFeatures = jest.fn<Promise<void>, []>();
 let outcome: { outcome: string; httpStatus: number | null; audited: boolean };
 
 const run = (job: Partial<JobFacts> = {}) =>
@@ -68,6 +69,7 @@ const run = (job: Partial<JobFacts> = {}) =>
       run: { number: 1, queuedAt: new Date('2026-11-01T00:00:00Z'), queuedBy: 'public-user' },
       ...job,
     } as JobFacts,
+    checkFeatures: mockCheckFeatures,
     signal: new AbortController().signal,
     log: { info: jest.fn(), warn: jest.fn() } as unknown as Logger,
   } as unknown as JobContext);
@@ -90,6 +92,7 @@ const actor = async (): Promise<string> => {
 beforeEach(() => {
   jest.resetAllMocks();
   emails = [];
+  mockCheckFeatures.mockReset().mockResolvedValue();
   outcome = { outcome: 'accepted', httpStatus: null, audited: true };
   mockRequest.mockResolvedValue(REQUEST);
   mockRead.mockResolvedValue(submitted());
@@ -105,6 +108,13 @@ beforeEach(() => {
       emailRoom: () => Promise.resolve({ room: 3000, resetInMs: 3_600_000, pauseLeftMs: null }),
     }),
   );
+});
+
+it('sends nothing once a feature the job requires is off', async () => {
+  const off = new JobCancelledError('Feature not available: confirmation-screen');
+  mockCheckFeatures.mockRejectedValue(off);
+  await expect(run()).rejects.toBe(off);
+  expect(emails).toEqual([]);
 });
 
 it('runs on the light pool with retries to ride out a provider outage', () => {

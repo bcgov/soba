@@ -21,7 +21,12 @@ export const EMAIL_COPY_TURNED_OFF = 'Submitter email copy is turned off';
  * the submission as the requester did, since settings, access or the feature may have changed while
  * it waited. Sends are attributed to the requester, or to whoever ran this job again.
  */
-export const runEmailCopy = async ({ job, signal, log }: JobContext): Promise<void> => {
+export const runEmailCopy = async ({
+  job,
+  checkFeatures,
+  signal,
+  log,
+}: JobContext): Promise<void> => {
   const { requestId } = EmailCopyJobParamsSchema.parse(job.params);
   const request = job.submissionId ? await findEmailCopyRequest(requestId, job.submissionId) : null;
   if (!request) throw new JobCancelledError(EMAIL_COPY_REQUEST_GONE);
@@ -50,7 +55,12 @@ export const runEmailCopy = async ({ job, signal, log }: JobContext): Promise<vo
     env.getFormsAppUrl(),
   );
   await sendEachAddress(
-    { notifications: jobNotifications(job, () => Promise.resolve(job.run.queuedBy)), signal, log },
+    {
+      notifications: jobNotifications(job, () => Promise.resolve(job.run.queuedBy)),
+      checkFeatures,
+      signal,
+      log,
+    },
     [request.address],
     content,
   );

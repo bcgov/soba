@@ -1,4 +1,3 @@
-import type { Logger } from 'pino';
 import { db } from '../../core/db/client';
 import { Features } from '../../core/db/codes';
 import { readJobOutputs, type JobOutputRow } from '../../core/db/repos/jobOutputRepo';
@@ -19,6 +18,7 @@ import { resultFacts, type JobResultFacts } from '../../core/jobs/outputs';
 import { getJobSettings } from '../../core/jobs/settings';
 import { isFeatureAvailable } from '../../core/services/featureAvailabilityService';
 import { actionServices } from './actionServices';
+import type { ActionJobContext } from './notifications';
 import { ActionJobParamsSchema } from './params';
 import { findActionSettingRows, findLiveSubmission, SUBMISSION_GONE } from './repo';
 import { actionFeatureAvailable, isWorkspaceConfigurable } from './resolve';
@@ -124,14 +124,13 @@ const loadPreviousStep = async (
   return previousStep(row);
 };
 
-/** What running one step of an action takes from the code that runs it. */
-export interface ActionStepInput {
-  /** The step's job, a row in soba.job, which the Jobs tabs and the email audit read. */
-  job: JobFacts;
+/**
+ * What running one step of an action takes from the code that runs it. Its `job` is a row in
+ * soba.job, which the Jobs tabs and the email audit read.
+ */
+export interface ActionStepInput extends ActionJobContext {
   result: PostSubmissionActionResult;
   reportProgress: (done: number, total?: number | null) => void;
-  signal: AbortSignal;
-  log: Logger;
 }
 
 /**
@@ -140,8 +139,8 @@ export interface ActionStepInput {
  * Returns once the step is done. Throws `JobCancelledError` when the feature or the action was turned
  * off or the submission is gone, which is how a queued action is stopped; what the step throws
  * passes through. It reads the submission, the settings and the step before itself and builds the
- * step's services; the result store, progress, signal and log come from the caller, so code other
- * than the job runner can run a step for its job.
+ * step's services; the result store, progress, feature check, signal and log come from the caller,
+ * so code other than the job runner can run a step for its job.
  */
 export const runActionStep = async (
   plugin: PostSubmissionActionPluginDefinition,
@@ -162,7 +161,7 @@ export const runActionStep = async (
     options: plugin.optionsSchema.parse(params.options),
     source: params.source,
     submission,
-    services: actionServices(job, submission, signal, log),
+    services: actionServices(input, submission),
     result: input.result,
     reportProgress: input.reportProgress,
     signal,

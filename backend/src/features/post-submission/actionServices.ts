@@ -13,12 +13,11 @@ import type {
   PostSubmissionActionUpload,
 } from '../../core/integrations/post-submission-action/PostSubmissionActionPluginDefinition';
 import { getTempStorageAdapter } from '../../core/integrations/plugins/PluginRegistry';
-import type { JobFacts } from '../../core/jobs/facts';
 import type { JobContext } from '../../core/jobs/registry';
 import { SubmissionService } from '../../core/services/submissionService';
 import { jobDocumentService } from '../document-generation/service';
 import { filesService } from '../files/service';
-import { actionNotifications, systemUserId } from './notifications';
+import { actionNotifications, systemUserId, type ActionJobContext } from './notifications';
 import { readFromEngine, toRenderOutcome, toUpload } from './serviceOutcomes';
 
 const submissionReader = new SubmissionService();
@@ -58,22 +57,20 @@ const openUpload = async (
     : 'missing';
 
 /**
- * The services for one action job, bound to its submission. Renders, like sends, are attributed to
- * the system user.
+ * The services for one action job, bound to its submission. Each send, render and file open checks
+ * the job's features first. Renders, like sends, are attributed to the system user.
  */
 export const actionServices = (
-  job: JobFacts,
+  context: ActionJobContext,
   submission: PostSubmissionActionSubmission,
-  signal: AbortSignal,
-  log: Logger,
 ): PostSubmissionActionServices => ({
-  notifications: actionNotifications(job, signal, log),
+  notifications: actionNotifications(context),
   // Looked up on use, so an action that stages nothing runs without temp storage.
   tempStorage: {
     reserve: (opts) => getTempStorageAdapter().reserve(opts),
     remove: (resource) => getTempStorageAdapter().remove(resource),
   },
-  answers: { readRevision: (revisionId) => readRevision(submission, revisionId, log) },
+  answers: { readRevision: (revisionId) => readRevision(submission, revisionId, context.log) },
   documents: {
     render: async ({ revisionId, answers }) => {
       const revisionNo = isUuid(revisionId)
@@ -82,6 +79,7 @@ export const actionServices = (
       // Not one of the submission's submitted revisions: there is no submitted revision to print.
       if (revisionNo === null) return { status: 'refused' };
       const actorId = await systemUserId();
+      await context.checkFeatures();
       return toRenderOutcome(
         await jobDocumentService.renderRevision({
           workspaceId: submission.workspaceId,
@@ -97,7 +95,12 @@ export const actionServices = (
       );
     },
   },
-  files: { open: (fileId) => openUpload(submission, fileId) },
+  files: {
+    open: async (fileId) => {
+      await context.checkFeatures();
+      return openUpload(submission, fileId);
+    },
+  },
 });
 
 /** Where an action stores its file. The result is attributed to the system user. */

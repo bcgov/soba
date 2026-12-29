@@ -226,7 +226,7 @@ copies never contain submitted answers.
   | throws, so it retries         | the provider fails without refusing the address, or times out; an audit row could not be written                                                                     |
   | waits for the daily reset     | the day's sends reached `NOTIFICATION_DAILY_LIMIT`; the job is deferred to the next midnight, without using an attempt                                               |
   | waits for a pause             | the provider answered 429, or a pause after one is in force (see the provider's limit below); without using an attempt                                               |
-  | ends cancelled, with a reason | notifications are off; the event no longer applies; no one is left to send to; a recipient cannot be resolved, such as an assignee who can no longer review the form |
+  | ends cancelled, with a reason | notifications or another feature the job requires are off; the event no longer applies; no one is left to send to; a recipient cannot be resolved, such as an assignee who can no longer review the form |
 
   Cancel reasons show in the Jobs tabs, so they name no address, comment or form name.
 
@@ -236,7 +236,8 @@ copies never contain submitted answers.
   3. Skips the addresses this job already handled. With none left it stops, unless none was ever
      sent (step 6).
   4. Checks that notifications are on.
-  5. Sends to one address at a time, checking before each send that the environment may still
+  5. Sends to one address at a time. Before each send it checks the job's `requiredFeatures`, and
+     the job ends cancelled when one is off. It then checks that the environment may still
      send today and that no pause after the provider's limit is in force; otherwise the job waits
      for the daily reset or the end of the pause, and goes on from that address. A refused address
      (400 or 422) is recorded and skipped. A send refused at the provider's limit (429) is recorded
@@ -306,7 +307,8 @@ gone.
    from the handler, so queuing the job does not load the handler.
 5. Write the handler beside the feature. It loads the event and checks it still applies, resolves
    the recipients without the person who caused it, renders with `DEFAULT_EMAIL_LANGUAGE`, and
-   calls `sendEachAddress` with `jobNotifications(job, () => Promise.resolve(actorId))`.
+   calls `sendEachAddress` with `jobNotifications(job, () => Promise.resolve(actorId))` and the
+   job's `checkFeatures`.
 6. Register the handler in `getJobRegistry` (`backend/src/core/jobs/catalog.ts`) and name the type:
    `TYPE_NAMES` in `backend/src/core/services/jobViewService.ts` for the admin filter, and the
    constant and its `OWN_TYPE_LABELS` entry in `frontend/src/features/jobs/jobs.ts` with

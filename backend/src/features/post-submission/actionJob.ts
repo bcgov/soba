@@ -71,6 +71,7 @@ const stepJobDefinition = (
     signal,
     log,
     reportProgress,
+    checkFeatures,
     resultMaxBytes,
     storeResult,
     queueOnSuccess,
@@ -79,6 +80,7 @@ const stepJobDefinition = (
       job,
       result: actionResult({ resultMaxBytes, storeResult }),
       reportProgress,
+      checkFeatures,
       signal,
       log,
     });

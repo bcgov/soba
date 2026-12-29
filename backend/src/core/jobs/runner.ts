@@ -324,22 +324,26 @@ export class JobRunner {
       timeoutMs = definition.timeoutMs ?? timeoutMs;
       timer = setTimeout(() => this.abort(entry, 'timeout'), timeoutMs);
       const facts = jobFacts(job);
-      await checkJobFeatures(definition.requiredFeatures, facts);
+      const checkFeatures = () => checkJobFeatures(definition.requiredFeatures, facts);
+      await checkFeatures();
       await definition.run({
         job: facts,
         signal: controller.signal,
         log,
         reportProgress,
+        checkFeatures,
         resultMaxBytes: this.settings.resultMaxBytes,
-        storeResult: (staged, meta, options) =>
-          storeJobResult(
+        storeResult: async (staged, meta, options) => {
+          await checkFeatures();
+          return storeJobResult(
             job,
             staged,
             meta,
             this.settings,
             controller.signal,
             resolveResultOptions(definition, job, this.settings, options),
-          ),
+          );
+        },
         queueOnSuccess: (children) => {
           entry.onSuccess.push(...children);
         },

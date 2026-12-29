@@ -52,18 +52,18 @@ export interface PostSubmissionActionNotifications {
    * Send `content` to each address, one email each, skipping those the job already handled, and no
    * more than the environment's daily limit allows. Past it, it throws `JobDeferredError` and the
    * rest go after the daily reset; at the provider's limit, after a pause of a minute to an hour.
-   * It throws `JobCancelledError` when notifications are off or every address was refused. Any
-   * other failure throws, so the attempt retries. Call it once per step: a second call skips the
-   * addresses the first handled.
+   * It throws `JobCancelledError` when notifications or a feature the step requires are off, or
+   * every address was refused. Any other failure throws, so the attempt retries. Call it once per
+   * step: a second call skips the addresses the first handled.
    */
   sendToEach(
     addresses: readonly string[],
     content: PostSubmissionActionEmailContent,
   ): Promise<void>;
   /**
-   * Throws as `sendToEach` would before its first send: `JobCancelledError` while notifications are
-   * off, and `JobDeferredError` while there is no room today or the provider's pause lasts. Call it
-   * before work whose only use is an email, so that work waits too.
+   * Throws when an email could not be sent now: `JobCancelledError` while notifications are off, and
+   * `JobDeferredError` while there is no room today or the provider's pause lasts. It does not check
+   * the step's features. Call it before work whose only use is an email, so that work waits too.
    */
   ready(): Promise<void>;
 }
@@ -115,7 +115,8 @@ export interface PostSubmissionActionServices {
     /**
      * Render the answers as a PDF with the CDOGS template on the submission's form version, with
      * the print context of the submitted revision (its number and the confirmation code), audited
-     * as the system user against the revision.
+     * as the system user against the revision. Throws `JobCancelledError` when a feature the step
+     * requires is off.
      */
     render(input: {
       revisionId: string;
@@ -126,7 +127,7 @@ export interface PostSubmissionActionServices {
     /**
      * A file uploaded to the job's submission; 'missing' when the id is not one of the submission's
      * files, a deleted file included. Throws, with a fixed message, when storage cannot serve it, so
-     * the attempt retries.
+     * the attempt retries, and `JobCancelledError` when a feature the step requires is off.
      */
     open(fileId: string): Promise<PostSubmissionActionUpload | 'missing'>;
   };
@@ -139,7 +140,7 @@ export interface PostSubmissionActionResult {
   /**
    * Store a staged file as the job's result, attributed to the system user, replacing any earlier
    * one. The caller still removes the staged file. Throws `JobFailedError` over `maxBytes`, and
-   * `JobCancelledError` once a stop was asked for.
+   * `JobCancelledError` once a stop was asked for or a feature the step requires is off.
    */
   store(
     staged: TempResource,
