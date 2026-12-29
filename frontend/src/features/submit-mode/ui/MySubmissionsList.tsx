@@ -360,6 +360,7 @@ export function MySubmissionsList() {
           formId={formId}
           listedName={submissions.rows.find((row) => row.formId === formId)?.formName}
           listSettled={!submissions.isLoading && !callerPending}
+          onClear={() => setFilters(state ? { state } : {})}
         />
       ) : null}
 

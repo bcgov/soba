@@ -42,6 +42,7 @@ import type {
 } from '@/src/types/forms';
 import { SubmissionWorkflowState } from '@/src/types/submissions';
 import { PrintStatus, type PrintStatusCode } from '@/src/types/templates';
+import styles from './SubmissionFillForm.module.css';
 
 export type FillLabels = {
   loading: string;
@@ -469,13 +470,15 @@ export function SubmissionFillForm({
           <output className="align-self-center" data-testid="submission-fill-save-status">
             {saveStatusText(saveStatus)}
           </output>
-          <div className="ms-auto d-flex flex-wrap gap-3 align-items-center">
+          <div className={`ms-auto d-flex flex-wrap align-items-center ${styles.links}`}>
             {mySubmissionsLink}
             {printButton}
           </div>
         </div>
       ) : (
-        <div className="mb-3 d-flex flex-wrap gap-3 align-items-center justify-content-end d-print-none">
+        <div
+          className={`mb-3 d-flex flex-wrap align-items-center justify-content-end d-print-none ${styles.links}`}
+        >
           {mySubmissionsLink}
           {printButton}
         </div>

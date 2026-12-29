@@ -1,0 +1,4 @@
+/* A line under the status select saying what the chosen move does. */
+.hint {
+  margin-top: var(--layout-margin-small);
+}

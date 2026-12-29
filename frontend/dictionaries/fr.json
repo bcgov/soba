@@ -1099,8 +1099,9 @@
     "reviseSuccess": "Votre soumission est ouverte à la révision.",
     "reviseError": "Impossible d’ouvrir cette soumission à la révision.",
     "viewAll": "Voir mes soumissions",
-    "formFilter": "Seuls vos brouillons et soumissions pour {form} sont affichés. Réinitialisez les filtres pour tout afficher.",
-    "formFilterUnnamed": "Seuls vos brouillons et soumissions pour un formulaire sont affichés. Réinitialisez les filtres pour tout afficher.",
+    "formFilter": "Seuls vos brouillons et soumissions pour {form} sont affichés.",
+    "formFilterUnnamed": "Seuls vos brouillons et soumissions pour un formulaire sont affichés.",
+    "showAllForms": "Afficher tous les formulaires",
     "noCode": "Aucun ID de confirmation pour l’instant"
   },
   "apiErrors": {

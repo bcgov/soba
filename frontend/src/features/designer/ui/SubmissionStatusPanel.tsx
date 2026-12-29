@@ -27,6 +27,7 @@ import {
   type SubmitterEmail,
 } from '@/src/types/submissionReview';
 import { SubmissionHistoryModal } from './SubmissionHistoryModal';
+import styles from './SubmissionStatusPanel.module.css';
 
 type SubmissionStatusPanelProps = {
   review: SubmissionReview;
@@ -63,7 +64,7 @@ function MoveHint({ hint }: Readonly<{ hint: ReturnType<typeof moveHintOf> }>) {
   const dictReview = useDictionary().submission.review;
   if (!hint) return null;
   return (
-    <div className="mt-2">
+    <div className={styles.hint}>
       <SecondaryText elementType="p" data-testid="submission-status-move-hint">
         {dictReview[hint]}
       </SecondaryText>
@@ -98,7 +99,7 @@ function SubmitterEmailHint({ email }: Readonly<{ email: SubmitterEmail | null }
   const dictReview = useDictionary().submission.review;
   if (!email) return null;
   return (
-    <div className="mt-2">
+    <div className={styles.hint}>
       <SecondaryText elementType="p" data-testid="submission-status-email">
         {email.noEmailReason
           ? dictReview.noSubmitterEmail[email.noEmailReason]

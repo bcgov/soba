@@ -1,0 +1,4 @@
+/* The My Submissions link and the print button, side by side. */
+.links {
+  gap: var(--layout-margin-medium);
+}

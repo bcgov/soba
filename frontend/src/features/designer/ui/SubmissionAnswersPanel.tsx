@@ -9,6 +9,7 @@ import {
   type EditableFormInstance,
 } from '@/src/features/formio-v5/ui/EditableFormView';
 import { ReadOnlyFormView } from '@/src/features/formio-v5/ui/ReadOnlyFormView';
+import styles from './SubmissionAnswersPanel.module.css';
 
 type SubmissionAnswersPanelProps = {
   schema: FormType | null;
@@ -135,7 +136,7 @@ export function SubmissionAnswersPanel({
         <>
           <ReadOnlyFormView schema={schema} submission={answers} testId="submission-view-form" />
           {editHeld ? (
-            <div className="mt-3 d-print-none">
+            <div className={`${styles.editHeld} d-print-none`}>
               <InlineAlert
                 variant="info"
                 title={dictReview.editHeldForRevision}

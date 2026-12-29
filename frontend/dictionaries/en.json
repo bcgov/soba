@@ -1099,8 +1099,9 @@
     "reviseSuccess": "Your submission is open to revise.",
     "reviseError": "Could not open this submission to revise.",
     "viewAll": "View my submissions",
-    "formFilter": "Showing only your drafts and submissions for {form}. Reset the filters to see all of them.",
-    "formFilterUnnamed": "Showing only your drafts and submissions for one form. Reset the filters to see all of them.",
+    "formFilter": "Showing only your drafts and submissions for {form}.",
+    "formFilterUnnamed": "Showing only your drafts and submissions for one form.",
+    "showAllForms": "Show all forms",
     "noCode": "No confirmation ID yet"
   },
   "apiErrors": {

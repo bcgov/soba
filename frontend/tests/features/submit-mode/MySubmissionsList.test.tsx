@@ -71,6 +71,7 @@ vi.mock('@/app/[lang]/Providers', () => ({
       noCode: 'No confirmation ID yet',
       formFilter: 'Only {form}.',
       formFilterUnnamed: 'Only one form.',
+      showAllForms: 'Show all forms',
     },
     apiErrors: {
       delete_closed: 'Already submitted, so it stays.',
@@ -115,6 +116,7 @@ import makeStore from '@/lib/store';
 import { setAuthenticated, setToken } from '@/lib/slices/keycloakSlice';
 import { ApiError } from '@/src/shared/api/sobaHelpers';
 import { SessionExpiredError } from '@/src/shared/api/sobaFetch';
+import { PageLayout } from '@/src/components/PageLayout';
 import { MySubmissionsList } from '@/src/features/submit-mode/ui/MySubmissionsList';
 
 const DRAFT = {
@@ -195,7 +197,9 @@ function listTree() {
       <SWRConfig
         value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}
       >
-        <MySubmissionsList />
+        <PageLayout headingId="my-submissions-heading" heading="My Submissions">
+          <MySubmissionsList />
+        </PageLayout>
       </SWRConfig>
     </Provider>
   );
@@ -486,7 +490,7 @@ describe('MySubmissionsList', () => {
 
     it('asks for that form only and names it', async () => {
       await renderList();
-      expect(await screen.findByTestId('my-submissions-form-filter')).toHaveTextContent(
+      expect(await screen.findByTestId('page-notice-form-filter')).toHaveTextContent(
         'Only Permit application.',
       );
       expect(lastRequest().formId).toBe(FORM_ID);
@@ -497,7 +501,7 @@ describe('MySubmissionsList', () => {
       getMySubmissions.mockResolvedValue(page([]));
       getSubmitForm.mockResolvedValue({ ...writableForm(FORM_ID), name: 'New form' });
       await renderList();
-      expect(await screen.findByTestId('my-submissions-form-filter')).toHaveTextContent(
+      expect(await screen.findByTestId('page-notice-form-filter')).toHaveTextContent(
         'Only New form.',
       );
       expect(screen.getByTestId('datatable-empty')).toHaveTextContent('No submissions match');
@@ -507,7 +511,7 @@ describe('MySubmissionsList', () => {
       getMySubmissions.mockResolvedValue(page([]));
       getSubmitForm.mockRejectedValue(new ApiError('Request failed (403)', 403));
       await renderList();
-      expect(await screen.findByTestId('my-submissions-form-filter')).toHaveTextContent(
+      expect(await screen.findByTestId('page-notice-form-filter')).toHaveTextContent(
         'Only one form.',
       );
     });
@@ -525,7 +529,26 @@ describe('MySubmissionsList', () => {
       await userEvent.click(screen.getByTestId('my-submissions-clear-filters'));
       expect(lastUrl()).not.toContain('mySubmissions.');
       await syncUrl(view);
-      expect(screen.queryByTestId('my-submissions-form-filter')).toBeNull();
+      expect(screen.queryByTestId('page-notice-form-filter')).toBeNull();
+    });
+
+    it('shows all forms from the notice, keeping the status, search, sort and page size', async () => {
+      search.value = [
+        `mySubmissions.formId=${FORM_ID}`,
+        'mySubmissions.state=draft',
+        'mySubmissions.q=tax',
+        'mySubmissions.sort=formName%3Aasc',
+        'mySubmissions.pageSize=25',
+      ].join('&');
+      const view = await renderList();
+      await userEvent.click(await screen.findByTestId('page-notice-form-filter-action'));
+      expect(lastUrl()).toContain('mySubmissions.state=draft');
+      expect(lastUrl()).toContain('mySubmissions.q=tax');
+      expect(lastUrl()).toMatch(/mySubmissions\.sort=formName(%3A|:)asc/);
+      expect(lastUrl()).toContain('mySubmissions.pageSize=25');
+      expect(lastUrl()).not.toContain('mySubmissions.formId');
+      await syncUrl(view);
+      expect(screen.queryByTestId('page-notice-form-filter')).toBeNull();
     });
 
     it('drops a form id the API would refuse, keeping the status', async () => {
