@@ -451,6 +451,8 @@ Form data spans two systems: domain metadata in **PostgreSQL**, and form definit
 
 **Submissions (server-side):** `SubmissionService.save()` calls `adapter.createSubmission()`, then `appendSubmissionRevision()` stores the new `engine_submission_ref`. Payload reads use `GET /submissions/:id/data`.
 
+**Write intents:** The engine document is written before the Postgres rows that reference it, so a failed commit can leave a document nothing points at. Creating a form or a draft, writing a submission and a staff edit each commit a row to `engine_write_intent` before the engine call, and the transaction that inserts the version or revision removes it. The intent stays when no row is inserted (the engine call or the commit fails, the engine rejects the answers, the write is refused after the engine call, or a duplicate of it committed first), or when more than one write used the same id. Saving a schema records none, since it updates the document its version already has.
+
 The Form.io admin client (`backend/src/plugins/formio-v5/formioV5Client.ts`) logs in again and retries once when Form.io refuses the admin JWT: **440** when it expired, **401** when its user no longer exists, or **400 "Bad Token"** when the JWT secret changed. Concurrent requests share one login. If the login fails, or the new token is refused too, the API answers 503 `engine_unavailable`.
 
 ### Configuration of plugins and features

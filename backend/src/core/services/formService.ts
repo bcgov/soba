@@ -19,10 +19,11 @@ import {
   getFormVersionById,
   type FormVersionRecord,
 } from '../db/repos/formVersionRepo';
+import { settleEngineWriteIntent } from '../db/repos/engineWriteIntentRepo';
 import type { FormAccessGrant } from '../db/repos/formAccessRepo';
 import { isWorkspaceDisclaimerAccepted } from '../db/repos/workspaceRepo';
 import { db } from '../db/client';
-import { FormVersionState } from '../db/codes';
+import { EngineWriteKind, FormVersionState } from '../db/codes';
 import { hasPgCode, isUniqueViolationOn, PG_UNIQUE_VIOLATION } from '../db/pgError';
 import { FORM_PKEY, FORM_VERSION_PKEY, FORM_WORKSPACE_NAME_UNIQUE } from '../db/schema';
 import { env } from '../config/env';
@@ -188,6 +189,7 @@ export class FormService {
         },
         tx,
       );
+      await settleEngineWriteIntent(tx, EngineWriteKind.schema, version.id);
       return { form, version, created: true };
     });
   }
