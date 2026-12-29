@@ -9,4 +9,5 @@ import type { JobTypeSpec } from './registry';
 export const submissionStatusChangedJob: JobTypeSpec = {
   type: JobType.submission_status_changed,
   pool: JobPool.light,
+  requiredFeatures: [],
 };

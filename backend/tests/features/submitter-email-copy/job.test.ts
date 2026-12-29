@@ -5,9 +5,6 @@ jest.mock('../../../src/features/submitter-email-copy/repo', () => ({
 jest.mock('../../../src/core/db/repos/submitterSubmissionRepo', () => ({
   findSubmitterSubmission: jest.fn(),
 }));
-jest.mock('../../../src/core/services/featureAvailabilityService', () => ({
-  isFeatureAvailable: jest.fn(),
-}));
 const mockJobNotifications = jest.fn();
 jest.mock('../../../src/features/notifications/jobNotifications', () => ({
   jobNotifications: (...args: unknown[]) => mockJobNotifications(...args),
@@ -26,18 +23,15 @@ import { JobCancelledError } from '../../../src/core/jobs/errors';
 import type { JobFacts } from '../../../src/core/jobs/facts';
 import type { JobContext } from '../../../src/core/jobs/registry';
 import { submitterEmailCopyJob } from '../../../src/core/jobs/submitterEmailCopy';
-import { isFeatureAvailable } from '../../../src/core/services/featureAvailabilityService';
 import {
   EMAIL_COPY_GONE,
   EMAIL_COPY_NOT_ALLOWED,
   EMAIL_COPY_REQUEST_GONE,
-  EMAIL_COPY_TURNED_OFF,
   runEmailCopy,
 } from '../../../src/features/submitter-email-copy/job';
 import { storedSubmission } from '../../core/api/submit/storedSubmission';
 
 const mockRead = jest.mocked(findSubmitterSubmission);
-const mockFeature = jest.mocked(isFeatureAvailable);
 
 const REQUEST_ID = '0190f3a2-7c1e-7a4b-9d2e-5f6a7b8c9d0e';
 const ADDRESS = 'pat@example.com';
@@ -53,6 +47,7 @@ const REQUEST = {
 };
 
 let emails: SendEmail[] = [];
+const mockCheckFeatures = jest.fn<Promise<void>, []>();
 let outcome: { outcome: string; httpStatus: number | null; audited: boolean };
 
 const run = (job: Partial<JobFacts> = {}) =>
@@ -68,6 +63,7 @@ const run = (job: Partial<JobFacts> = {}) =>
       run: { number: 1, queuedAt: new Date('2026-11-01T00:00:00Z'), queuedBy: 'public-user' },
       ...job,
     } as JobFacts,
+    checkFeatures: mockCheckFeatures,
     signal: new AbortController().signal,
     log: { info: jest.fn(), warn: jest.fn() } as unknown as Logger,
   } as unknown as JobContext);
@@ -78,9 +74,6 @@ const submitted = (form: Record<string, unknown> = {}) =>
     form: { allowSubmitterEmailCopy: true, audienceMode: 'public', permissions: [], ...form },
   });
 
-const featureOff = (code: string) =>
-  mockFeature.mockImplementation((feature) => Promise.resolve(feature !== code));
-
 /** The actor the job's sends are attributed to. */
 const actor = async (): Promise<string> => {
   const [, actorId] = mockJobNotifications.mock.calls[0] as [JobFacts, () => Promise<string>];
@@ -90,10 +83,10 @@ const actor = async (): Promise<string> => {
 beforeEach(() => {
   jest.resetAllMocks();
   emails = [];
+  mockCheckFeatures.mockReset().mockResolvedValue();
   outcome = { outcome: 'accepted', httpStatus: null, audited: true };
   mockRequest.mockResolvedValue(REQUEST);
   mockRead.mockResolvedValue(submitted());
-  mockFeature.mockResolvedValue(true);
   mockJobNotifications.mockImplementation(
     (): JobNotifications => ({
       enabled: () => Promise.resolve(outcome.outcome !== 'disabled'),
@@ -105,6 +98,13 @@ beforeEach(() => {
       emailRoom: () => Promise.resolve({ room: 3000, resetInMs: 3_600_000, pauseLeftMs: null }),
     }),
   );
+});
+
+it('sends nothing once a feature the job requires is off', async () => {
+  const off = new JobCancelledError('Feature not available: confirmation-screen');
+  mockCheckFeatures.mockRejectedValue(off);
+  await expect(run()).rejects.toBe(off);
+  expect(emails).toEqual([]);
 });
 
 it('runs on the light pool with retries to ride out a provider outage', () => {
@@ -123,11 +123,6 @@ it('reads the request and the submission as the requester, and sends one email t
     actorId: 'public-user',
     idpCode: 'public',
   });
-  expect(mockFeature).toHaveBeenCalledWith('confirmation-screen', {
-    workspaceId: 'ws1',
-    formId: 'f1',
-  });
-  expect(mockFeature).toHaveBeenCalledTimes(1);
   expect(emails.map((email) => email.recipients.to)).toEqual([[ADDRESS]]);
   expect(emails[0].content.subject).toContain('Permit application');
   expect(emails[0].content.body).toContain('<strong>K7M2Q9XA</strong>');
@@ -210,11 +205,6 @@ it.each([
         }),
       ),
     EMAIL_COPY_NOT_ALLOWED,
-  ],
-  [
-    'the confirmation screen was turned off',
-    () => featureOff('confirmation-screen'),
-    EMAIL_COPY_TURNED_OFF,
   ],
 ])('ends cancelled without sending when %s', async (_label, arrange, reason) => {
   arrange();

@@ -31,6 +31,7 @@ export const postSubmissionActionPluginDefinition: PostSubmissionActionPluginDef
     // Typed by the action's code, the job type whose result the package download serves.
     job: {
       pool: JobPool.heavy,
+      requiredFeatures: [Features.document_generation, Features.templates],
       // About an hour of retries at the default backoff, to ride out a document generation or
       // storage outage. A package within its limit builds in well under the timeout, so a timeout
       // is a stall, and the retries keep one from holding the heavy pool for long.
@@ -43,6 +44,7 @@ export const postSubmissionActionPluginDefinition: PostSubmissionActionPluginDef
       {
         name: POST_SUBMISSION_EMAIL_PACKAGE_EMAIL_STEP,
         pool: JobPool.light,
+        requiredFeatures: [Features.notifications],
         emails: { recipients: 'options' },
         // About an hour of retries at the default backoff, to ride out a provider outage.
         maxAttempts: 8,

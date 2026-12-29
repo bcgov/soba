@@ -63,7 +63,12 @@ const isJobsChange = (
  * its workspace is gone. Recipients are read when the job runs. Sends are attributed to whoever made
  * the change, or to whoever ran this job again.
  */
-export const runStatusEmailJob = async ({ job, signal, log }: JobContext): Promise<void> => {
+export const runStatusEmailJob = async ({
+  job,
+  checkFeatures,
+  signal,
+  log,
+}: JobContext): Promise<void> => {
   const { statusChangeId, options } = StatusEmailJobParamsSchema.parse(job.params);
   const change = await findStatusChangeForEmail(statusChangeId);
   if (!isJobsChange(change, job)) throw new JobCancelledError('The status change is gone');
@@ -81,7 +86,12 @@ export const runStatusEmailJob = async ({ job, signal, log }: JobContext): Promi
   const to = await recipientsFor(email, change, submission.formId);
   const comment = options.attachComment ? (change.comment ?? undefined) : undefined;
   await sendEachAddress(
-    { notifications: jobNotifications(job, () => Promise.resolve(job.run.queuedBy)), signal, log },
+    {
+      notifications: jobNotifications(job, () => Promise.resolve(job.run.queuedBy)),
+      checkFeatures,
+      signal,
+      log,
+    },
     to,
     renderStatusEmail(email, submission, change.submissionId, comment),
   );

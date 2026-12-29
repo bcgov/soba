@@ -102,6 +102,20 @@ describe('post-submission action plugins', () => {
     ).toBeUndefined();
   });
 
+  it('skips a plugin whose job or step does not name its features, or names one that does not exist', () => {
+    expect(findInstalledPostSubmissionAction('post-submission-test-no-features')).toBeUndefined();
+    expect(findInstalledPostSubmissionAction('post-submission-test-bad-features')).toBeUndefined();
+    expect(
+      findInstalledPostSubmissionAction('post-submission-test-steps-no-features'),
+    ).toBeUndefined();
+  });
+
+  it('skips a plugin whose own feature does not exist', () => {
+    expect(
+      findInstalledPostSubmissionAction('post-submission-test-bad-feature-code'),
+    ).toBeUndefined();
+  });
+
   it('installs one plugin per code when two folders share one', () => {
     expect(
       getPostSubmissionActionPluginDefinitions()

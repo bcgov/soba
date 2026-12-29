@@ -6,5 +6,5 @@ export const postSubmissionActionPluginDefinition = {
   metadata: { code: 'post-submission-test-no-run', name: 'Test, no run' },
   scopes: ['form'],
   optionsSchema: z.object({}),
-  job: { pool: 'light' },
+  job: { pool: 'light', requiredFeatures: [] },
 };
