@@ -1,5 +1,4 @@
 import { db } from '../../core/db/client';
-import { Features } from '../../core/db/codes';
 import { readJobOutputs, type JobOutputRow } from '../../core/db/repos/jobOutputRepo';
 import { extendJobResult } from '../../core/db/repos/jobRepo';
 import type {
@@ -16,28 +15,23 @@ import { JobCancelledError, JobFailedError } from '../../core/jobs/errors';
 import type { JobFacts } from '../../core/jobs/facts';
 import { resultFacts, type JobResultFacts } from '../../core/jobs/outputs';
 import { getJobSettings } from '../../core/jobs/settings';
-import { isFeatureAvailable } from '../../core/services/featureAvailabilityService';
 import { actionServices } from './actionServices';
 import type { ActionJobContext } from './notifications';
 import { ActionJobParamsSchema } from './params';
 import { findActionSettingRows, findLiveSubmission, SUBMISSION_GONE } from './repo';
-import { actionFeatureAvailable, isWorkspaceConfigurable } from './resolve';
+import { isWorkspaceConfigurable } from './resolve';
 import { effectiveAction, formActionScopes, rowsFor } from './rules';
 
-/** What an action job checks before it runs. */
+/** What an action job checks before it runs, its features aside: the runner checks those. */
 export interface ActionRunFacts {
-  postSubmissionAvailable: boolean;
   enabledHere: boolean;
-  featureAvailable: boolean;
   live: boolean;
   stillEnabled: boolean;
 }
 
 /** Why an action job should end cancelled instead of running; null to run it. */
 export const cancelReason = (facts: ActionRunFacts): string | null => {
-  if (!facts.postSubmissionAvailable) return 'Post-submission is not available for the form';
   if (!facts.enabledHere) return 'The action is not enabled in this environment';
-  if (!facts.featureAvailable) return "The action's feature is not available for the form";
   if (!facts.live) return SUBMISSION_GONE;
   if (!facts.stillEnabled) return 'The action was turned off';
   return null;
@@ -47,26 +41,20 @@ const runFacts = async (
   plugin: PostSubmissionActionPluginDefinition,
   job: JobFacts,
 ): Promise<{ facts: ActionRunFacts; submission: PostSubmissionActionSubmission | null }> => {
-  const scope = { workspaceId: job.workspaceId, formId: job.formId ?? undefined };
-  const [postSubmissionAvailable, featureAvailable, workspaceConfigurable, submission, rows] =
-    await Promise.all([
-      isFeatureAvailable(Features.post_submission, scope),
-      actionFeatureAvailable(plugin, scope),
-      isWorkspaceConfigurable(plugin, job.workspaceId),
-      job.submissionId === null
-        ? Promise.resolve(null)
-        : findLiveSubmission(db, { workspaceId: job.workspaceId, submissionId: job.submissionId }),
-      job.formId === null
-        ? Promise.resolve([])
-        : findActionSettingRows(db, job.workspaceId, job.formId),
-    ]);
+  const [workspaceConfigurable, submission, rows] = await Promise.all([
+    isWorkspaceConfigurable(plugin, job.workspaceId),
+    job.submissionId === null
+      ? Promise.resolve(null)
+      : findLiveSubmission(db, { workspaceId: job.workspaceId, submissionId: job.submissionId }),
+    job.formId === null
+      ? Promise.resolve([])
+      : findActionSettingRows(db, job.workspaceId, job.formId),
+  ]);
   const { workspaceRow, formRow } = rowsFor(rows, plugin.code);
   const scopes = formActionScopes(plugin.scopes, workspaceConfigurable);
   return {
     facts: {
-      postSubmissionAvailable,
       enabledHere: getEnabledPostSubmissionActionCodes().includes(plugin.code),
-      featureAvailable,
       live: submission !== null,
       stillEnabled: effectiveAction(workspaceRow, formRow, scopes).values.enabled,
     },
@@ -136,11 +124,12 @@ export interface ActionStepInput extends ActionJobContext {
 /**
  * Run one step of an action for its job: the start check, then the step before and its result when
  * `before` is set, then the step with the options recorded when the submission was received.
- * Returns once the step is done. Throws `JobCancelledError` when the feature or the action was turned
- * off or the submission is gone, which is how a queued action is stopped; what the step throws
- * passes through. It reads the submission, the settings and the step before itself and builds the
- * step's services; the result store, progress, feature check, signal and log come from the caller,
- * so code other than the job runner can run a step for its job.
+ * Returns once the step is done. Throws `JobCancelledError` when the action was turned off or the
+ * submission is gone, which is how a queued action is stopped; what the step throws passes through.
+ * The caller checks the step's features before it calls this. It reads the submission, the settings
+ * and the step before itself and builds the step's services; the result store, progress, feature
+ * check, signal and log come from the caller, so code other than the job runner can run a step for
+ * its job.
  */
 export const runActionStep = async (
   plugin: PostSubmissionActionPluginDefinition,

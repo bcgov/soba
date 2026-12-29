@@ -6,7 +6,6 @@ import { hasAllPermissions, SUBMISSION_EXPORT_LAYOUTS } from '@soba/lib';
 import { env, JobPool } from '../../core/config/env';
 import { quietDb } from '../../core/db/client';
 import { Features, JobType, Permissions, SubmissionExportAuditAction } from '../../core/db/codes';
-import { isFeatureEnabledCached } from '../../core/db/repos/featureRepo';
 import { resolveFormPermissions } from '../../core/db/repos/formAccessRepo';
 import { getLiveForm, insertExportAudit } from '../../core/db/repos/submissionExportRepo';
 import { cleanFileName } from '../../core/fileNames';
@@ -25,11 +24,10 @@ export const SUBMISSION_EXPORT_MAX_ATTEMPTS = 3;
 
 /**
  * Recorded as the job's error. The export routes read lost access and the size limit
- * (`EXPORT_TOO_LARGE`) as why the export ended; anything else, the feature turned off included,
- * reads as an error.
+ * (`EXPORT_TOO_LARGE`) as why the export ended; anything else, a feature turned off included, reads
+ * as an error.
  */
 export const EXPORT_ACCESS_LOST = "The export's starter can no longer read the form's submissions";
-export const EXPORT_TURNED_OFF = 'Submission export is turned off';
 
 const PAGE_SIZE = 100;
 
@@ -73,14 +71,11 @@ const starterStillReads = async (job: JobContext['job']): Promise<string | null>
 };
 
 /**
- * The form's name, when exports are on and the starter may still read its submissions; otherwise
- * the export ends cancelled. Checked before reading and again before the file is stored, as a run
- * can take long enough for either to change.
+ * The form's name, when the starter may still read its submissions; otherwise the export ends
+ * cancelled. Checked before reading and again before the file is stored, as a run can take long
+ * enough for that to change.
  */
 const stillAllowed = async (job: JobContext['job']): Promise<string> => {
-  if (!(await isFeatureEnabledCached(Features.submission_export, Date.now()))) {
-    throw new JobCancelledError(EXPORT_TURNED_OFF);
-  }
   const formName = await starterStillReads(job);
   if (formName === null) throw new JobCancelledError(EXPORT_ACCESS_LOST);
   return formName;
