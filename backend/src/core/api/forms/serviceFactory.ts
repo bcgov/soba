@@ -80,7 +80,6 @@ interface UpdateFormInput {
   description?: string | null;
   org?: string;
   useCase?: string;
-  status?: string;
 }
 
 const toFormDto = (item: FormRecord) => ({
@@ -193,7 +192,6 @@ export function createFormsApiService(
         description: input.description,
         org: input.org,
         useCase: input.useCase,
-        status: input.status,
       });
       return row ? toFormDto(row) : null;
     },

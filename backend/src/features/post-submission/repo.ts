@@ -1,6 +1,7 @@
-import { and, eq, isNull, ne, or, type SQL } from 'drizzle-orm';
+import { and, eq, isNull, or, type SQL } from 'drizzle-orm';
 import { db, type DbOrTx } from '../../core/db/client';
-import { FormStatus, WorkspaceStatus } from '../../core/db/codes';
+import { WorkspaceStatus } from '../../core/db/codes';
+import { liveForm } from '../../core/db/repos/liveRows';
 import {
   saveSettingsRow,
   type SettingsSaveActor,
@@ -100,8 +101,7 @@ export const SUBMISSION_GONE = 'The submission, its form or its workspace is gon
 
 /**
  * The submission an action runs for, while its actions may still run: the submission is not
- * deleted, its form is not deleted (an archived form still runs them), and its workspace is active.
- * Null otherwise.
+ * deleted, its form is not deleted, and its workspace is active. Null otherwise.
  */
 export const findLiveSubmission = async (
   executor: DbOrTx,
@@ -125,8 +125,7 @@ export const findLiveSubmission = async (
         eq(submissions.id, scope.submissionId),
         eq(submissions.workspaceId, scope.workspaceId),
         isNull(submissions.deletedAt),
-        isNull(forms.deletedAt),
-        ne(forms.status, FormStatus.deleted),
+        liveForm,
         eq(workspaces.status, WorkspaceStatus.active),
       ),
     )

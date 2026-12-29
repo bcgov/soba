@@ -97,7 +97,6 @@ interface UpdateInput {
   description?: string | null;
   org?: string;
   useCase?: string;
-  status?: string;
 }
 
 export class FormService {

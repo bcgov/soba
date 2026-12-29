@@ -36,7 +36,6 @@ export const CreateFormBodySchema = z
 export const UpdateFormBodySchema = z.object({
   name: z.string().trim().min(1).optional(),
   description: z.string().nullable().optional(),
-  status: z.string().trim().min(1).optional(),
   org: z.string().trim().min(1).optional(),
   useCase: z.string().trim().min(1).optional(),
 });
