@@ -19,9 +19,10 @@ import {
 } from '../db/repos/formVersionRepo';
 import { getFormById, getFormEngineCodeForForm } from '../db/repos/formRepo';
 import { copyDocumentTemplates } from '../db/repos/documentTemplateRepo';
+import { settleEngineWriteIntent } from '../db/repos/engineWriteIntentRepo';
 import type { FormAccessGrant } from '../db/repos/formAccessRepo';
 import { db, type DbOrTx } from '../db/client';
-import { FormVersionState } from '../db/codes';
+import { EngineWriteKind, FormVersionState } from '../db/codes';
 import { hasPgCode, isUniqueViolationOn, PG_UNIQUE_VIOLATION } from '../db/pgError';
 import { FORM_VERSION_ONE_PUBLISHED_UNIQUE, FORM_VERSION_PKEY } from '../db/schema';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
@@ -243,6 +244,7 @@ export class FormVersionService {
           tx,
         );
         if (source) await copyDocumentTemplates(tx, source.id, draft.id, input.actorId);
+        await settleEngineWriteIntent(tx, EngineWriteKind.schema, draft.id);
         return draft;
       });
       return { version, created: true };
@@ -416,13 +418,12 @@ export class FormVersionService {
       assertSchemaWritable(locked);
       assertSchemaBase(locked, input.baseRevisionNo);
 
-      const engineCode = await getFormEngineCodeForForm(input.workspaceId, locked.formId);
-      if (!engineCode) {
+      const form = await getFormById(input.workspaceId, locked.formId, tx);
+      if (!form?.formEngineCode) {
         throw new ValidationError('Form has no form engine configured');
       }
       // Resolved before the claim, so an engine that cannot write schemas claims nothing.
-      const upsertSchema = schemaWriterFor(engineCode);
-      const form = await getFormById(input.workspaceId, locked.formId);
+      const upsertSchema = schemaWriterFor(form.formEngineCode);
 
       const claimed = await updateFormVersionDraft(
         input.workspaceId,
@@ -434,7 +435,7 @@ export class FormVersionService {
       if (!claimed) throw new NotFoundError(FORM_VERSION_NOT_FOUND);
       return {
         upsertSchema,
-        title: form?.name,
+        title: form.name,
         engineRef: locked.engineSchemaRef ?? undefined,
         claimedAt: claimed.updatedAt,
         version: locked,

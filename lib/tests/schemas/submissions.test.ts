@@ -49,6 +49,12 @@ describe('SubmissionDataBodySchema', () => {
     ).toBe(true);
   });
 
+  // The form engine keeps the id as sent, and the sweep looks for it as Postgres spells it.
+  it('lower-cases the revision id', () => {
+    const body = { data: {}, revisionId: revisionId.toUpperCase(), baseRevisionId };
+    expect(SubmissionDataBodySchema.parse(body)).toEqual({ data: {}, revisionId, baseRevisionId });
+  });
+
   it('rejects a revision id that is not v7', () => {
     const v4 = '3b241101-e2bb-4255-8caf-4136c566a962';
     expect(

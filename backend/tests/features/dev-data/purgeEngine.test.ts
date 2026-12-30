@@ -41,7 +41,7 @@ describe('form engine delete methods survive how purge calls them', () => {
       });
 
       const adapter = new FormioEngineAdapter(config as unknown as PluginConfigReader);
-      const detached = adapter[method] as (...args: string[]) => Promise<void>;
+      const detached = adapter[method] as unknown as (...args: string[]) => Promise<void>;
 
       await expect(detached('form-1', 'sub-1')).rejects.toThrow(TypeError);
     },

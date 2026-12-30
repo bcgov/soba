@@ -1,5 +1,7 @@
 import { createFormEngineAdapter } from '../integrations/form-engine/FormEngineRegistry';
 import type { UpsertSchemaInput } from '../integrations/form-engine/FormEngineAdapter';
+import { EngineWriteKind } from '../db/codes';
+import { recordEngineWriteIntent } from '../db/repos/engineWriteIntentRepo';
 import { ValidationError } from '../errors';
 import { log } from '../logging';
 import { schemaHashOf } from './schemaHash';
@@ -16,18 +18,22 @@ export const schemaWriterFor = (engineCode: string): SchemaWriter => {
 };
 
 /**
- * Writes a form version's schema to its form engine document, keyed by the version id, and returns
- * the document's ref. Writing the same version again updates the same document.
+ * Writes a new form version's schema to its form engine document, keyed by the version id, and
+ * returns the document's ref. Writing the same version again updates the same document. The write's
+ * intent is committed first; the transaction that inserts the version settles it.
  */
 export const writeEngineSchema = async (
   input: UpsertSchemaInput & { engineCode: string },
 ): Promise<string> => {
-  const { engineRef } = await schemaWriterFor(input.engineCode)({
-    formVersionId: input.formVersionId,
-    workspaceId: input.workspaceId,
-    schema: input.schema,
-    title: input.title,
+  const { engineCode, formVersionId, workspaceId, schema, title } = input;
+  const upsertSchema = schemaWriterFor(engineCode);
+  await recordEngineWriteIntent({
+    kind: EngineWriteKind.schema,
+    engineCode,
+    workspaceId,
+    formVersionId,
   });
+  const { engineRef } = await upsertSchema({ formVersionId, workspaceId, schema, title });
   return engineRef;
 };
 

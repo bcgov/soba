@@ -303,6 +303,29 @@ export function resolveJobSettings(source: EnvSource): JobSettings {
   };
 }
 
+export interface FormEngineSweepSettings {
+  /** Time between sweeps; 0 pauses them. */
+  intervalMs: number;
+  /** How old the latest write of an intent must be before the sweep takes it. */
+  graceMs: number;
+  /** Intents taken per sweep. */
+  batch: number;
+}
+
+/** Longer than any write runs: the sweep deletes the document of a write still in flight. */
+const MIN_SWEEP_GRACE_MS = 900_000;
+
+/** Form engine sweep settings from `source`. A set value that is not valid stops startup. */
+export function resolveFormEngineSweepSettings(source: EnvSource): FormEngineSweepSettings {
+  return {
+    intervalMs: wholeNumberSetting(source, 'FORM_ENGINE_SWEEP_INTERVAL_MS', 300_000, { min: 0 }),
+    graceMs: wholeNumberSetting(source, 'FORM_ENGINE_SWEEP_GRACE_MS', 3_600_000, {
+      min: MIN_SWEEP_GRACE_MS,
+    }),
+    batch: wholeNumberSetting(source, 'FORM_ENGINE_SWEEP_BATCH', 50),
+  };
+}
+
 export interface ShutdownSettings {
   /** How long SIGTERM keeps serving while routing moves off the pod; 0 stops serving at once. */
   delayMs: number;
@@ -452,6 +475,7 @@ export function createEnvReader(source: EnvSource) {
     getTemporalWorkerHealthPort: () =>
       getNumberEnvFrom(source, 'TEMPORAL_WORKER_HEALTH_PORT') ?? 9090,
     getJobSettings: () => resolveJobSettings(source),
+    getFormEngineSweepSettings: () => resolveFormEngineSweepSettings(source),
     getShutdownSettings: () => resolveShutdownSettings(source),
     getNotificationSettings: () => resolveNotificationSettings(source),
   };
@@ -620,6 +644,7 @@ export const env = {
   getSubmissionExportActiveLimit: () =>
     wholeNumberSetting(process.env, 'SUBMISSION_EXPORT_ACTIVE_LIMIT', 2),
   getJobSettings: () => resolveJobSettings(process.env),
+  getFormEngineSweepSettings: () => resolveFormEngineSweepSettings(process.env),
   getShutdownSettings: () => resolveShutdownSettings(process.env),
   getNotificationSettings: () => resolveNotificationSettings(process.env),
 };

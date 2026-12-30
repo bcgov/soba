@@ -278,8 +278,9 @@ describe('FormioEngineAdapter schema methods', () => {
     const client = makeClient();
     mockedGetClient.mockResolvedValue(client);
     const adapter = new FormioEngineAdapter(makeConfig());
-    await adapter.deleteSchema('ref2');
-    expect(client.deleteForm).toHaveBeenCalledWith('ref2');
+    const { signal } = new AbortController();
+    await adapter.deleteSchema('ref2', signal);
+    expect(client.deleteForm).toHaveBeenCalledWith('ref2', signal);
   });
 
   it('readSchema throws when no admin client is available', async () => {
