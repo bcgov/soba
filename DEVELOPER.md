@@ -84,6 +84,7 @@ The repo is a **[pnpm](https://pnpm.io) workspace** (faster installs, shared sto
 | `pnpm test:frontend` / `pnpm test:backend`         | Test one app                                                    |
 | `pnpm test:lib`                                    | Test the shared lib                                             |
 | `pnpm test:gateway`                                | Test the APS gateway config scripts                             |
+| `pnpm test:formio-purge`                           | Test the chart's Form.io purge against a MongoDB it starts; needs Docker and Helm, so `pnpm test` leaves it out |
 | `pnpm lint`                                        | Lint lib, frontend and backend                                  |
 | `pnpm lint:fix`                                    | Lint with auto-fix, all three                                   |
 | `pnpm db:migrate`                                  | Run pending DB migrations (backend)                             |

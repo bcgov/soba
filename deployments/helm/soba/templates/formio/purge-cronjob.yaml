@@ -1,0 +1,67 @@
+{{- if include "soba.formioPurgeEnabled" . }}
+{{- $name := printf "%s-formio-purge" (include "soba.fullname" .) }}
+{{- $afterDays := include "soba.wholeNumberSetting" (dict "key" "formio.purge.afterDays" "value" .Values.formio.purge.afterDays "max" 9999) }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "soba.labels" (dict "root" . "component" "formio-purge") | nindent 4 }}
+spec:
+  schedule: {{ required "formio.purge.schedule is required" .Values.formio.purge.schedule | quote }}
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  # A run that could not start on time still starts within the hour.
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        {{- include "soba.selectorLabels" (dict "root" . "component" "formio-purge") | nindent 8 }}
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            {{- include "soba.selectorLabels" (dict "root" . "component" "formio-purge") | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          containers:
+            - name: purge
+              image: "{{ .Values.formio.image.repository }}:{{ .Values.formio.image.tag }}"
+              imagePullPolicy: {{ .Values.formio.image.pullPolicy }}
+              command: ["node", "/app/formio-purge.cjs"]
+              env:
+                {{- include "soba.mongodbEnv" . | nindent 16 }}
+                - name: FORMIO_PURGE_AFTER_DAYS
+                  value: {{ required "formio.purge.afterDays is required" $afterDays }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                # In /app, so that the script finds Form.io's MongoDB driver.
+                - name: script
+                  mountPath: /app/formio-purge.cjs
+                  subPath: formio-purge.cjs
+                  readOnly: true
+                - name: mongodb-password
+                  mountPath: /var/run/secrets/soba/mongodb
+                  readOnly: true
+              resources:
+                {{- toYaml .Values.formio.purge.resources | nindent 16 }}
+          volumes:
+            - name: script
+              configMap:
+                name: {{ $name }}
+            - name: mongodb-password
+              secret:
+                secretName: {{ .Values.mongodb.external.authSecretName | quote }}
+                items:
+                  - key: mongodb-passwords
+                    path: password
+{{- end }}

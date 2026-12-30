@@ -1,0 +1,11 @@
+{{- if include "soba.formioPurgeEnabled" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "soba.fullname" . }}-formio-purge
+  labels:
+    {{- include "soba.labels" (dict "root" . "component" "formio-purge") | nindent 4 }}
+data:
+  formio-purge.cjs: |
+    {{- required "files/formio-purge.cjs is missing" (.Files.Get "files/formio-purge.cjs") | nindent 4 }}
+{{- end }}
