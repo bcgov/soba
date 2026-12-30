@@ -1,3 +1,4 @@
+import type { TurnstileProof } from '../db/repos/turnstileSpentTokenRepo';
 import {
   SUBMISSION_IN_PROGRESS_STATES,
   ApiErrorCodes,
@@ -70,6 +71,7 @@ interface RecordedWrite {
 }
 
 interface CreateInput {
+  turnstileProof?: TurnstileProof;
   /** Client-minted uuidv7 that becomes the submission id. */
   id: string;
   workspaceId: string;

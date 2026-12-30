@@ -24,6 +24,7 @@ afterAll(restoreAppTestEnvironment);
 /** Features a service checks itself, each with the file that checks it. */
 const CHECKED_IN_A_SERVICE: Partial<Record<FeatureCode, string>> = {
   [Features.antivirus]: 'core/services/scanUpload.ts',
+  [Features.turnstile]: 'features/turnstile/policy.ts',
   [Features.notifications]: 'features/notifications/service.ts',
   [Features.dev_data]: 'features/dev-data/guard.ts',
 };

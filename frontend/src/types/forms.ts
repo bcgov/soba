@@ -22,6 +22,7 @@ export type {
   SubmitFillBundle,
   SubmitFormVersionSchemaResponse,
   SubmissionDataDocument,
+  SubmitFormResponse,
   SubmitterForm,
 } from '@soba/lib';
 

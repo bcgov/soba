@@ -12,6 +12,8 @@ import { canSaveSubmissionDraft, canStartSubmission } from '@/src/shared/util/pe
 import { useBcgovFileOption } from '@/src/features/formio-v5/useBcgovFileOption';
 import { useMountedLoad, type MountedLoad } from '@/src/features/formio-v5/fillMount';
 import { useFillSession } from '@/src/features/formio-v5/data/useFillSession';
+import { useTurnstile } from '../turnstile/useTurnstile';
+import { TurnstileChallenge } from '../turnstile/TurnstileChallenge';
 import { useSubmissionOpener } from '@/src/features/formio-v5/data/useSubmissionOpener';
 import {
   useSubmitForm,
@@ -88,7 +90,6 @@ function NewSubmissionFill({ formId, labels }: Readonly<{ formId: string; labels
   const files = useBcgovFileOption();
   const [submissionId] = useState(() => uuidv7());
   const [moved, setMoved] = useState<MovedTo | null>(null);
-  const opener = useSubmissionOpener(formId, submissionId, session.signedIn);
 
   const version = moved?.version ?? published.data;
   const startPath = `/${locale}/form/${formId}`;
@@ -101,22 +102,6 @@ function NewSubmissionFill({ formId, labels }: Readonly<{ formId: string; labels
       onScreen.current = false;
     };
   }, []);
-
-  const open = useCallback(async () => {
-    if (!version) throw new Error('No form version to open the submission on');
-    const opened = await opener.open({
-      formVersionId: version.formVersionId,
-      schemaHash: version.schemaHash,
-    });
-    // The submission exists now, so a refresh lands on its fill page, not on a new submission.
-    // Only while this page is on screen at its start address, so an open that lands after the filler
-    // left keeps the address they went to. One that lands while a navigation is still loading, before
-    // the address changes, cancels that navigation and the filler stays here.
-    if (onScreen.current && decodedPath(globalThis.location.pathname) === withBasePath(startPath)) {
-      globalThis.history.replaceState(null, '', withBasePath(fillPath));
-    }
-    return opened;
-  }, [opener, version, startPath, fillPath]);
 
   // History can show this page at an address that is not its own: Back to an opened submission's
   // address restores the page that address was made from. The server routes such an address. Once
@@ -175,6 +160,32 @@ function NewSubmissionFill({ formId, labels }: Readonly<{ formId: string; labels
   }
   const mounted = useMountedLoad(live, loadId);
 
+  // Once the submission exists, stop background challenges even if the form stays open.
+  const [hasOpened, setHasOpened] = useState(false);
+  const turnstile = useTurnstile(
+    mounted && !leaving && !hasOpened ? (form.data?.turnstile?.siteKey ?? null) : null,
+    formId,
+    locale,
+  );
+  const opener = useSubmissionOpener(formId, submissionId, session.signedIn, turnstile.takeToken);
+
+  const open = useCallback(async () => {
+    if (!version) throw new Error('No form version to open the submission on');
+    const opened = await opener.open({
+      formVersionId: version.formVersionId,
+      schemaHash: version.schemaHash,
+    });
+    setHasOpened(true);
+    // The submission exists now, so a refresh lands on its fill page, not on a new submission.
+    // Only while this page is on screen at its start address, so an open that lands after the filler
+    // left keeps the address they went to. One that lands while a navigation is still loading, before
+    // the address changes, cancels that navigation and the filler stays here.
+    if (onScreen.current && decodedPath(globalThis.location.pathname) === withBasePath(startPath)) {
+      globalThis.history.replaceState(null, '', withBasePath(fillPath));
+    }
+    return opened;
+  }, [opener, version, startPath, fillPath]);
+
   const mountedWrite = mounted?.canWrite ?? false;
   const mountedDraft = mounted?.canSaveDraft ?? false;
   const moveTo = useCallback(
@@ -196,24 +207,29 @@ function NewSubmissionFill({ formId, labels }: Readonly<{ formId: string; labels
 
   const { canWrite, canSaveDraft } = mounted;
   return (
-    <SubmissionFillForm
-      // A wider decision mounts a new form; it can only open the form up, so no typed answers are lost.
-      key={`${mounted.loadId}:${canWrite}:${canSaveDraft}`}
-      submissionId={submissionId}
-      submissionPath={`/${locale}/submission/${submissionId}`}
-      view={{
-        snapshot: mounted.bundle,
-        canWrite,
-        canSaveDraft,
-        fileOption: files.option,
-        signedIn: session.signedIn,
-        // Taken when the form mounts, so it keeps the version the form shows.
-        open,
-      }}
-      labels={labels}
-      onReload={reload}
-      onFormUpdated={moveTo}
-    />
+    <>
+      <TurnstileChallenge {...turnstile} />
+      {(!turnstile.required || turnstile.verified) && (
+        <SubmissionFillForm
+          // A wider decision mounts a new form; it can only open the form up, so no typed answers are lost.
+          key={`${mounted.loadId}:${canWrite}:${canSaveDraft}`}
+          submissionId={submissionId}
+          submissionPath={`/${locale}/submission/${submissionId}`}
+          view={{
+            snapshot: mounted.bundle,
+            canWrite,
+            canSaveDraft,
+            fileOption: files.option,
+            signedIn: session.signedIn,
+            // Taken when the form mounts, so it keeps the version the form shows.
+            open,
+          }}
+          labels={labels}
+          onReload={reload}
+          onFormUpdated={moveTo}
+        />
+      )}
+    </>
   );
 }
 

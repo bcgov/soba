@@ -126,7 +126,8 @@ export type SubmissionChangeStatusCode =
 /**
  * Why an API request failed; an error response carries it as `code`. A `*_denied` refusal and
  * `sign_in_required` are 401 for an anonymous caller and 403 otherwise; `drafts_*`,
- * `status_updates_disabled`, `revise_disabled` and `email_copy_disabled` are 403; `status_changed`,
+ * `status_updates_disabled`, `revise_disabled`, `email_copy_disabled`,
+ * `turnstile_required` and `turnstile_failed` are 403; `status_changed`,
  * `status_move_not_allowed`, `revision_needs_submitter`, `data_changed`, `schema_changed`,
  * `*_closed`, `*_taken`, `version_not_published`, `already_exists`, `member_exists`,
  * `member_inactive`, `member_protected`, `role_in_use`, `last_form_admin`, `last_owner` and
@@ -148,6 +149,9 @@ export const ApiErrorCodes = {
   drafts_disabled: 'drafts_disabled',
   drafts_public: 'drafts_public',
   submission_closed: 'submission_closed',
+  turnstile_required: 'turnstile_required',
+  turnstile_failed: 'turnstile_failed',
+  turnstile_unavailable: 'turnstile_unavailable',
   upload_closed: 'upload_closed',
   delete_closed: 'delete_closed',
   revise_closed: 'revise_closed',

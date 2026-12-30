@@ -41,3 +41,13 @@ if (!('ResizeObserver' in globalThis)) {
 afterEach(() => {
   cleanup();
 });
+
+// jsdom lacks the native dialog methods. Reflect their visibility through the open attribute.
+if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+}

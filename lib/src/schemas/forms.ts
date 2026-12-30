@@ -171,6 +171,13 @@ export const SubmitterFormSchema = z
   })
   .extend(SubmitterFormFactsSchema.shape);
 
+export const SubmitFormTurnstileSchema = z.object({ siteKey: z.string() }).nullable();
+export const SubmitFormResponseSchema = SubmitterFormSchema.extend({
+  // Present when this caller must pass a Turnstile challenge before opening a submission.
+  turnstile: SubmitFormTurnstileSchema,
+});
+export type SubmitFormResponse = z.infer<typeof SubmitFormResponseSchema>;
+
 /** A form the caller holds a submit role on, or has a draft or submitted submission on. */
 export const MyFormListItemSchema = SubmitterFormSchema;
 

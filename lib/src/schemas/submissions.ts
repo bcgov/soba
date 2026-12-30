@@ -11,6 +11,7 @@ import {
 
 // Ids are lower-cased as Postgres stores them, so a retry spelled in another case still matches.
 export const OpenSubmissionBodySchema = z.object({
+  turnstileToken: z.string().min(1).max(2048).optional(),
   // v7 only: the client mints this id, and it is the submission's identity.
   id: z.uuidv7().toLowerCase(),
   formId: z.string().min(1).toLowerCase(),

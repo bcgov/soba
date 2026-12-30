@@ -1,3 +1,4 @@
+import { requireTurnstile } from '../../../features/turnstile';
 import express from 'express';
 import { validateRequest } from '../shared/validation';
 import { sortLocale } from '../../middleware/sortLocale';
@@ -62,6 +63,7 @@ router.post(
   replayRecordedOpen,
   loadSubmitterForm,
   requireSubmissionStart,
+  requireTurnstile,
   openSubmission,
 );
 router.post(

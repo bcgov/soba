@@ -853,6 +853,11 @@
     "updateError": "Failed to update this person's groups on this form."
   },
   "submission": {
+    "turnstile": {
+      "title": "Security verification",
+      "error": "The verification could not load. Check your connection and try again.",
+      "retry": "Try again"
+    },
     "success": {
       "pageTitle": "Submission Confirmation",
       "message": "Your form has been submitted successfully.",
@@ -1116,6 +1121,9 @@
     "drafts_disabled": "Drafts are not turned on for this form.",
     "drafts_public": "Drafts cannot be saved on a public form.",
     "submission_closed": "This submission has already been submitted and can no longer be changed.",
+    "turnstile_required": "Please complete the verification, then try again.",
+    "turnstile_failed": "We could not verify that you are not a bot. Please try again.",
+    "turnstile_unavailable": "Verification is not available right now, so your submission could not start. Please try again later.",
     "upload_closed": "Files can no longer be added to this submission.",
     "delete_closed": "This draft has been submitted and can no longer be deleted.",
     "not_published": "This form is not accepting submissions.",

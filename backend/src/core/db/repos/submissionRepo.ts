@@ -1,3 +1,4 @@
+import { spendTurnstileToken, type TurnstileProof } from './turnstileSpentTokenRepo';
 import {
   and,
   count,
@@ -96,6 +97,7 @@ export type LabelledSubmissionRecord = SubmissionRecord &
   Pick<SubmissionDetailRow, 'form' | 'formVersion'>;
 
 interface CreateSubmissionInput {
+  turnstileProof?: TurnstileProof;
   /** Client-minted uuidv7; the submission's primary key (no longer server-generated). */
   id: string;
   workspaceId: string;
@@ -289,6 +291,7 @@ export const openSubmission = (input: CreateSubmissionInput): Promise<OpenSubmis
       .returning();
 
     if (created) {
+      if (input.turnstileProof) await spendTurnstileToken(tx, input.turnstileProof);
       const revisionId = uuidv7();
       await tx.insert(submissionRevisions).values({
         id: revisionId,

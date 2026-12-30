@@ -103,3 +103,33 @@ export async function createForm({ page, title }: { page: Page; title: string })
 
   return WORKSPACE_NAME;
 }
+
+export async function openAudienceSettings(page: Page) {
+  const settings = dictionaries.form.settings;
+  await page.getByTestId('settings-tab').click();
+  const drawer = page.getByTestId('accordion-form-audience');
+  const toggle = drawer.getByRole('button', { name: settings.audienceDrawerLabel, exact: true });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  const inherit = drawer.getByRole('checkbox', { name: settings.inheritWorkspaceLabel });
+  const loadError = drawer.getByTestId('form-settings-audience-error');
+  await expect(inherit.and(drawer.locator(':enabled')).or(loadError)).toHaveCount(1, {
+    timeout: 30_000,
+  });
+  if (await loadError.isVisible()) {
+    throw new Error('Could not load audience settings: ' + (await loadError.innerText()));
+  }
+  await expect(inherit).toBeEnabled();
+  return { drawer, inherit };
+}
+
+export async function publishAndGetShareUrl(page: Page): Promise<string> {
+  await page.getByTestId('designer-tab').click();
+  await page.getByRole('button', { name: dictionaries.form.publish, exact: true }).click();
+  await expect(page.getByText(dictionaries.form.published, { exact: true })).toBeVisible();
+  await expect(page.getByTestId('page-notice-published-version')).toBeVisible();
+
+  await page.getByTestId('share-tab').click();
+  const shareLink = page.getByTestId('share-tab-form-link');
+  await expect(shareLink).toHaveAttribute('href', /\/form\/[^/]+$/);
+  return new URL((await shareLink.innerText()).trim(), page.url()).href;
+}

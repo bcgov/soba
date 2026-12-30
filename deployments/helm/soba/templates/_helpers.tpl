@@ -153,17 +153,11 @@ Usage: {{ include "soba.frontendAppUrlFor" (dict "root" $root "name" "forms") }}
 {{- printf "https://%s%s" (include "soba.frontendHost" .root) (include "soba.frontendRoutePathFor" (dict "root" .root "name" .name)) -}}
 {{- end }}
 
-{{/*
-Comma-separated https:// origins the frontend apps are served from: their own host plus every
-frontend.externalHosts entry. Feeds the backend CORS allowlist.
-*/}}
-{{- define "soba.frontendOrigins" -}}
-{{- $origins := list (printf "https://%s" (include "soba.frontendHost" .)) -}}
-{{- range .Values.frontend.externalHosts }}
-{{- $origins = append $origins (printf "https://%s" .) -}}
-{{- end }}
-{{- join "," $origins -}}
-{{- end }}
+{{- define "soba.turnstileVaultSecret" -}}
+{{- if and (eq .Values.backend.features.turnstile "enabled") (not .Values.backend.turnstile.testKeys) -}}
+true
+{{- end -}}
+{{- end -}}
 
 {{/*
 Backend public URL host (browser and NEXT_PUBLIC_SOBA_API_BASE_URL).

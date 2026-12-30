@@ -1,4 +1,3 @@
-import { Response } from 'express';
 import { z } from 'zod';
 import {
   ApiErrorCodes,
@@ -7,6 +6,7 @@ import {
   type MySubmissionRole,
   type ReviseSubmissionBody,
   type SubmitFillBundle,
+  type SubmitFormResponse,
   type SubmitFormVersionSchemaResponse,
 } from '@soba/lib';
 import { asyncHandler } from '../shared/asyncHandler';
@@ -21,7 +21,9 @@ import { submissionReviewService } from '../submissions/reviewService';
 import { workspacesApiService } from '../workspaces/service';
 import { isEmailCopyAvailable } from '../../../features/submitter-email-copy/availability';
 import { isConfirmationScreenAvailable } from '../../../features/form-settings/confirmation/availability';
-import type { Request, RequestHandler } from 'express';
+import type { Request, Response } from 'express';
+import { isTurnstileRequired } from '../../../features/turnstile';
+import { env } from '../../config/env';
 import { ListMyFormsQuerySchema, ListMySubmissionsQuerySchema } from './schema';
 
 type ListMySubmissionsQuery = z.infer<typeof ListMySubmissionsQuerySchema>;
@@ -135,9 +137,16 @@ export const getSubmitFillBundle = asyncHandler(async (req: Request, res: Respon
 });
 
 /** The form with its facts for the caller. Runs after requireSubmissionStart. */
-export const getSubmitForm: RequestHandler = (req, res) => {
-  res.json(toSubmitterFormDto(loadedForm(req)));
-};
+export const getSubmitForm = asyncHandler(async (req: Request, res: Response) => {
+  const form = loadedForm(req);
+  const required = await isTurnstileRequired(resolveCaller(req), form);
+  const siteKey = env.getTurnstileSettings().siteKey;
+  const body: SubmitFormResponse = {
+    ...toSubmitterFormDto(form),
+    turnstile: required && siteKey ? { siteKey } : null,
+  };
+  res.json(body);
+});
 
 /** The published version's schema to start from. Runs after requireVersionSchemaRead. */
 export const getSubmitFormVersionSchema = asyncHandler(async (req: Request, res: Response) => {
