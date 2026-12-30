@@ -149,6 +149,33 @@ describe('a write whose rows were not committed', () => {
     expect(intents()).toEqual([]);
   });
 
+  it('has its answers deleted when another submission committed its revision id', async () => {
+    await seedSubmission('draft');
+    await new FormService().create({ ...formInput, id: 'f2', versionId: 'v2', name: 'Other' });
+    const first = store.submissions.get('s1')!;
+    store.submissions.set('s2', { ...first, id: 's2', formId: 'f2', formVersionId: 'v2' });
+    // The other write starts and commits after this one's checks, before this one's intent.
+    const record = store.intentRepo.recordEngineWriteIntent;
+    jest
+      .spyOn(store.intentRepo, 'recordEngineWriteIntent')
+      .mockImplementationOnce(async (write) => {
+        await submissions.save(answers);
+        return record(write);
+      });
+    await expect(submissions.save({ ...answers, submissionId: 's2' })).rejects.toMatchObject({
+      code: 'revision_id_taken',
+    });
+    expect(engine.submissions.size).toBe(2);
+
+    await sweepLater();
+
+    expect([...engine.submissions.keys()]).toEqual([
+      store.revisions.get('r1')?.afterEngineSubmissionRef,
+    ]);
+    expect(intents()).toEqual([]);
+    expect(log.error).not.toHaveBeenCalled();
+  });
+
   it('is left alone within the grace period', async () => {
     await failCommit(createForm);
     store.age(settings.graceMs - 60_000);

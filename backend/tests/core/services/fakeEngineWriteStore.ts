@@ -98,6 +98,8 @@ export class FakeEngineWriteStore {
       const id = intentId(write.kind, key);
       await this.locked.get(id);
       const recorded = this.intents.get(id);
+      const submissionId = write.kind === 'submission' ? write.submissionId : null;
+      if (recorded && recorded.submissionId !== submissionId) return false;
       this.intents.set(id, {
         id,
         kind: write.kind,
@@ -105,13 +107,14 @@ export class FakeEngineWriteStore {
         engineCode: write.engineCode,
         workspaceId: write.workspaceId,
         engineFormRef: write.kind === 'submission' ? write.engineFormRef : null,
-        submissionId: write.kind === 'submission' ? write.submissionId : null,
+        submissionId,
         writeCount: (recorded?.writeCount ?? 0) + 1,
         writtenAt: new Date(),
         sweepAttempts: recorded?.sweepAttempts ?? 0,
         lastError: recorded?.lastError ?? null,
         createdAt: recorded?.createdAt ?? new Date(),
       });
+      return true;
     },
     settleEngineWriteIntent: answers((tx: Tx, kind: string, key: string) => {
       const id = intentId(kind, key);
@@ -166,11 +169,12 @@ export class FakeEngineWriteStore {
       (_tx: Tx, intent: EngineWriteIntent, refs: string[]): EngineWriteReferences => {
         const isSchema = intent.kind === 'schema';
         const row = (isSchema ? this.versions : this.revisions).get(intent.key);
-        const written = isSchema ? row?.engineSchemaRef : row?.afterEngineSubmissionRef;
+        const committed = isSchema ? row?.engineSchemaRef : row?.afterEngineSubmissionRef;
+        const isOwn = isSchema || row?.submissionId === intent.submissionId;
         const current = this.submissions.get(intent.submissionId ?? '')?.engineSubmissionRef;
-        const held = new Set([written, current]);
+        const held = new Set([committed, current]);
         return {
-          written: written as EngineWriteReferences['written'],
+          written: (isOwn ? committed : undefined) as EngineWriteReferences['written'],
           referenced: refs.filter((ref) => held.has(ref)),
         };
       },

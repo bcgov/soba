@@ -80,6 +80,27 @@ it.each([
   });
 });
 
+it.each([
+  ['recorded', [['i1']], true],
+  ['refused when another submission holds the intent', [], false],
+])('tells whether a write was %s', async (_label, rows, recorded) => {
+  mockAnswers.push(rows);
+
+  await expect(
+    recordEngineWriteIntent({
+      ...engine,
+      kind: 'submission',
+      revisionId: 'r1',
+      submissionId: 's1',
+      engineFormRef: 'form-1',
+    }),
+  ).resolves.toBe(recorded);
+
+  expect(mockQueries[0].sql).toMatch(
+    / where "soba"\."engine_write_intent"\."submission_id" is not distinct from excluded\.submission_id returning "id"$/,
+  );
+});
+
 it('settles an intent only one write has used', async () => {
   await settleEngineWriteIntent(tx, 'submission', 'r1');
 
@@ -194,6 +215,15 @@ describe('findEngineWriteReferences', () => {
     await findEngineWriteReferences(tx, submission, ['a']);
 
     expect(mockQueries[1].params).toEqual(['a', 'a', 's2', 's1']);
+  });
+
+  it('does not take the document of a revision another submission has for the one written', async () => {
+    mockAnswers.push([['s2', 'after']], [['current', null, 'after']]);
+
+    await expect(findEngineWriteReferences(tx, submission, REFS)).resolves.toEqual({
+      written: undefined,
+      referenced: ['current', 'after'],
+    });
   });
 
   it.each([

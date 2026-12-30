@@ -324,12 +324,15 @@ export class SubmissionService {
     };
   }
 
-  /** Commits the intent of a submission's engine write; the append that adds the revision settles it. */
+  /**
+   * Commits the intent of a submission's engine write; the append that adds the revision settles it.
+   * Refuses a revision id that a write to another submission has used.
+   */
   private async recordIntent(
     input: SaveInput,
     engine: { engineCode: string; engineSchemaRef: string },
   ): Promise<void> {
-    await recordEngineWriteIntent({
+    const recorded = await recordEngineWriteIntent({
       kind: EngineWriteKind.submission,
       engineCode: engine.engineCode,
       workspaceId: input.workspaceId,
@@ -337,6 +340,7 @@ export class SubmissionService {
       submissionId: input.submissionId,
       revisionId: input.revisionId,
     });
+    if (!recorded) throw revisionIdTaken();
   }
 
   private async writeRevision(

@@ -234,9 +234,9 @@ const write = {
   revisionId: 'r1',
   baseRevisionId: 'r0',
 };
-const seedSubmission = (workflowState: string) =>
-  store.submissions.set('s1', {
-    id: 's1',
+const seedSubmission = (workflowState: string, id = 's1') =>
+  store.submissions.set(id, {
+    id,
     workspaceId: 'ws1',
     formId: 'f1',
     formVersionId: 'v1',
@@ -337,6 +337,50 @@ describe('submission write', () => {
     expect(engine.submissions.size).toBe(0);
     expect(store.submissions.get('s1')?.engineSyncStatus).toBe('ready');
   });
+});
+
+describe('a revision id that a write to another submission has used', () => {
+  const other = { ...write, submissionId: 's2' };
+  const failed = async () => {
+    store.failNextCommit = databaseDown;
+    await expect(service.save(write)).rejects.toThrow(databaseDown);
+    return () => Promise.resolve();
+  };
+  const inFlight = async () => {
+    const { opened, open } = gate();
+    engine.afterStore = () => opened;
+    const saved = service.save(write);
+    await new Promise((resolve) => setImmediate(resolve));
+    return async () => {
+      open();
+      await saved;
+    };
+  };
+
+  it.each([
+    ['save', 'failed', 'draft', failed],
+    ['submit', 'failed', 'draft', failed],
+    ['editAsStaff', 'failed', 'submitted', failed],
+    ['save', 'is in flight', 'draft', inFlight],
+  ] as const)(
+    'is refused by %s before the engine write when that write %s',
+    async (method, _label, workflowState, first) => {
+      await seedForm();
+      seedSubmission('draft');
+      seedSubmission(workflowState, 's2');
+      const finish = await first();
+
+      await expect(service[method](other)).rejects.toMatchObject({
+        statusCode: 409,
+        code: 'revision_id_taken',
+      });
+
+      expect(engine.submissions.size).toBe(1);
+      expect(intents()).toEqual([submissionIntent('r1', 1)]);
+      expect(store.submissions.get('s2')?.engineSyncStatus).toBe('ready');
+      await finish();
+    },
+  );
 });
 
 describe('staff edit', () => {

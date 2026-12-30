@@ -9,7 +9,7 @@ import { SubmissionEventType } from '../../../src/core/db/codes';
 jest.mock('../../../src/core/db/client', () => ({ db: {} }));
 
 jest.mock('../../../src/core/db/repos/engineWriteIntentRepo', () => ({
-  recordEngineWriteIntent: jest.fn(),
+  recordEngineWriteIntent: jest.fn(async () => true),
 }));
 
 jest.mock('../../../src/core/db/repos/submissionRepo', () => ({

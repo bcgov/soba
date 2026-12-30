@@ -31,12 +31,14 @@ const targetOf = (write: EngineWrite) =>
 
 /**
  * Records an engine write that is about to start; another write with the same id is counted on the
- * same intent. Takes no transaction: the intent must be committed before the engine is called.
+ * same intent. False when the intent is another submission's: it names one engine form, so it cannot
+ * stand for both writes. Takes no transaction: the intent must be committed before the engine is
+ * called.
  */
-export const recordEngineWriteIntent = async (write: EngineWrite): Promise<void> => {
+export const recordEngineWriteIntent = async (write: EngineWrite): Promise<boolean> => {
   const { kind, engineCode, workspaceId } = write;
   const { key, ...target } = targetOf(write);
-  await db
+  const recorded = await db
     .insert(intents)
     .values({ kind, key, engineCode, workspaceId, ...target })
     .onConflictDoUpdate({
@@ -48,7 +50,10 @@ export const recordEngineWriteIntent = async (write: EngineWrite): Promise<void>
         writeCount: sql`${intents.writeCount} + 1`,
         writtenAt: sql`now()`,
       },
-    });
+      setWhere: sql`${intents.submissionId} is not distinct from excluded.submission_id`,
+    })
+    .returning({ id: intents.id });
+  return recorded.length > 0;
 };
 
 /**
@@ -195,7 +200,9 @@ const submissionReferences = async (
     )
     .where(inArray(submissions.id, owners));
   const held = new Set(rows.flatMap((row) => [row.current, row.before, row.after]));
-  return { written: revision?.written, referenced: refs.filter((ref) => held.has(ref)) };
+  // Another submission can have committed the id; its document is not this write's.
+  const written = revision?.submissionId === submissionId ? revision?.written : undefined;
+  return { written, referenced: refs.filter((ref) => held.has(ref)) };
 };
 
 /**
