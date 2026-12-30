@@ -539,6 +539,21 @@ formio:
     email: formio@soba.gov.bc.ca
     # password: unset generates one in the formio secret
   jwtSecret: ""
+  # Daily job that removes from MongoDB what Form.io only marks as deleted. Runs only with
+  # formio.internal and an external MongoDB that has an authSecretName.
+  purge:
+    enabled: true
+    # In UTC.
+    schedule: "0 10 * * *"
+    # How long a deleted record can still be restored: a whole number, 1 or more.
+    afterDays: 7
+    resources:
+      requests:
+        cpu: 25m
+        memory: 64Mi
+      limits:
+        cpu: 250m
+        memory: 256Mi
 
 # -- MongoDB (backing store for Form.io) -----------------------------------
 mongodb:

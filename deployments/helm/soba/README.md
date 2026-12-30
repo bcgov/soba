@@ -101,7 +101,10 @@ templates/
 ├── formio/
 │   ├── deployment.yaml          # Only when formio.internal.enabled=true
 │   ├── service.yaml
-│   └── configmap.yaml
+│   ├── configmap.yaml
+│   ├── purge-cronjob.yaml       # Daily removal of deleted records, see Form.io Purge
+│   ├── purge-configmap.yaml     # Its script, files/formio-purge.cjs
+│   └── purge-networkpolicy.yaml # Lets it reach MongoDB
 └── mongodb/
     ├── statefulset.yaml         # Only when mongodb.internal.enabled=true
     └── service.yaml
@@ -466,9 +469,32 @@ with a grace period under 900000. A write that cannot be swept is tried again on
 at warn with its attempts. `Form engine document of a committed write is missing`, at error, means a
 form version or a submission revision points at a document Form.io no longer returns. It is logged on
 every pass while Form.io still lists a copy of that document, until the missing one is restored.
-Form.io only marks a deleted document, so a submission deleted by mistake can be restored in MongoDB
-by clearing its `deleted` field. Deleting a form also marks its actions and submissions, so restoring
-one means clearing the field on those too.
+Form.io only marks a deleted document, so until the [purge](#formio-purge) removes it, a submission
+deleted by mistake can be restored in MongoDB by clearing its `deleted` field. Deleting a form also
+marks its actions and submissions, so restoring one means clearing the field on those too.
+
+## Form.io Purge
+
+Form.io marks what it is asked to delete and never removes it, so the answers stay in MongoDB. The
+CronJob `<fullname>-formio-purge` removes the forms, submissions and actions marked longer ago than
+`afterDays`, whoever deleted them. After that, only a backup has them.
+
+| Helm value               | Default      | What it sets                                          |
+| ------------------------ | ------------ | ----------------------------------------------------- |
+| `formio.purge.enabled`   | `true`       | `false` removes the CronJob; marked records then stay |
+| `formio.purge.schedule`  | `0 10 * * *` | When it runs, in UTC                                  |
+| `formio.purge.afterDays` | `7`          | Days a deleted record stays: a whole number from 1    |
+| `formio.purge.resources` |              | The job's CPU and memory                              |
+
+It is rendered only for a release that runs its own Form.io on an external MongoDB with an
+`authSecretName`. PR deployments use dev's Form.io, so dev's purge covers their records.
+
+The job runs [`files/formio-purge.cjs`](./files/formio-purge.cjs) in the Form.io image and connects
+to MongoDB with Form.io's own credentials. The chart's network policy admits it to the pods of the
+MongoDB release named `<fullname>-mongodb`. Each run logs how many documents it removed per
+collection, and nothing from them. A run that fails is tried up to twice more, within 30 minutes in
+all, then shows as a failed job; the next run removes what it left. `pnpm test:formio-purge` runs the
+job as the chart renders it, against a real MongoDB.
 
 ## Database Migration
 

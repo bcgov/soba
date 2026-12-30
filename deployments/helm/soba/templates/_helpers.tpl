@@ -84,6 +84,33 @@ If mongodb is internal, point at the in-cluster service; otherwise use mongodb.e
 {{- end }}
 
 {{/*
+How to reach an external MongoDB that needs a password, for Form.io and its purge. The password
+itself is mounted from mongodb.external.authSecretName.
+*/}}
+{{- define "soba.mongodbEnv" -}}
+- name: SOBA_MONGODB_HOST
+  value: {{ required "mongodb.external.host is required for authenticated MongoDB" .Values.mongodb.external.host | quote }}
+- name: SOBA_MONGODB_PORT
+  value: {{ .Values.mongodb.external.port | quote }}
+- name: SOBA_MONGODB_USERNAME
+  value: {{ .Values.mongodb.external.username | quote }}
+- name: SOBA_MONGODB_DATABASE
+  value: {{ .Values.mongodb.external.database | quote }}
+- name: SOBA_MONGODB_AUTH_SOURCE
+  value: {{ .Values.mongodb.external.authSource | quote }}
+- name: SOBA_MONGODB_REPLICA_SET
+  value: {{ .Values.mongodb.external.replicaSet | quote }}
+{{- end }}
+
+{{/*
+Truthy ("true") only when the release purges what its own Form.io marked as deleted. A release that
+uses another's Form.io leaves the purge to that one.
+*/}}
+{{- define "soba.formioPurgeEnabled" -}}
+{{- if and .Values.formio.purge.enabled .Values.formio.internal.enabled (not .Values.mongodb.internal.enabled) .Values.mongodb.external.authSecretName -}}true{{- end -}}
+{{- end }}
+
+{{/*
 First label of every public hostname: global.hostBase when set, otherwise the fullname with its
 leading chart name swapped for global.hostPrefix (soba-test -> submit-test, soba-pr-42 ->
 submit-pr-42). Object names keep the fullname.
