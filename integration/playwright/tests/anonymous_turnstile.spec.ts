@@ -2,7 +2,7 @@ import type { Page, Route } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import labels from '../../../frontend/dictionaries/en.json';
 import { test as base, expect, monitorApiQuota } from '../fixtures/test';
-import { createForm } from '../support/create_form';
+import { createForm, openAudienceSettings, publishAndGetShareUrl } from '../support/create_form';
 import { openAuthenticatedPage } from '../support/open_authenticated_page';
 
 const script = /^https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js(?:\?|$)/;
@@ -11,19 +11,7 @@ const verification = labels.submission.turnstile;
 
 async function makePublic(page: Page) {
   const settings = labels.form.settings;
-  await page.getByTestId('settings-tab').click();
-  const drawer = page.getByTestId('accordion-form-audience');
-  const toggle = drawer.getByRole('button', { name: settings.audienceDrawerLabel, exact: true });
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-  const inherit = drawer.getByRole('checkbox', { name: settings.inheritWorkspaceLabel });
-  const loadError = drawer.getByTestId('form-settings-audience-error');
-  await expect(inherit.and(drawer.locator(':enabled')).or(loadError)).toHaveCount(1, {
-    timeout: 30_000,
-  });
-  if (await loadError.isVisible()) {
-    throw new Error('Could not load audience settings: ' + (await loadError.innerText()));
-  }
-  await expect(inherit).toBeEnabled();
+  const { drawer, inherit } = await openAudienceSettings(page);
   const mode = drawer.getByRole('radio', { name: settings.audiencePublic, exact: true });
   if (await mode.isChecked()) return;
   if (await inherit.isChecked()) {
@@ -41,20 +29,14 @@ async function publish(page: Page) {
   await expect(canvas).toBeVisible({ timeout: 30_000 });
   await page
     .locator('.builder-sidebar')
-    .getByText('Text Field', { exact: true })
+    .getByText(labels['Text Field'], { exact: true })
     .dragTo(canvas, { targetPosition: { x: 10, y: 8 } });
   await page.locator('button[ref="saveButton"]').click();
   await page.getByRole('button', { name: labels.form.save, exact: true }).click();
-  await expect(page.getByText('Form saved successfully.', { exact: true })).toBeVisible();
+  await expect(page.getByText(labels.form.saved, { exact: true })).toBeVisible();
   await page.reload();
   await makePublic(page);
-  await page.getByTestId('designer-tab').click();
-  await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByTestId('page-notice-published-version')).toBeVisible();
-  await page.getByTestId('share-tab').click();
-  const link = page.getByTestId('share-tab-form-link');
-  await expect(link).toHaveAttribute('href', /\/form\/[^/]+$/);
-  return new URL((await link.innerText()).trim(), page.url()).href;
+  return publishAndGetShareUrl(page);
 }
 
 // The management suite needs its shared form to stay protected. Only expose this run's own form.
@@ -179,7 +161,7 @@ test.describe('Anonymous Turnstile', () => {
     await openAnonymousForm(page, publicUrl);
     await expect(page.getByTestId('submission-fill')).toBeVisible();
     await page.evaluate(() => {
-      const dialog = document.querySelector('[data-testid="turnstile-widget"]')?.closest('dialog');
+      const dialog = document.querySelector<HTMLDialogElement>('[data-testid="turnstile-dialog"]');
       if (!dialog || dialog.open) throw new Error('Expected a closed verification dialog');
       new MutationObserver(() => {
         document.documentElement.dataset.challengeReopened = 'yes';
@@ -219,9 +201,9 @@ test.describe('Anonymous Turnstile', () => {
     await page.route(script, (route) => route.abort(), { times: 1 });
     await openAnonymousForm(page, publicUrl);
     const modal = page.getByRole('dialog', { name: verification.title });
-    await expect(modal.getByRole('alert')).toContainText(verification.error);
+    await expect(modal.getByTestId('turnstile-error')).toContainText(verification.error);
     await expect(page.getByTestId('submission-fill')).toHaveCount(0);
-    await modal.getByRole('button', { name: verification.retry }).click();
+    await modal.getByTestId('turnstile-retry').click();
     await expect(page.getByTestId('submission-fill')).toBeVisible();
     await expect(modal).toBeHidden();
   });

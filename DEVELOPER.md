@@ -421,7 +421,7 @@ Tests live under `lib/tests/`.
 
 Integration tests live in the **integration** app (repo root). An integration test specialist will own and expand this area; below is the minimum for running tests and for frontend support.
 
-**Tech:** [Playwright](https://playwright.dev) (Chromium). Tests target the running frontend and backend (default: `http://localhost:3000`, `http://localhost:4000/chefs/api/v1`; override with `E2E_BASE_URL`, `E2E_API_BASE_URL`).
+**Tech:** [Playwright](https://playwright.dev) (Chromium). Tests target the deployed Dev frontend by default. Set `DEP_ENV` or override it with `BASE_URL` in `integration/playwright/.env`. The frontend selects its API. See the [integration setup](integration/README.md).
 
 **Run tests:** From repo root, `pnpm -C integration/playwright test`. In the devcontainer, dependencies and Playwright Chromium are installed by post-create; otherwise run `npm ci --prefix integration/playwright` and `npm exec --prefix integration/playwright -- playwright install chromium` once.
 

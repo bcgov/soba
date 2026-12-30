@@ -126,30 +126,6 @@ Usage: {{ include "soba.frontendAppUrlFor" (dict "root" $root "name" "forms") }}
 {{- printf "https://%s%s" (include "soba.frontendHost" .root) (include "soba.frontendRoutePathFor" (dict "root" .root "name" .name)) -}}
 {{- end }}
 
-{{/*
-Comma-separated https:// origins the frontend apps are served from: their own host plus every
-frontend.externalHosts entry. Feeds the backend CORS allowlist.
-*/}}
-{{- define "soba.frontendOrigins" -}}
-{{- $origins := list (printf "https://%s" (include "soba.frontendHost" .)) -}}
-{{- range .Values.frontend.externalHosts }}
-{{- $origins = append $origins (printf "https://%s" .) -}}
-{{- end }}
-{{- join "," $origins -}}
-{{- end }}
-
-{{/*
-Comma-separated hostnames the Turnstile widget may run on: the frontend host plus every
-frontend.externalHosts entry. Must match the widget's hostname list in Cloudflare.
-*/}}
-{{- define "soba.turnstileHostnames" -}}
-{{- $hosts := list (include "soba.frontendHost" .) -}}
-{{- range .Values.frontend.externalHosts }}
-{{- $hosts = append $hosts . -}}
-{{- end }}
-{{- join "," $hosts -}}
-{{- end }}
-
 {{- define "soba.turnstileVaultSecret" -}}
 {{- if and (eq .Values.backend.features.turnstile "enabled") (not .Values.backend.turnstile.testKeys) -}}
 true

@@ -139,10 +139,7 @@ export const getSubmitFillBundle = asyncHandler(async (req: Request, res: Respon
 /** The form with its facts for the caller. Runs after requireSubmissionStart. */
 export const getSubmitForm = asyncHandler(async (req: Request, res: Response) => {
   const form = loadedForm(req);
-  const required = await isTurnstileRequired(resolveCaller(req), {
-    workspaceId: form.workspaceId,
-    formId: form.id,
-  });
+  const required = await isTurnstileRequired(resolveCaller(req), form);
   const siteKey = env.getTurnstileSettings().siteKey;
   const body: SubmitFormResponse = {
     ...toSubmitterFormDto(form),

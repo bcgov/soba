@@ -326,7 +326,7 @@ export interface TurnstileSettings {
   /** Identity providers whose callers are challenged. 'public' means anonymous. */
   protectedProviders: string[];
   verifyTimeoutMs: number;
-  /** Allows Cloudflare's published test secrets. Only PR environments and local dev set it. */
+  /** Allows Cloudflare's published test secrets. Used in local, PR, dev and test environments. */
   allowTestKeys: boolean;
 }
 export function resolveTurnstileSettings(source: EnvSource): TurnstileSettings {

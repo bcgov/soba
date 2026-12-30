@@ -34,14 +34,15 @@ export function TurnstileChallenge({
   return (
     <dialog
       ref={dialog}
+      data-testid="turnstile-dialog"
       className={styles.challenge}
       aria-label={labels.title}
       onCancel={(event) => event.preventDefault()}
     >
       {state === 'error' && (
-        <InlineAlert variant="warning" role="alert">
+        <InlineAlert data-testid="turnstile-error" variant="warning" role="alert">
           <p>{labels.error}</p>
-          <Button variant="secondary" onPress={retry}>
+          <Button data-testid="turnstile-retry" variant="secondary" onPress={retry}>
             {labels.retry}
           </Button>
         </InlineAlert>

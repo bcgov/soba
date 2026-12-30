@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import dictionaries from '../../../frontend/dictionaries/en.json';
 import { test, expect } from '../fixtures/form_title';
-import { createForm } from '../support/create_form';
+import { createForm, openAudienceSettings, publishAndGetShareUrl } from '../support/create_form';
 import { openAuthenticatedPage } from '../support/open_authenticated_page';
 
 type FormSchema = { components: { key: string; type: string; label: string }[] };
@@ -46,13 +46,7 @@ async function addComponent(page: Page, component: Locator, canvas: Locator) {
 
 async function allowIdirSubmissions(page: Page) {
   const settings = dictionaries.form.settings;
-  await page.getByTestId('settings-tab').click();
-  const audience = page.getByTestId('accordion-form-audience');
-  const toggle = audience.getByRole('button', { name: settings.audienceDrawerLabel, exact: true });
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-
-  const inherit = audience.getByRole('checkbox', { name: settings.inheritWorkspaceLabel });
-  await expect(inherit).toBeEnabled();
+  const { drawer: audience, inherit } = await openAudienceSettings(page);
   if (await inherit.isChecked()) {
     await audience.getByText(settings.inheritWorkspaceLabel, { exact: true }).click();
   }
@@ -127,17 +121,9 @@ test('Save, publish, and submit a form with BC File Upload and every Advanced co
 
   // Keep submission access independent of the shared workspace audience.
   await allowIdirSubmissions(page);
-  await page.getByTestId('designer-tab').click();
-  await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByText(dictionaries.form.published, { exact: true })).toBeVisible();
-  await expect(page.getByTestId('page-notice-published-version')).toBeVisible();
-
-  await page.getByTestId('share-tab').click();
-  const shareLink = page.getByTestId('share-tab-form-link');
-  await expect(shareLink).toHaveAttribute('href', /\/form\/[^/]+$/);
-  const submissionUrl = new URL((await shareLink.innerText()).trim(), page.url());
+  const submissionUrl = await publishAndGetShareUrl(page);
   await waitForApiQuota();
-  await openAuthenticatedPage(page, submissionUrl.href);
+  await openAuthenticatedPage(page, submissionUrl);
 
   const form = page.getByTestId('submission-fill');
   await expect(form).toBeVisible();

@@ -29,7 +29,9 @@ data:
   {{- with .Values.backend.nodeOptions }}
   NODE_OPTIONS: {{ . | quote }}
   {{- end }}
-  TURNSTILE_HOSTNAMES: {{ include "soba.turnstileHostnames" . | quote }}
+  {{- /* Use the same page hosts for Turnstile and the default CORS origins. */}}
+  {{- $frontendHosts := prepend .Values.frontend.externalHosts (include "soba.frontendHost" .) }}
+  TURNSTILE_HOSTNAMES: {{ join "," $frontendHosts | quote }}
   TURNSTILE_PROTECTED_PROVIDERS: {{ .Values.backend.turnstile.protectedProviders | quote }}
   {{- with .Values.backend.turnstile.verifyTimeoutMs }}
   TURNSTILE_VERIFY_TIMEOUT_MS: {{ . | quote }}
@@ -39,7 +41,7 @@ data:
   TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA"
   TURNSTILE_ALLOW_TEST_KEYS: "true"
   {{- end }}
-  {{- $frontendOrigins := include "soba.frontendOrigins" . }}
+  {{- $frontendOrigins := printf "https://%s" (join ",https://" $frontendHosts) }}
   CORS_ORIGIN: {{ .Values.backend.config.corsOrigin | default $frontendOrigins | quote }}
   API_BASE_PATH: {{ include "soba.backendBasePath" . | quote }}
   {{- $backendApiBase := printf "https://%s%s/api/v1" (include "soba.backendHost" .) (include "soba.backendBasePath" .) }}
