@@ -206,6 +206,14 @@ describe('FormioEngineAdapter session', () => {
     await expect(adapter.listSubmissionRefs('form-1', 'rev-1')).resolves.toEqual([]);
   });
 
+  it('does not take a 404 as a form Form.io no longer has', async () => {
+    formio.onRequest = () => [404, 'Not Found'];
+    await expect(adapter.listSubmissionRefs('form-1', 'rev-1')).rejects.toMatchObject({
+      name: 'FormioApiError',
+      status: 404,
+    });
+  });
+
   describe.each<[string, () => Promise<string[]>]>([
     ['listSchemaRefs', () => adapter.listSchemaRefs('v1')],
     ['listSubmissionRefs', () => adapter.listSubmissionRefs('form-1', 'rev-1')],

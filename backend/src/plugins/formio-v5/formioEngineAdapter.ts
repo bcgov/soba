@@ -15,6 +15,7 @@ import {
   FormioAuthError,
   getAuthenticatedFormioClient,
   isFormioNotFound,
+  saysFormioNotFound,
   type FormioCommunityEditionAPIv5Client,
   type FormioQuery,
 } from './formioV5Client';
@@ -482,7 +483,8 @@ export class FormioEngineAdapter implements FormEngineAdapter {
         signal,
       );
     } catch (err) {
-      if (isFormioNotFound(err)) return [];
+      // Any other 404 says nothing about the submissions, which the caller would take as gone.
+      if (saysFormioNotFound(err)) return [];
       throw err;
     }
   }

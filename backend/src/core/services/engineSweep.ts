@@ -102,7 +102,8 @@ const removeLeftovers = async (
 
 /**
  * Settles one intent under its lock. The only transaction that calls the engine: without the lock, a
- * retry could commit a document this is deleting.
+ * retry could commit a document this is deleting. A delete that is cut off can still complete in the
+ * engine after the lock is released.
  */
 const settleIntent = (
   due: DueEngineWriteIntent,

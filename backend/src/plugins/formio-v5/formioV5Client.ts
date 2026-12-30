@@ -50,12 +50,15 @@ class FormioListError extends Error {
 const NOT_FOUND_BODY = /^"?(?:Error: )?(?:Resource|Submission) not found"?$/i;
 
 /**
- * Form.io answers for a missing form or submission with 404, or with 400 "Resource not found" or
- * "Submission not found".
+ * Form.io's own answer for a missing form or submission: 400 "Resource not found" or "Submission not
+ * found".
  */
+export const saysFormioNotFound = (err: unknown): boolean =>
+  err instanceof FormioApiError && err.status === 400 && NOT_FOUND_BODY.test(err.body.trim());
+
+/** As `saysFormioNotFound`, or any 404. A 404 can also come from a proxy or a wrong address. */
 export const isFormioNotFound = (err: unknown): boolean =>
-  err instanceof FormioApiError &&
-  (err.status === 404 || (err.status === 400 && NOT_FOUND_BODY.test(err.body.trim())));
+  saysFormioNotFound(err) || (err instanceof FormioApiError && err.status === 404);
 
 interface FormioResponse {
   ok: boolean;

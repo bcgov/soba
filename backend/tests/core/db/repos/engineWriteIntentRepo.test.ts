@@ -58,13 +58,26 @@ it.each([
     },
     ['submission', 'r1', 'formio-v5', 'ws1', 'form-1', 's1'],
   ],
-])('records %s', async (_label, write, values) => {
+])('records %s, in place of what an earlier write recorded', async (_label, write, values) => {
   await recordEngineWriteIntent(write);
 
   expect(mockQueries[0].sql).toMatch(
     /\("id", "kind", "key", "engine_code", "workspace_id", "engine_form_ref", "submission_id"/,
   );
-  expect(mockQueries[0].params.slice(1, 7)).toEqual(values);
+  const { sql, params } = mockQueries[0];
+  expect(params.slice(1, 7)).toEqual(values);
+  const [, update] = sql.split(' do update set ');
+  const replaced = [...update.matchAll(/"(\w+)" = \$(\d+)/g)].map(([, column, n]) => [
+    column,
+    params[Number(n) - 1],
+  ]);
+  const [, , engineCode, workspaceId, engineFormRef, submissionId] = values;
+  expect(Object.fromEntries(replaced)).toEqual({
+    engine_code: engineCode,
+    workspace_id: workspaceId,
+    engine_form_ref: engineFormRef,
+    submission_id: submissionId,
+  });
 });
 
 it('settles an intent only one write has used', async () => {

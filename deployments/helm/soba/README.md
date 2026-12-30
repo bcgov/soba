@@ -464,10 +464,11 @@ no row holds. Each release sweeps only its own writes, so releases can share a F
 An interval of `"0"` pauses the sweep, and what it would delete waits. The backend refuses to start
 with a grace period under 900000. A write that cannot be swept is tried again on later passes and logged
 at warn with its attempts. `Form engine document of a committed write is missing`, at error, means a
-form version or a submission revision points at a document Form.io no longer returns. Form.io only
-marks a deleted document, so a submission deleted by mistake can be restored in MongoDB by clearing
-its `deleted` field. Deleting a form also marks its actions and submissions, so restoring one means
-clearing the field on those too.
+form version or a submission revision points at a document Form.io no longer returns. It is logged on
+every pass while Form.io still lists a copy of that document, until the missing one is restored.
+Form.io only marks a deleted document, so a submission deleted by mistake can be restored in MongoDB
+by clearing its `deleted` field. Deleting a form also marks its actions and submissions, so restoring
+one means clearing the field on those too.
 
 ## Database Migration
 
