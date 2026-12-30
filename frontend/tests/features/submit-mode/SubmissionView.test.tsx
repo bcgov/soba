@@ -222,6 +222,7 @@ describe('SubmissionView', () => {
     await renderView();
     await waitFor(() => expect(screen.getByTestId('submission-view-form')).toBeInTheDocument());
     expect(screen.queryByTestId('submission-view-confirmation')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Form' })).toHaveClass('fs-6', 'fw-normal');
   });
 
   it('renders the completed submission below the success confirmation', async () => {
@@ -257,7 +258,7 @@ describe('SubmissionView', () => {
     ['the confirmation screen', true],
     ['the submission page', false],
   ])(
-    'lays %s out as designed: status, name, one line each, answers in a card',
+    'lays %s out as designed: status, confirmation ID, name, date, version, and answers',
     async (_, success) => {
       initAnswered();
       await renderView(success);
@@ -265,17 +266,21 @@ describe('SubmissionView', () => {
       expect(screen.getByTestId('submission-view-answers-card')).toContainElement(form);
 
       const status = screen.getByTestId('submission-view-status');
-      const name = screen.getByRole('heading', { name: 'Form One' });
+      const name = screen.getByText('Form One');
       const id = screen.getByTestId('submission-view-confirmation');
       const submitted = screen.getByTestId('submission-view-submitted');
       const version = screen.getByTestId('submission-view-version');
-      [status, name, id, submitted, version].reduce((before, after) => {
+      [status, id, name, submitted, version].reduce((before, after) => {
         expect(
           before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
         return after;
       });
       expect(id).toHaveTextContent(/^Confirmation ID: K7M2Q9XA$/);
+      expect(id).toHaveClass('h3', 'fw-bold');
+      expect(screen.getByRole('heading', { level: 2, name: /^Confirmation ID:/ })).toBe(id);
+      expect(name).not.toHaveClass('fw-bold');
+      expect(name.tagName).not.toMatch(/^H[1-6]$/);
       expect(screen.getByTestId('submission-view-confirmation-code')).toHaveTextContent(
         /^K7M2Q9XA$/,
       );
@@ -299,6 +304,7 @@ describe('SubmissionView', () => {
       expect(screen.getByTestId('submission-success')).toHaveTextContent('Submitted successfully.');
       expect(screen.queryByText('Keep this ID.')).not.toBeInTheDocument();
       expect(screen.queryByTestId('submission-view-confirmation')).not.toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Form One' })).toHaveClass('fs-6', 'fw-normal');
     });
 
     it('stays on the submission page whatever the setting', async () => {

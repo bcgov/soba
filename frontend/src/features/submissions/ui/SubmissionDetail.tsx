@@ -21,8 +21,8 @@ type SubmissionDetailProps = {
 };
 
 /**
- * A loaded submission as its submitter sees it: the status above the form's name, one line each
- * for the confirmation ID, submitted date and version, and the answers rendered read-only in a card.
+ * A loaded submission as its submitter sees it: the status and confirmation ID above the form's
+ * name, submitted date and version, and the answers rendered read-only in a card.
  */
 export function SubmissionDetail({
   submission,
@@ -36,6 +36,7 @@ export function SubmissionDetail({
   const formatLongDate = useFormatLongDate();
   // French sets a space before the colon.
   const sep = dict.general.labelSeparator;
+  const hasConfirmationId = showConfirmationId && !!submission.confirmationCode;
 
   return (
     <>
@@ -54,17 +55,21 @@ export function SubmissionDetail({
             />
           )}
         </div>
-        <h2 className="h3 fw-bold mb-3">{submission.formName || dict.form.nameLabel}</h2>
+        {hasConfirmationId ? (
+          <h2 className="h3 fw-bold mb-3" data-testid="submission-view-confirmation">
+            {dictSub.confirmationId}
+            {sep}
+            <span data-testid="submission-view-confirmation-code">
+              {submission.confirmationCode}
+            </span>
+          </h2>
+        ) : null}
         <div className="d-flex flex-column gap-2">
-          {showConfirmationId && submission.confirmationCode ? (
-            <div data-testid="submission-view-confirmation">
-              {dictSub.confirmationId}
-              {sep}
-              <span data-testid="submission-view-confirmation-code">
-                {submission.confirmationCode}
-              </span>
-            </div>
-          ) : null}
+          {hasConfirmationId ? (
+            <div>{submission.formName || dict.form.nameLabel}</div>
+          ) : (
+            <h2 className="fs-6 fw-normal mb-0">{submission.formName || dict.form.nameLabel}</h2>
+          )}
           {submission.submittedAt ? (
             <div data-testid="submission-view-submitted">
               {dictSub.submittedLabel}
