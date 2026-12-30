@@ -318,6 +318,30 @@ export function resolveShutdownSettings(source: EnvSource): ShutdownSettings {
   };
 }
 
+export interface TurnstileSettings {
+  siteKey?: string;
+  secretKey?: string;
+  /** Page hostnames the widget may run on; a listed name also admits its subdomains. */
+  hostnames: string[];
+  /** Identity providers whose callers are challenged. 'public' means anonymous. */
+  protectedProviders: string[];
+  verifyTimeoutMs: number;
+  /** Allows Cloudflare's published test secrets. Only PR environments and local dev set it. */
+  allowTestKeys: boolean;
+}
+export function resolveTurnstileSettings(source: EnvSource): TurnstileSettings {
+  return {
+    siteKey: getOptionalEnvFrom(source, 'TURNSTILE_SITE_KEY'),
+    secretKey: getOptionalEnvFrom(source, 'TURNSTILE_SECRET_KEY'),
+    hostnames: (getCsvEnvFrom(source, 'TURNSTILE_HOSTNAMES') ?? []).map((h) => h.toLowerCase()),
+    protectedProviders: (getCsvEnvFrom(source, 'TURNSTILE_PROTECTED_PROVIDERS') ?? ['public']).map(
+      (p) => p.toLowerCase(),
+    ),
+    verifyTimeoutMs: getNumberEnvFrom(source, 'TURNSTILE_VERIFY_TIMEOUT_MS') ?? 5000,
+    allowTestKeys: getBooleanEnvFrom(source, 'TURNSTILE_ALLOW_TEST_KEYS') ?? false,
+  };
+}
+
 export interface NotificationSettings {
   /** Emails the environment sends in a day; the rest wait for the next day. */
   dailyLimit: number;
@@ -453,6 +477,7 @@ export function createEnvReader(source: EnvSource) {
       getNumberEnvFrom(source, 'TEMPORAL_WORKER_HEALTH_PORT') ?? 9090,
     getJobSettings: () => resolveJobSettings(source),
     getShutdownSettings: () => resolveShutdownSettings(source),
+    getTurnstileSettings: () => resolveTurnstileSettings(source),
     getNotificationSettings: () => resolveNotificationSettings(source),
   };
 }
@@ -621,5 +646,6 @@ export const env = {
     wholeNumberSetting(process.env, 'SUBMISSION_EXPORT_ACTIVE_LIMIT', 2),
   getJobSettings: () => resolveJobSettings(process.env),
   getShutdownSettings: () => resolveShutdownSettings(process.env),
+  getTurnstileSettings: () => resolveTurnstileSettings(process.env),
   getNotificationSettings: () => resolveNotificationSettings(process.env),
 };

@@ -1,3 +1,10 @@
+jest.mock('../../../../src/core/services/featureAvailabilityService', () => ({
+  isFeatureAvailable: jest.fn(),
+}));
+import { isFeatureAvailable } from '../../../../src/core/services/featureAvailabilityService';
+import { env } from '../../../../src/core/config/env';
+import { HttpClient } from '../../../../src/core/http/httpClient';
+
 jest.mock('../../../../src/core/container', () => ({
   submissionsApiService: {
     readContent: jest.fn(),
@@ -129,6 +136,8 @@ beforeEach(() => {
   mockSchema.mockResolvedValue({ components: [] });
   service.readContent.mockResolvedValue({ data: { a: 1 } });
 });
+
+const openBody = { id: '01a12d03-75a8-73bc-a106-ce3787ee9a1e', formId: 'f1' };
 
 describe('submit routes over one read', () => {
   it('reads the submission once, as the caller, the public user without permissions', async () => {
@@ -442,8 +451,6 @@ describe('submit routes over one read', () => {
     expect(res.body.code).toBe('submission_not_found');
   });
 
-  const openBody = { id: '01a12d03-75a8-73bc-a106-ce3787ee9a1e', formId: 'f1' };
-
   it('answers an open of an id the caller owns with it, without reading the form', async () => {
     const res = await signedIn().post(BASE).send(openBody);
     expect(res.status).toBe(200);
@@ -519,6 +526,7 @@ describe('submit routes over one read', () => {
     expect(service.open).toHaveBeenCalledWith(
       expect.objectContaining({ workspaceId: 'ws9', formId: 'f1', actorId: 'u1' }),
       openBody,
+      undefined,
     );
   });
 });
@@ -552,7 +560,7 @@ describe('submit reads to start a submission', () => {
     expect(showSubmissionAnswers).toBe(false);
     expect(allowSubmitterPrint).toBe(false);
     expect(allowSubmissionUrlSharing).toBe(false);
-    expect(res.body).toEqual(sent);
+    expect(res.body).toEqual({ ...sent, turnstile: null });
     expect(mockForm.mock.calls).toEqual([[{ userId: 'u1', formId: 'f1' }]]);
   });
 
@@ -657,5 +665,75 @@ describe('submit reads to start a submission', () => {
     const res = await signedIn().get(SCHEMA_PATH);
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: 'Form version schema not found', code: 'schema_not_found' });
+  });
+});
+
+describe('Turnstile', () => {
+  const form = submitterForm({ audienceMode: 'public', permissions: [] });
+  beforeEach(() => {
+    mockRead.mockResolvedValue(null);
+    mockForm.mockResolvedValue(form);
+    service.open.mockResolvedValue({ created: true, submission: { id: openBody.id } } as never);
+    jest.mocked(isFeatureAvailable).mockResolvedValue(true);
+    jest.spyOn(env, 'getTurnstileSettings').mockReturnValue({
+      siteKey: 'widget',
+      secretKey: 'secret',
+      hostnames: ['example.com'],
+      protectedProviders: ['public'],
+      allowTestKeys: false,
+      verifyTimeoutMs: 5000,
+    });
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+  it('replays an anonymous open before checking the feature', async () => {
+    mockRead.mockResolvedValue(storedSubmission());
+    await anonymous().post(BASE).send(openBody).expect(200);
+    expect(isFeatureAvailable).not.toHaveBeenCalled();
+    expect(service.open).not.toHaveBeenCalled();
+  });
+  it('allows anonymous opens without a token when disabled', async () => {
+    jest.mocked(isFeatureAvailable).mockResolvedValue(false);
+    await anonymous().post(BASE).send(openBody).expect(201);
+  });
+  it('refuses a missing token before creating a row', async () => {
+    const res = await anonymous().post(BASE).send(openBody).expect(403);
+    expect(res.body.code).toBe('turnstile_required');
+    expect(service.open).not.toHaveBeenCalled();
+  });
+  it('reports missing widget configuration even without a token', async () => {
+    jest
+      .mocked(env.getTurnstileSettings)
+      .mockReturnValue({ ...env.getTurnstileSettings(), siteKey: undefined });
+    const res = await anonymous().post(BASE).send(openBody).expect(503);
+    expect(res.body.code).toBe('turnstile_unavailable');
+    expect(service.open).not.toHaveBeenCalled();
+  });
+  it('sends only the proof to the service', async () => {
+    jest.spyOn(HttpClient.prototype, 'postJsonForBinary').mockResolvedValue({
+      data: Buffer.from(
+        JSON.stringify({
+          success: true,
+          hostname: 'example.com',
+          action: 'soba_open',
+          cdata: 'f1',
+        }),
+      ),
+    });
+    await anonymous()
+      .post(BASE)
+      .send({ ...openBody, turnstileToken: 'private' })
+      .expect(201);
+    expect(service.open).toHaveBeenCalledWith(expect.anything(), openBody, {
+      tokenId: expect.any(String),
+      expiresAt: expect.any(Date),
+    });
+  });
+  it('only advertises the key to protected callers', async () => {
+    const path = '/api/v1/submit/forms/f1';
+    expect((await anonymous().get(path)).body.turnstile).toEqual({ siteKey: 'widget' });
+    expect((await signedIn().get(path)).body.turnstile).toBeNull();
+    await signedIn().post(BASE).send(openBody).expect(201);
   });
 });

@@ -1,3 +1,4 @@
+import type { TurnstileProof } from '../core/db/repos/turnstileSpentTokenRepo';
 import type { NormalizedProfile, IdpAttributes } from '../core/auth/jwtClaims';
 import type { SortLocale } from '@soba/lib';
 import type { CredentialRecord } from '../core/db/repos/workspaceCredentialRepo';
@@ -34,6 +35,7 @@ declare global {
       listScope?: CoreListScope;
       /** The submission a submit route acts on, read once by loadSubmitterSubmission. */
       submitterSubmission?: SubmitterSubmission;
+      turnstileProof?: TurnstileProof;
       /** The form a submit route acts on, read once by its form or form version load. */
       submitterForm?: SubmitterFormListRow;
       /** The form version a submit route reads, read once by loadSubmitterFormVersion. */

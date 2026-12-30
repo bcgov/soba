@@ -63,7 +63,9 @@ export const openSubmission = asyncHandler(
   async (req: Request<unknown, unknown, OpenSubmissionBody>, res: Response) => {
     const ctx = req.coreContext!;
     // 201 when this call created the row, 200 when it idempotently returned an existing one.
-    const { created, submission } = await submissionsApiService.open(ctx, req.body);
+    const { id, formId, formVersionId } = req.body;
+    const body = { id, formId, formVersionId };
+    const { created, submission } = await submissionsApiService.open(ctx, body, req.turnstileProof);
     res.status(created ? 201 : 200).json(submission);
   },
 );

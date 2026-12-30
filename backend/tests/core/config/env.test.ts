@@ -313,3 +313,29 @@ describe('env', () => {
     expect(resolveApiBasePath({ API_BASE_PATH: raw })).toBe(expected);
   });
 });
+
+describe('Turnstile settings', () => {
+  it('defaults to protecting anonymous callers with production keys', () => {
+    expect(createEnvReader({}).getTurnstileSettings()).toEqual({
+      hostnames: [],
+      protectedProviders: ['public'],
+      verifyTimeoutMs: 5000,
+      allowTestKeys: false,
+    });
+  });
+  it('normalizes lists and reads overrides', () => {
+    expect(
+      createEnvReader({
+        TURNSTILE_HOSTNAMES: 'Example.COM, localhost',
+        TURNSTILE_PROTECTED_PROVIDERS: 'Public, BCeIDBusiness',
+        TURNSTILE_VERIFY_TIMEOUT_MS: '2500',
+        TURNSTILE_ALLOW_TEST_KEYS: 'true',
+      }).getTurnstileSettings(),
+    ).toMatchObject({
+      hostnames: ['example.com', 'localhost'],
+      protectedProviders: ['public', 'bceidbusiness'],
+      verifyTimeoutMs: 2500,
+      allowTestKeys: true,
+    });
+  });
+});

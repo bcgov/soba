@@ -1,3 +1,4 @@
+import type { TurnstileProof } from '../../db/repos/turnstileSpentTokenRepo';
 import { SubmissionService, type SubmissionContentRefs } from '../../services/submissionService';
 import type { WriteLanding } from '../../services/submissionWriteGate';
 import type { FormAccessGrant } from '../../db/repos/formAccessRepo';
@@ -210,8 +211,12 @@ export function createSubmissionsApiService(submissionService: SubmissionService
       };
     },
 
-    open: async (ctx: SubmissionsContextInput, body: OpenSubmissionBody) => {
-      const { created, record } = await submissionService.open({ ...ctx, ...body });
+    open: async (
+      ctx: SubmissionsContextInput,
+      body: Omit<OpenSubmissionBody, 'turnstileToken'>,
+      turnstileProof?: TurnstileProof,
+    ) => {
+      const { created, record } = await submissionService.open({ ...ctx, ...body, turnstileProof });
       return { created, submission: toSubmissionDto(record) };
     },
 

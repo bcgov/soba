@@ -144,6 +144,7 @@ export type FeatureStatusCode = (typeof FeatureStatus)[keyof typeof FeatureStatu
  * code; antivirus gates the upload scan in the core file store rather than a surface of its own.
  */
 export const Features = {
+  turnstile: 'turnstile',
   design_mode: 'design-mode',
   submit_mode: 'submit-mode',
   files: 'files',

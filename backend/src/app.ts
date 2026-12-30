@@ -1,5 +1,10 @@
 import { env } from './core/config/env';
 env.loadEnv();
+import {
+  startTurnstileCleanup,
+  stopTurnstileCleanup,
+  logTurnstileReadiness,
+} from './features/turnstile';
 import { createApp } from './createApp';
 import { createIntegrationApp } from './integration/createIntegrationApp';
 import { pool } from './core/db/client';
@@ -61,6 +66,7 @@ const runStartupDiagnostics = () =>
     .then(logDocumentGenerationReadiness)
     .then(logTenantEngineReadiness)
     .then(logCredentialIssuerReadiness)
+    .then(logTurnstileReadiness)
     .then(logWorkflowEngineReadiness)
     .then(logNotificationReadiness)
     .then(logUserSearchReadiness)
@@ -71,6 +77,7 @@ const runStartupDiagnostics = () =>
 Promise.all([once(server, 'listening'), once(integrationServer, 'listening')]).then(
   () => {
     startJobs();
+    startTurnstileCleanup();
     void runStartupDiagnostics();
   },
   (err: unknown) => {
@@ -81,7 +88,10 @@ Promise.all([once(server, 'listening'), once(integrationServer, 'listening')]).t
 
 handleProcessEnd({
   servers: [server, integrationServer],
-  stopJobs,
+  stopJobs: () => {
+    stopTurnstileCleanup();
+    return stopJobs();
+  },
   stopMemoryLog,
   pool,
   settings: shutdownSettings,

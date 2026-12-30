@@ -27,6 +27,7 @@ import {
   ListMySubmissionsResponseSchema as LibListMySubmissionsResponseSchema,
   MyFormSortSchema as LibMyFormSortSchema,
   MyFormListItemSchema as LibMyFormListItemSchema,
+  SubmitFormResponseSchema as LibSubmitFormResponseSchema,
   SubmitterFormSchema as LibSubmitterFormSchema,
   ListMyFormsResponseSchema as LibListMyFormsResponseSchema,
   MyWorkspaceLookupItemSchema as LibMyWorkspaceLookupItemSchema,
@@ -43,6 +44,9 @@ export const SubmitSubmissionResponseSchema = LibSubmitSubmissionResponseSchema.
 );
 
 /** A form as a submitter sees it: what it is, and its facts for the caller. */
+export const SubmitFormResponseSchema = LibSubmitFormResponseSchema.clone().openapi(
+  'Submit_SubmitFormResponse',
+);
 export const SubmitterFormSchema = LibSubmitterFormSchema.clone().openapi('Submit_SubmitterForm');
 
 export const MyFormSortSchema = LibMyFormSortSchema.clone().openapi('Submit_MyFormSort', {
@@ -248,12 +252,13 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
       },
       400: { description: 'Invalid body' },
       401: { description: AUTH_REQUIRED },
-      403: { description: AUTHZ },
+      403: { description: "Not in the form's audience or bot verification required or failed" },
       404: { description: 'Form not found, or the form has no published version' },
       409: {
         description:
           'Submission id already in use by another owner, form or version, or by a submission, form or version that is deleted; or formVersionId is not the published version',
       },
+      503: { description: 'Bot verification unavailable' },
     },
   });
 
@@ -390,7 +395,7 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
     responses: {
       200: {
         description: 'The form with its facts for the caller',
-        content: { 'application/json': { schema: SubmitterFormSchema } },
+        content: { 'application/json': { schema: SubmitFormResponseSchema } },
       },
       401: { description: AUTH_REQUIRED },
       403: { description: AUTHZ },
