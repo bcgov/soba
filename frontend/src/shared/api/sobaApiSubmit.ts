@@ -14,7 +14,7 @@ import type {
   SubmitFillBundle,
   SubmitFormVersionSchemaResponse,
   SubmissionDataDocument,
-  SubmitterForm,
+  SubmitFormResponse,
 } from '../../types/forms';
 import type { MyWorkspaceLookupResponse } from '../../types/workspaces';
 import type {
@@ -44,9 +44,9 @@ export async function getSubmitFillBundle(
 export async function getSubmitForm(
   token: string | undefined,
   formId: string,
-): Promise<SubmitterForm> {
+): Promise<SubmitFormResponse> {
   const response = await sobaFetch(`/submit/forms/${formId}`, { token });
-  return parseJson<SubmitterForm>(response);
+  return parseJson<SubmitFormResponse>(response);
 }
 
 /** The published version's schema, with its hash, to render a new submission before it is opened. */
@@ -80,11 +80,12 @@ export async function openSobaFormSubmission(
   formId: string,
   id: string,
   formVersionId?: string,
+  turnstileToken?: string,
 ): Promise<SubmissionResponse> {
   const response = await sobaFetch('/submit/submissions', {
     token,
     method: 'POST',
-    json: { id, formId, formVersionId },
+    json: { id, formId, formVersionId, turnstileToken },
   });
   return parseJson<SubmissionResponse>(response);
 }

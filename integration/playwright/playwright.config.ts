@@ -100,6 +100,7 @@ export default defineConfig({
     {
       name: 'chromium',
       testIgnore: [
+        /anonymous_turnstile\.spec\.ts$/,
         /\.setup\.ts$/,
         /form_creation\.spec\.ts$/,
         /user_form_mangement\.spec\.ts$/,
@@ -110,6 +111,12 @@ export default defineConfig({
         storageState: authFile,
       },
       dependencies: ['form-creation'],
+    },
+    {
+      name: 'turnstile',
+      testMatch: /anonymous_turnstile\.spec\.ts$/,
+      dependencies: ['setup'],
+      use: { ...devices['Desktop Chrome'], storageState: authFile },
     },
     {
       name: 'form-submission',

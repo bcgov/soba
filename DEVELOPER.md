@@ -266,6 +266,8 @@ IdP plugins are ordered via env (`IDP_PLUGINS`); the first successful IdP wins. 
 
 **Concept:** Features are optional capabilities that can be enabled or disabled per deployment. The `soba.feature` table holds a registry (code, name, description, version, **status**). Status values live in `soba.feature_status` (e.g. `enabled`, `disabled`, `experimental`, `deprecated`). Only features with status `enabled` are considered on for behaviour that checks feature flags. Codes and roles are extensible: **code tables** (e.g. `form_status`, `form_version_state`, `workspace_membership_role`, `role_status`) use `(code, source)` with `source = 'core'` or a feature code so features can add their own codes; **roles** can have `source = 'feature'` and `feature_code` set. Seed data inserts core codes and feature statuses; see [In Detail — Enable/Disable features, add codes + roles](#enabledisable-features-add-codes--roles-for-feature).
 
+See [Turnstile for submission opens](docs/turnstile.md) for backend configuration and local verification.
+
 ### Form engines and formio-v5
 
 Form rendering and submission storage are delegated to a **form engine** plugin. The default is `formio-v5` (Form.io v5). The core stores form and submission metadata in PostgreSQL; the form engine (Form.io/Mongo) holds form definitions and submission payloads. The **FormioEngineAdapter** (`backend/src/plugins/formio-v5/`) talks to Form.io over HTTP using a **server-side admin client**. Config is via `PLUGIN_FORMIO_V5_*` (API URLs, admin credentials). `FORM_ENGINE_DEFAULT_CODE` selects which engine to use; forms reference an engine code.

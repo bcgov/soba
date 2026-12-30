@@ -41,6 +41,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@/app/[lang]/Providers', () => ({
   useDictionary: () => ({
+    submission: { turnstile: {} },
     modal: { dialogActions: 'Dialog actions' },
     general: {
       sessionExpired: 'Your session has ended.',
@@ -324,6 +325,7 @@ describe('FormioV5NewSubmissionClient', () => {
       'form-1',
       expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-7/),
       'ver-1',
+      undefined,
     );
     expect(h.saveSobaFormSubmission.mock.calls[0][1]).toBe(openedId());
     expect(savedBody().baseRevisionId).toBe('rev-0');
@@ -465,6 +467,39 @@ describe('FormioV5NewSubmissionClient', () => {
       expect(screen.queryByTestId('submission-fill-save-draft')).not.toBeInTheDocument();
       expect(watermark()).toBe('Not saved');
     });
+  });
+
+  it('uses the challenge from the loaded form for the first submit', async () => {
+    const renderWidget = vi.fn<TurnstileApi['render']>().mockReturnValue('id');
+    window.turnstile = { render: renderWidget, reset: vi.fn(), remove: vi.fn() };
+    try {
+      h.getSubmitForm.mockResolvedValue({ ...form, turnstile: { siteKey: 'key' } });
+      await renderPage();
+      await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce());
+      const widget = screen.getByTestId('turnstile-widget');
+      expect(widget).toBeVisible();
+      expect(screen.queryByTestId('submission-fill-save-draft')).toBeNull();
+      expect(h.openSobaFormSubmission).not.toHaveBeenCalled();
+      act(() => renderWidget.mock.calls[0][1].callback?.('verified'));
+      await waitFor(() => expect(saveButton()).toBeEnabled());
+      expect(widget).not.toBeVisible();
+      const save = saveButton();
+      act(() => renderWidget.mock.calls[0][1]['expired-callback']?.());
+      expect(widget).not.toBeVisible();
+      expect(window.turnstile.reset).not.toHaveBeenCalled();
+      act(() => renderWidget.mock.calls[0][1]['before-interactive-callback']?.());
+      expect(widget).toBeVisible();
+      act(() => renderWidget.mock.calls[0][1].callback?.('refreshed'));
+      expect(widget).not.toBeVisible();
+      expect(saveButton()).toBe(save);
+      await submit({ name: 'Ada' });
+      expect(window.turnstile.reset).not.toHaveBeenCalled();
+      expect(window.turnstile.remove).toHaveBeenCalledWith('id');
+      expect(h.openSobaFormSubmission.mock.calls[0][4]).toBe('refreshed');
+      expect(h.submitSobaFormSubmission).toHaveBeenCalledOnce();
+    } finally {
+      delete window.turnstile;
+    }
   });
 
   it('opens on a submit without a save, then submits on the recorded head', async () => {

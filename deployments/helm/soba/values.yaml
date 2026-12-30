@@ -128,7 +128,18 @@ backend:
     post-submission-email: ""
     post-submission-email-package: ""
     submission-export: ""
+    turnstile: ""
     user-search: ""
+
+  # -- Enabled Turnstile deployments read TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY
+  # from vault.secretPath unless testKeys is true.
+  turnstile:
+    # Use Cloudflare's always-pass test keys (PR, dev and test environments only); no Vault secret needed.
+    testKeys: false
+    # Identity providers whose callers are challenged; "public" means anonymous.
+    protectedProviders: "public"
+    # Siteverify timeout in milliseconds; blank uses the backend default (5000).
+    verifyTimeoutMs: ""
 
   # -- configmap-app: general application config
   config:

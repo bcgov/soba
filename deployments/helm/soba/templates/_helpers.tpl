@@ -139,6 +139,24 @@ frontend.externalHosts entry. Feeds the backend CORS allowlist.
 {{- end }}
 
 {{/*
+Comma-separated hostnames the Turnstile widget may run on: the frontend host plus every
+frontend.externalHosts entry. Must match the widget's hostname list in Cloudflare.
+*/}}
+{{- define "soba.turnstileHostnames" -}}
+{{- $hosts := list (include "soba.frontendHost" .) -}}
+{{- range .Values.frontend.externalHosts }}
+{{- $hosts = append $hosts . -}}
+{{- end }}
+{{- join "," $hosts -}}
+{{- end }}
+
+{{- define "soba.turnstileVaultSecret" -}}
+{{- if and (eq .Values.backend.features.turnstile "enabled") (not .Values.backend.turnstile.testKeys) -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
 Backend public URL host (browser and NEXT_PUBLIC_SOBA_API_BASE_URL).
 */}}
 {{- define "soba.backendHost" -}}

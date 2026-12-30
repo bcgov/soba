@@ -848,6 +848,11 @@
     "updateError": "Échec de la mise à jour des groupes de cette personne sur ce formulaire."
   },
   "submission": {
+    "turnstile": {
+      "title": "Vérification de sécurité",
+      "error": "La vérification n’a pas pu se charger. Vérifiez votre connexion et réessayez.",
+      "retry": "Réessayer"
+    },
     "success": {
       "pageTitle": "Confirmation de soumission",
       "message": "Votre formulaire a été soumis avec succès.",

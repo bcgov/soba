@@ -18,7 +18,10 @@ backend:
     post-submission-email: "enabled"
     post-submission-email-package: "enabled"
     submission-export: "enabled"
+    turnstile: "enabled"
     user-search: "enabled"
+  turnstile:
+    testKeys: true
   replicas: 1
   # The PR file store PVC is 1 Gi, shared with attachments and templates.
   jobs:

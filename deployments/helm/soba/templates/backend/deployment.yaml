@@ -66,6 +66,15 @@ spec:
           {{`{{- with secret "`}}{{ .Values.vault.secretPath }}{{`" }}`}}
           {{`export PLUGIN_NOTIFY_V1_API_KEY="{{ .Data.data.PLUGIN_NOTIFY_V1_API_KEY }}"`}}
           {{`{{- end }}`}}
+        {{- if include "soba.turnstileVaultSecret" . }}
+        vault.hashicorp.com/error-on-missing-key-soba-turnstile: 'true'
+        vault.hashicorp.com/agent-inject-secret-soba-turnstile: {{ .Values.vault.secretPath | quote }}
+        vault.hashicorp.com/agent-inject-template-soba-turnstile: |
+          {{`{{- with secret "`}}{{ .Values.vault.secretPath }}{{`" }}`}}
+          {{`export TURNSTILE_SITE_KEY="{{ .Data.data.TURNSTILE_SITE_KEY }}"`}}
+          {{`export TURNSTILE_SECRET_KEY="{{ .Data.data.TURNSTILE_SECRET_KEY }}"`}}
+          {{`{{- end }}`}}
+        {{- end }}
         {{- if eq .Values.backend.config.credentialIssuerDefaultCode "aps-credential-issuer-v3" }}
         vault.hashicorp.com/error-on-missing-key-soba-aps-credential-issuer: 'true'
         vault.hashicorp.com/agent-inject-secret-soba-aps-credential-issuer: {{ .Values.vault.secretPath | quote }}
@@ -121,6 +130,9 @@ spec:
               . /vault/secrets/soba-cdogs
               . /vault/secrets/soba-workflow
               . /vault/secrets/soba-notify
+              {{- if include "soba.turnstileVaultSecret" . }}
+              . /vault/secrets/soba-turnstile
+              {{- end }}
               {{- if eq .Values.backend.config.credentialIssuerDefaultCode "aps-credential-issuer-v3" }}
               . /vault/secrets/soba-aps-credential-issuer
               {{- end }}

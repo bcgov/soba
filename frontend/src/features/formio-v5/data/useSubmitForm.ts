@@ -2,12 +2,12 @@
 
 import { getSubmitForm, getSubmitFormVersionSchema } from '@/src/shared/api/sobaApi';
 import type { Resource } from '@/src/shared/api/dataContracts';
-import type { SubmitFormVersionSchemaResponse, SubmitterForm } from '@/src/types/forms';
+import type { SubmitFormVersionSchemaResponse, SubmitFormResponse } from '@/src/types/forms';
 import type { FillSession } from './useFillSession';
 import { useFillRead } from './useFillRead';
 
 /** A form the caller may start a submission on, with its facts, as the page's session. */
-export function useSubmitForm(formId: string, session: FillSession): Resource<SubmitterForm> {
+export function useSubmitForm(formId: string, session: FillSession): Resource<SubmitFormResponse> {
   return useFillRead(formId ? ['submit-form', formId] : null, session, (token) =>
     getSubmitForm(token, formId),
   );

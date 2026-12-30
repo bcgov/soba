@@ -57,20 +57,44 @@ const headOf = (opened: SubmissionResponse): string => {
  * starts from the version it last sent when that renders the same, since an open whose answer was
  * lost may have landed there.
  */
-export function useSubmissionOpener(formId: string, submissionId: string, signedIn: boolean) {
+export function useSubmissionOpener(
+  formId: string,
+  submissionId: string,
+  signedIn: boolean,
+  getTurnstileToken?: () => Promise<string | undefined>,
+) {
   const { tokenFor } = useCallToken();
   const lastSent = useRef<RenderedVersion | null>(null);
   const open = useCallback(
     async (rendered: RenderedVersion): Promise<OpenedSubmission> => {
-      const openOn = async (version: RenderedVersion) => {
+      let retriedChallenge = false;
+      const attempt = async (version: RenderedVersion) => {
+        const challenge = await getTurnstileToken?.();
         lastSent.current = version;
         const opened = await openSobaFormSubmission(
           tokenFor(signedIn),
           formId,
           submissionId,
           version.formVersionId,
+          challenge,
         );
         return { head: headOf(opened), versionNo: opened.versionNo };
+      };
+      const openOn = async (version: RenderedVersion) => {
+        try {
+          return await attempt(version);
+        } catch (err) {
+          if (
+            retriedChallenge ||
+            !getTurnstileToken ||
+            !(err instanceof ApiError) ||
+            (err.code !== ApiErrorCodes.turnstile_required &&
+              err.code !== ApiErrorCodes.turnstile_failed)
+          )
+            throw err;
+          retriedChallenge = true;
+          return attempt(version);
+        }
       };
       const first =
         lastSent.current?.schemaHash === rendered.schemaHash ? lastSent.current : rendered;
@@ -88,7 +112,7 @@ export function useSubmissionOpener(formId: string, submissionId: string, signed
         return openOn(latest);
       }
     },
-    [formId, submissionId, signedIn, tokenFor],
+    [formId, submissionId, signedIn, tokenFor, getTurnstileToken],
   );
   return { open };
 }

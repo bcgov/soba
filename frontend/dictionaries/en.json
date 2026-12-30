@@ -848,6 +848,11 @@
     "updateError": "Failed to update this person's groups on this form."
   },
   "submission": {
+    "turnstile": {
+      "title": "Security verification",
+      "error": "The verification could not load. Check your connection and try again.",
+      "retry": "Try again"
+    },
     "success": {
       "pageTitle": "Submission Confirmation",
       "message": "Your form has been submitted successfully.",
