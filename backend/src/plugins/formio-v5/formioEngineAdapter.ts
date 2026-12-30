@@ -123,8 +123,19 @@ const missingAsDeleted = async (deletion: Promise<void>): Promise<void> => {
 const documentIds = (docs: Array<Record<string, unknown>>): string[] =>
   docs.map((doc) => doc._id).filter((id): id is string => typeof id === 'string');
 
-/** Form.io-managed identity/audit fields the client must never set (write) or receive (read). */
-const ENGINE_MANAGED_FIELDS = ['_id', 'machineName', 'created', 'modified', 'owner', 'project'];
+/**
+ * Form.io-managed fields the client must never set (write) or receive (read). A document with a
+ * `deleted` time is one Form.io no longer returns, and its purge removes for good.
+ */
+const ENGINE_MANAGED_FIELDS = [
+  '_id',
+  'machineName',
+  'created',
+  'modified',
+  'deleted',
+  'owner',
+  'project',
+];
 
 /** Remove engine-managed fields from a schema document (returns a shallow clone). */
 export function stripEngineManagedFields(doc: Record<string, unknown>): Record<string, unknown> {
