@@ -14,6 +14,7 @@ const documentMissing = () =>
  * contract: a schema is found by form version id and a submission by revision id before one is
  * added, so writes that overlap can each add a document. As in the Form.io adapter, a document that
  * is gone fails the read or write that needs it, and counts as deleted for a delete.
+ * A call whose signal has fired does nothing.
  */
 export class FakeFormEngine implements FormEngineAdapter {
   readonly schemas = new Map<
@@ -52,7 +53,8 @@ export class FakeFormEngine implements FormEngineAdapter {
   }
 
   /** The form's submissions go with it. */
-  deleteSchema(engineRef: string): Promise<void> {
+  deleteSchema(engineRef: string, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     this.schemas.delete(engineRef);
     for (const [ref, { engineFormRef }] of this.submissions) {
       if (engineFormRef === engineRef) this.submissions.delete(ref);
@@ -60,7 +62,8 @@ export class FakeFormEngine implements FormEngineAdapter {
     return Promise.resolve();
   }
 
-  listSchemaRefs(formVersionId: string): Promise<string[]> {
+  listSchemaRefs(formVersionId: string, signal?: AbortSignal): Promise<string[]> {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     const refs = [...this.schemas]
       .filter(([, document]) => document.formVersionId === formVersionId)
       .map(([ref]) => ref);
@@ -90,14 +93,20 @@ export class FakeFormEngine implements FormEngineAdapter {
       : Promise.reject(documentMissing());
   }
 
-  deleteSubmission(engineFormRef: string, engineRef: string): Promise<void> {
+  deleteSubmission(engineFormRef: string, engineRef: string, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     if (this.submissions.get(engineRef)?.engineFormRef === engineFormRef) {
       this.submissions.delete(engineRef);
     }
     return Promise.resolve();
   }
 
-  listSubmissionRefs(engineFormRef: string, revisionId: string): Promise<string[]> {
+  listSubmissionRefs(
+    engineFormRef: string,
+    revisionId: string,
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     const refs = [...this.submissions]
       .filter(
         ([, document]) =>

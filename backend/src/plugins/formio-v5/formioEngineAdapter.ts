@@ -144,11 +144,6 @@ const answerDocument = (doc: Record<string, unknown>): Record<string, unknown> =
 /** Submissions read per Form.io list call. */
 const READ_BATCH_SIZE = 100;
 
-/** Only the ids of the documents that match. Form.io lists 10 when no limit is given. */
-const idQuery = (match: Record<string, string>): FormioQuery => ({
-  params: { ...match, select: '_id', limit: 100 },
-});
-
 /** Without `full`, Form.io's list shortens signature answers to "YES" and drops base64 file urls. */
 const batchQuery = (refs: string[], full: boolean): FormioQuery => ({
   params: { _id__in: refs.join(','), limit: refs.length, ...(full ? { full: true } : {}) },
@@ -392,12 +387,11 @@ export class FormioEngineAdapter implements FormEngineAdapter {
 
   /** The ids of the Form.io documents named for a form version. */
   async listSchemaRefs(formVersionId: string, signal?: AbortSignal): Promise<string[]> {
-    const found = await this.withClient(
+    return this.withClient(
       'list form schemas',
-      (client) => client.loadForms(idQuery({ name: sobaEngineName(formVersionId) }), signal),
+      (client) => client.listFormIds(sobaEngineName(formVersionId), signal),
       signal,
     );
-    return documentIds(found);
   }
 
   /** Normalize a schema (import or export) to a clean, portable, builder-ready form definition. */
@@ -480,14 +474,13 @@ export class FormioEngineAdapter implements FormEngineAdapter {
     revisionId: string,
     signal?: AbortSignal,
   ): Promise<string[]> {
-    const query = idQuery({ [`metadata.${SOBA_REVISION_ID_FIELD}`]: revisionId });
     try {
-      const found = await this.withClient(
+      return await this.withClient(
         'list submissions',
-        (client) => client.loadSubmissions(engineFormRef, query, signal),
+        (client) =>
+          client.listSubmissionIds(engineFormRef, SOBA_REVISION_ID_FIELD, revisionId, signal),
         signal,
       );
-      return documentIds(found);
     } catch (err) {
       if (isFormioNotFound(err)) return [];
       throw err;

@@ -1,4 +1,9 @@
-import type { EngineWrite } from '../../../src/core/db/repos/engineWriteIntentRepo';
+import type {
+  DueEngineWriteIntent,
+  EngineWrite,
+  EngineWriteIntent,
+  EngineWriteReferences,
+} from '../../../src/core/db/repos/engineWriteIntentRepo';
 import type { SaveSubmissionInput } from '../../../src/core/db/repos/submissionRepo';
 import {
   FORM_PKEY,
@@ -8,16 +13,7 @@ import {
 } from '../../../src/core/db/schema';
 
 type Row = Record<string, unknown> & { id: string };
-type Tx = { undo: Array<() => void> };
-
-interface Intent {
-  kind: string;
-  key: string;
-  engineCode: string;
-  engineFormRef?: string;
-  submissionId?: string;
-  writeCount: number;
-}
+type Tx = { undo: Array<() => void>; unlock: Array<() => void> };
 
 const uniqueViolationOn = (constraint: string) =>
   Object.assign(new Error('Failed query'), {
@@ -35,14 +31,15 @@ const intentId = (kind: string, key: string) => `${kind}:${key}`;
 /**
  * The rows the engine write paths touch, in memory, behind fakes of the repos they call. A
  * transaction that throws undoes its own writes. Transactions that overlap see each other's writes and
- * do not wait, unlike in Postgres.
+ * do not wait, unlike in Postgres; only an intent the sweep has locked is waited for.
  */
 export class FakeEngineWriteStore {
   readonly forms = new Map<string, Row>();
   readonly versions = new Map<string, Row>();
   readonly submissions = new Map<string, Row>();
   readonly revisions = new Map<string, Row>();
-  readonly intents = new Map<string, Intent>();
+  readonly intents = new Map<string, EngineWriteIntent>();
+  private readonly locked = new Map<string, Promise<void>>();
   /** Thrown by the next transaction in place of its commit. */
   failNextCommit: Error | null = null;
   /** Thrown instead of recording an intent. */
@@ -57,7 +54,7 @@ export class FakeEngineWriteStore {
   }
 
   readonly transaction = async <T>(run: (tx: Tx) => Promise<T>): Promise<T> => {
-    const tx: Tx = { undo: [] };
+    const tx: Tx = { undo: [], unlock: [] };
     try {
       const result = await run(tx);
       const failure = this.failNextCommit;
@@ -67,8 +64,17 @@ export class FakeEngineWriteStore {
     } catch (err) {
       while (tx.undo.length > 0) tx.undo.pop()!();
       throw err;
+    } finally {
+      tx.unlock.forEach((unlock) => unlock());
     }
   };
+
+  /** Makes every intent `ms` older. */
+  age(ms: number): void {
+    this.intents.forEach((intent, id) =>
+      this.intents.set(id, { ...intent, writtenAt: new Date(intent.writtenAt.getTime() - ms) }),
+    );
+  }
 
   private put<R>(rows: Map<string, R>, id: string, row: R | undefined, tx?: Tx): void {
     const before = rows.get(id);
@@ -86,26 +92,95 @@ export class FakeEngineWriteStore {
   }
 
   readonly intentRepo = {
-    recordEngineWriteIntent: answers((write: EngineWrite) => {
+    recordEngineWriteIntent: async (write: EngineWrite) => {
       if (this.failIntents) throw this.failIntents;
       const key = write.kind === 'schema' ? write.formVersionId : write.revisionId;
       const id = intentId(write.kind, key);
+      await this.locked.get(id);
+      const recorded = this.intents.get(id);
       this.intents.set(id, {
+        id,
         kind: write.kind,
         key,
         engineCode: write.engineCode,
-        ...(write.kind === 'submission' && {
-          engineFormRef: write.engineFormRef,
-          submissionId: write.submissionId,
-        }),
-        writeCount: (this.intents.get(id)?.writeCount ?? 0) + 1,
+        workspaceId: write.workspaceId,
+        engineFormRef: write.kind === 'submission' ? write.engineFormRef : null,
+        submissionId: write.kind === 'submission' ? write.submissionId : null,
+        writeCount: (recorded?.writeCount ?? 0) + 1,
+        writtenAt: new Date(),
+        sweepAttempts: recorded?.sweepAttempts ?? 0,
+        lastError: recorded?.lastError ?? null,
+        createdAt: recorded?.createdAt ?? new Date(),
       });
-    }),
+    },
     settleEngineWriteIntent: answers((tx: Tx, kind: string, key: string) => {
       const id = intentId(kind, key);
       if (this.intents.get(id)?.writeCount === 1) this.put(this.intents, id, undefined, tx);
     }),
+    listDueEngineWriteIntents: answers(
+      (engineCodes: string[], { graceMs, batch }: { graceMs: number; batch: number }) =>
+        this.due(graceMs)
+          .filter((intent) => engineCodes.includes(intent.engineCode))
+          .sort(
+            (a, b) =>
+              a.sweepAttempts - b.sweepAttempts || a.writtenAt.getTime() - b.writtenAt.getTime(),
+          )
+          .slice(0, batch)
+          .map(({ id, sweepAttempts }) => ({ id, sweepAttempts })),
+    ),
+    countDueEngineWriteIntentsOfOthers: answers((engineCodes: string[], graceMs: number) => {
+      const others = this.due(graceMs)
+        .map((intent) => intent.engineCode)
+        .filter((code) => !engineCodes.includes(code));
+      return [...new Set(others)].map((engineCode) => ({
+        engineCode,
+        intents: others.filter((code) => code === engineCode).length,
+      }));
+    }),
+    lockDueEngineWriteIntent: answers(
+      (tx: Tx, { id, sweepAttempts }: DueEngineWriteIntent, graceMs: number) => {
+        const intent = this.due(graceMs).find((row) => row.id === id);
+        if (this.locked.has(id) || intent?.sweepAttempts !== sweepAttempts) return undefined;
+        const released = new Promise<void>((resolve) => {
+          tx.unlock.push(() => {
+            this.locked.delete(id);
+            resolve();
+          });
+        });
+        this.locked.set(id, released);
+        return intent;
+      },
+    ),
+    deleteEngineWriteIntent: answers((tx: Tx, id: string) =>
+      this.put(this.intents, id, undefined, tx),
+    ),
+    failEngineWriteIntent: answers((id: string, lastError: string) => {
+      const intent = this.intents.get(id);
+      if (!intent) return undefined;
+      const { kind, key, workspaceId } = intent;
+      const sweepAttempts = intent.sweepAttempts + 1;
+      this.intents.set(id, { ...intent, sweepAttempts, lastError });
+      return { kind, key, workspaceId, sweepAttempts };
+    }),
+    findEngineWriteReferences: answers(
+      (_tx: Tx, intent: EngineWriteIntent, refs: string[]): EngineWriteReferences => {
+        const isSchema = intent.kind === 'schema';
+        const row = (isSchema ? this.versions : this.revisions).get(intent.key);
+        const written = isSchema ? row?.engineSchemaRef : row?.afterEngineSubmissionRef;
+        const current = this.submissions.get(intent.submissionId ?? '')?.engineSubmissionRef;
+        const held = new Set([written, current]);
+        return {
+          written: written as EngineWriteReferences['written'],
+          referenced: refs.filter((ref) => held.has(ref)),
+        };
+      },
+    ),
   };
+
+  private due(graceMs: number): EngineWriteIntent[] {
+    const before = Date.now() - graceMs;
+    return [...this.intents.values()].filter((intent) => intent.writtenAt.getTime() < before);
+  }
 
   readonly formRepo = {
     findFormAnywhere: answers((id: string) => this.forms.get(id) ?? null),

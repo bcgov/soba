@@ -163,15 +163,27 @@ describe('FormioEngineAdapter session', () => {
     });
 
   it('lists the ids of every document with the name of a form version', async () => {
-    formio.onRequest = () => [200, '[{"_id":"form-1"},{"_id":"form-2"}]'];
+    formio.onRequest = () => [
+      200,
+      '[{"_id":"form-1","name":"soba-v1"},{"_id":"form-2","name":"soba-v1"}]',
+    ];
     await expect(adapter.listSchemaRefs('v1')).resolves.toEqual(['form-1', 'form-2']);
     expect(sent()).toEqual([
-      { method: 'GET', pathname: '/form', query: { name: 'soba-v1', select: '_id', limit: '100' } },
+      {
+        method: 'GET',
+        pathname: '/form',
+        query: { name: 'soba-v1', select: '_id,name', limit: '100' },
+      },
     ]);
   });
 
   it('lists the ids of every submission written for a revision', async () => {
-    formio.onRequest = () => [200, '[{"_id":"sub-1"},{"_id":"sub-2"}]'];
+    const metadata = { soba_revision_id: 'rev-1' };
+    const found = [
+      { _id: 'sub-1', metadata },
+      { _id: 'sub-2', metadata },
+    ];
+    formio.onRequest = () => [200, JSON.stringify(found)];
     await expect(adapter.listSubmissionRefs('form-1', 'rev-1')).resolves.toEqual([
       'sub-1',
       'sub-2',
@@ -180,7 +192,11 @@ describe('FormioEngineAdapter session', () => {
       {
         method: 'GET',
         pathname: '/form/form-1/submission',
-        query: { 'metadata.soba_revision_id': 'rev-1', select: '_id', limit: '100' },
+        query: {
+          'metadata.soba_revision_id': 'rev-1',
+          select: '_id,metadata.soba_revision_id',
+          limit: '100',
+        },
       },
     ]);
   });
@@ -188,6 +204,23 @@ describe('FormioEngineAdapter session', () => {
   it('lists no submissions for a form Form.io no longer has', async () => {
     formio.onRequest = () => [400, 'Error: Resource not found'];
     await expect(adapter.listSubmissionRefs('form-1', 'rev-1')).resolves.toEqual([]);
+  });
+
+  describe.each<[string, () => Promise<string[]>]>([
+    ['listSchemaRefs', () => adapter.listSchemaRefs('v1')],
+    ['listSubmissionRefs', () => adapter.listSubmissionRefs('form-1', 'rev-1')],
+  ])('%s', (_name, call) => {
+    it.each([
+      '',
+      '<html></html>',
+      '{}',
+      '[{"name":"soba-v1","metadata":{"soba_revision_id":"rev-1"}}]',
+      '[{"_id":"doc-1"}]',
+      '[{"_id":"doc-1","name":"soba-v2","metadata":{"soba_revision_id":"rev-2"}}]',
+    ])('fails on %j, which is not a list of the documents asked for', async (body) => {
+      formio.onRequest = () => [200, body];
+      await expect(call()).rejects.toMatchObject({ name: 'FormioListError' });
+    });
   });
 
   const deletes: [string, () => Promise<void>][] = [

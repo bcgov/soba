@@ -46,14 +46,15 @@ let engine: FakeFormEngine;
 const intents = () => [...store.intents.values()];
 const schemaIntent = (key: string, writeCount: number) =>
   expect.objectContaining({ kind: 'schema', key, engineCode: 'formio-v5', writeCount });
-const submissionIntent = (key: string, writeCount: number) => ({
-  kind: 'submission',
-  key,
-  engineCode: 'formio-v5',
-  engineFormRef: 'schema-1',
-  submissionId: 's1',
-  writeCount,
-});
+const submissionIntent = (key: string, writeCount: number) =>
+  expect.objectContaining({
+    kind: 'submission',
+    key,
+    engineCode: 'formio-v5',
+    engineFormRef: 'schema-1',
+    submissionId: 's1',
+    writeCount,
+  });
 
 /** A promise and the function that settles it, for holding an engine write open. */
 const gate = () => {

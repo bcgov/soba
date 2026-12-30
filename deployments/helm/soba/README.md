@@ -448,6 +448,27 @@ rule that aborts incomplete uploads and expires `jobs/` objects after the retent
 Submission export (`backend.features.submission-export`) is on in every environment; the designer
 app's `featuresAllowed` lists it.
 
+## Form Engine Sweep
+
+A form, draft or submission write that fails after its Form.io document is stored leaves that document
+with nothing pointing at it. Every backend pod sweeps for them: it takes the writes recorded in
+`engine_write_intent` whose latest attempt is older than the grace period and deletes the documents
+no row holds. Each release sweeps only its own writes, so releases can share a Form.io.
+
+| Helm value                           | Env var                         | Default |
+| ------------------------------------ | ------------------------------- | ------- |
+| `backend.formEngineSweep.intervalMs` | `FORM_ENGINE_SWEEP_INTERVAL_MS` | 300000  |
+| `backend.formEngineSweep.graceMs`    | `FORM_ENGINE_SWEEP_GRACE_MS`    | 3600000 |
+| `backend.formEngineSweep.batch`      | `FORM_ENGINE_SWEEP_BATCH`       | 50      |
+
+An interval of `"0"` pauses the sweep, and what it would delete waits. The backend refuses to start
+with a grace period under 900000. A write that cannot be swept is tried again on later passes and logged
+at warn with its attempts. `Form engine document of a committed write is missing`, at error, means a
+form version or a submission revision points at a document Form.io no longer returns. Form.io only
+marks a deleted document, so a submission deleted by mistake can be restored in MongoDB by clearing
+its `deleted` field. Deleting a form also marks its actions and submissions, so restoring one means
+clearing the field on those too.
+
 ## Database Migration
 
 On every `helm install` and `helm upgrade`, a Kubernetes Job runs **before** the
