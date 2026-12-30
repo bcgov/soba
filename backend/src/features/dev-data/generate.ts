@@ -255,7 +255,12 @@ async function createForm(
   });
 
   if (planned.published) {
-    await formVersionService.publish({ workspaceId, formVersionId: version.id, ...actor });
+    await formVersionService.publish({
+      workspaceId,
+      formVersionId: version.id,
+      baseRevisionNo: version.currentRevisionNo,
+      ...actor,
+    });
   }
 
   // In plan order, so the time-ordered ids follow the plan.

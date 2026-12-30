@@ -31,6 +31,7 @@
     "sessionExpired": "Your session has ended. Please sign in again.",
     "tryAgain": "Try again",
     "comingSoon": "This feature is coming soon.",
+    "formsUnavailable": "Forms are not available in this application right now.",
     "access": "Access",
     "needHelp": "Need help?",
     "teamsChannel": "Teams Channel",
@@ -607,9 +608,14 @@
     "versionConflict": "This form changed since you opened it. Save your edits as a new version, or discard them.",
     "staleEdits": "Your unsaved edits were made on an older version of this form. Save them as a new version, or discard them.",
     "discardEdits": "Discard edits",
+    "loadSavedDraft": "Load saved draft",
+    "loadSavedDraftError": "Failed to load the saved draft. Your edits are still here.",
     "noActiveWorkspace": "Select a workspace before creating a form.",
     "noActiveWorkspaceError": "Select a workspace before saving this form.",
     "published": "Form published successfully!",
+    "publishError": "Failed to publish the form.",
+    "publishNotReady": "The last save of this draft did not finish. Save it again, then publish.",
+    "publishDraftChanged": "This draft was saved after you opened it. Check the saved draft, then publish again.",
     "versionOpened": "Version {version} is open in the designer. Save it to keep it.",
     "unsavedChangesTitle": "Unsaved changes",
     "unsavedChangesMessage": "Your changes to this form have not been saved. Save them first, or they will be lost.",
@@ -1134,6 +1140,7 @@
     "revision_base_invalid": "Your changes could not be sent. Reload the page and try again.",
     "form_not_ready": "This form is not ready to accept submissions.",
     "engine_document_missing": "This form's saved data could not be found. Contact the form's administrator.",
+    "engine_unavailable": "The form service is not available right now. Please try again later.",
     "engine_data_rejected": "The form engine did not accept these answers. Check the fields and try again.",
     "engine_schema_rejected": "The form engine did not accept this form design. Check its components and try again.",
     "file_not_found": "This file could not be found.",
@@ -1183,7 +1190,8 @@
     "try_again": "Another change was being saved at the same time. Please try again.",
     "internal_error": "Something went wrong on the server. Please try again.",
     "revision_needs_submitter": "An anonymous submission cannot be sent back for revision, as no one could open it again.",
-    "data_changed": "Someone else changed these answers first. The page now shows theirs; make your change again."
+    "data_changed": "Someone else changed these answers first. The page now shows theirs; make your change again.",
+    "schema_changed": "This draft was saved after you opened it, so your edits cannot be saved. Copy what you need, then load the saved draft."
   },
   "myForms": {
     "columns": {

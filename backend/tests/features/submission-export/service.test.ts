@@ -101,7 +101,9 @@ describe('exportStatusOf', () => {
       endReason: 'access_lost',
     });
     expect(
-      exportStatusOf(row({ status: 'cancelled', lastError: 'Submission export is turned off' })),
+      exportStatusOf(
+        row({ status: 'cancelled', lastError: 'Feature not available: submission-export' }),
+      ),
     ).toEqual({ status: 'cancelled', endReason: 'error' });
   });
 });

@@ -31,6 +31,7 @@
     "sessionExpired": "Votre session a pris fin. Veuillez vous reconnecter.",
     "tryAgain": "Réessayer",
     "comingSoon": "Cette fonctionnalité sera bientôt disponible.",
+    "formsUnavailable": "Les formulaires ne sont pas disponibles dans cette application pour le moment.",
     "access": "Accès",
     "needHelp": "Besoin d'aide?",
     "teamsChannel": "Canal Teams",
@@ -607,9 +608,14 @@
     "versionConflict": "Ce formulaire a été modifié depuis son ouverture. Enregistrez vos modifications comme nouvelle version, ou abandonnez-les.",
     "staleEdits": "Vos modifications non enregistrées ont été faites sur une version antérieure de ce formulaire. Enregistrez-les comme nouvelle version, ou abandonnez-les.",
     "discardEdits": "Abandonner les modifications",
+    "loadSavedDraft": "Charger le brouillon enregistré",
+    "loadSavedDraftError": "Échec du chargement du brouillon enregistré. Vos modifications sont toujours là.",
     "noActiveWorkspace": "Sélectionnez un espace de travail avant de créer un formulaire.",
     "noActiveWorkspaceError": "Sélectionnez un espace de travail avant d'enregistrer ce formulaire.",
     "published": "Formulaire publié avec succès !",
+    "publishError": "Échec de la publication du formulaire.",
+    "publishNotReady": "Le dernier enregistrement de ce brouillon n'a pas abouti. Enregistrez-le de nouveau, puis publiez-le.",
+    "publishDraftChanged": "Ce brouillon a été enregistré après son ouverture. Vérifiez le brouillon enregistré, puis publiez de nouveau.",
     "versionOpened": "La version {version} est ouverte dans le concepteur. Enregistrez-la pour la conserver.",
     "unsavedChangesTitle": "Modifications non enregistrées",
     "unsavedChangesMessage": "Vos modifications à ce formulaire n'ont pas été enregistrées. Enregistrez-les d'abord, sinon elles seront perdues.",
@@ -1134,6 +1140,7 @@
     "revision_base_invalid": "Vos modifications n’ont pas pu être envoyées. Rechargez la page et réessayez.",
     "form_not_ready": "Ce formulaire n’est pas prêt à accepter des soumissions.",
     "engine_document_missing": "Les données enregistrées de ce formulaire sont introuvables. Communiquez avec l’administrateur du formulaire.",
+    "engine_unavailable": "Le service de formulaires n’est pas disponible pour le moment. Veuillez réessayer plus tard.",
     "engine_data_rejected": "Le moteur de formulaire n’a pas accepté ces réponses. Vérifiez les champs et réessayez.",
     "engine_schema_rejected": "Le moteur de formulaire n’a pas accepté cette conception de formulaire. Vérifiez ses composants et réessayez.",
     "file_not_found": "Ce fichier est introuvable.",
@@ -1183,7 +1190,8 @@
     "try_again": "Une autre modification était en cours d’enregistrement. Veuillez réessayer.",
     "internal_error": "Une erreur s’est produite sur le serveur. Veuillez réessayer.",
     "revision_needs_submitter": "Une soumission anonyme ne peut pas être renvoyée pour révision, car personne ne pourrait la rouvrir.",
-    "data_changed": "Quelqu’un d’autre a modifié ces réponses en premier. La page affiche maintenant ses réponses; refaites votre modification."
+    "data_changed": "Quelqu’un d’autre a modifié ces réponses en premier. La page affiche maintenant ses réponses; refaites votre modification.",
+    "schema_changed": "Ce brouillon a été enregistré après son ouverture; vos modifications ne peuvent donc pas être enregistrées. Copiez ce dont vous avez besoin, puis chargez le brouillon enregistré."
   },
   "myForms": {
     "columns": {

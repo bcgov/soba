@@ -18,6 +18,7 @@ import {
   OFFSET_DRIFT_NOTE,
 } from '../shared/offsetPagination';
 import { MAX_LOOKUP_LIMIT } from '../shared/lookup';
+import { engineUnavailableResponse } from '../shared/schema';
 import {
   SubmitFillBundleSchema as LibSubmitFillBundleSchema,
   SubmitFormVersionSchemaResponseSchema as LibSubmitFormVersionSchemaResponseSchema,
@@ -207,6 +208,7 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
       401: { description: SUBMISSION_AUTH_REQUIRED },
       403: { description: NOT_PARTICIPANT },
       404: { description: 'Submission or schema not found' },
+      ...engineUnavailableResponse,
     },
   });
 
@@ -225,6 +227,7 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
       401: { description: SUBMISSION_AUTH_REQUIRED },
       403: { description: NOT_PARTICIPANT },
       404: { description: 'Submission or schema not found' },
+      ...engineUnavailableResponse,
     },
   });
 
@@ -285,6 +288,7 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
       404: { description: SUBMISSION_NOT_FOUND },
       400: { description: INVALID_WRITE_BODY },
       409: { description: WRITE_CONFLICT },
+      ...engineUnavailableResponse,
     },
   });
 
@@ -311,6 +315,7 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
       404: { description: SUBMISSION_NOT_FOUND },
       400: { description: INVALID_WRITE_BODY },
       409: { description: WRITE_CONFLICT },
+      ...engineUnavailableResponse,
     },
   });
 
@@ -345,6 +350,7 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
       401: { description: SUBMISSION_AUTH_REQUIRED },
       403: { description: NOT_PARTICIPANT },
       404: { description: 'Submission or its content not found' },
+      ...engineUnavailableResponse,
     },
   });
 
@@ -420,6 +426,7 @@ export const registerSubmitOpenApi = (registry: OpenAPIRegistry) => {
         description: 'Form version or its schema not found, or the form has no published version',
       },
       409: { description: 'The form version is not the published version' },
+      ...engineUnavailableResponse,
     },
   });
 

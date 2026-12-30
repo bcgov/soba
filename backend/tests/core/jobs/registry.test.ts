@@ -3,6 +3,7 @@ import { JobRegistry, type JobTypeDefinition } from '../../../src/core/jobs/regi
 const job = (type: string, pool: 'light' | 'heavy'): JobTypeDefinition => ({
   type,
   pool,
+  requiredFeatures: [],
   run: () => Promise.resolve(),
 });
 

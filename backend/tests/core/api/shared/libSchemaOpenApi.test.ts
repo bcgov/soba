@@ -284,6 +284,13 @@ describe('OpenAPI components for lib-backed schemas', () => {
     );
   });
 
+  it('documents the schema read as the schema with its revision number', () => {
+    const read = 'Forms_FormVersionSchemaResponse';
+    expect(at(schemas, read, 'properties', 'schema', 'type')).toBe('object');
+    expect(at(schemas, read, 'properties', 'currentRevisionNo', 'type')).toBe('integer');
+    expect(at(schemas, read, 'required')).toEqual(['schema', 'currentRevisionNo']);
+  });
+
   // The My Forms row is the lib's submitter form; clients read these fields as-is.
   it('keeps the My Forms row shape', () => {
     const text = { type: 'string' };

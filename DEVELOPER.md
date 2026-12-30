@@ -320,7 +320,7 @@ Tests live under `frontend/tests/`. See [In Detail — Testing](#testing).
 
 ### App structure and routing
 
-- **App Router:** `app/layout.tsx` is the root (html/body, globals.css). `app/[lang]/layout.tsx` wraps locale routes with `DictionaryProvider`, `Header`, `SideNav`, `<main>`, and `Footer`. Locale is required (e.g. `/en`, `/fr`). Home (`app/[lang]/page.tsx`) is the signed-out landing page. `AppAccessGuard` redirects signed-in users from it to `/forms` (or `/onboarding` or `/workspaces` for users without workspaces) when `design-mode` is allowed, otherwise to `/my-forms`.
+- **App Router:** `app/layout.tsx` is the root (html/body, globals.css). `app/[lang]/layout.tsx` wraps locale routes with `DictionaryProvider`, `Header`, `SideNav`, `<main>`, and `Footer`. Locale is required (e.g. `/en`, `/fr`). Home (`app/[lang]/page.tsx`) is the signed-out landing page. `AppAccessGuard` redirects signed-in users from it to `/forms` (or `/onboarding` or `/workspaces` for users without workspaces) when `design-mode` is allowed, otherwise to `/my-forms`. When neither `design-mode` nor `submit-mode` is allowed, they stay on it.
 - **Key routes:** `/{lang}/build` (design-mode), `/{lang}/forms` (form list), `/{lang}/my-forms` and `/{lang}/my-submissions` (submit-mode), `/{lang}/form/{formId}` (submit/render), `/{lang}/meta` (feature support).
 - **Where code lives:** `app/` - pages, layouts, shared UI (`app/ui/`). `src/features/` - feature UI (admin, designer, formio-v5, onboarding, submit-mode, workspaces). `src/shared/` - API, config, feature flags. `src/app/` - providers and routing. `lib/` - Redux store, slices, hooks, runtime config. Path aliases: `@/lib`, `@/app`, `@/src`.
 - **Adding pages:** Add under `app/[lang]/`; use the locale layout for nav and dictionary.
@@ -451,7 +451,7 @@ Form data spans two systems: domain metadata in **PostgreSQL**, and form definit
 
 **Submissions (server-side):** `SubmissionService.save()` calls `adapter.createSubmission()`, then `appendSubmissionRevision()` stores the new `engine_submission_ref`. Payload reads use `GET /submissions/:id/data`.
 
-The Form.io admin client (`backend/src/plugins/formio-v5/formioV5Client.ts`) automatically re-logs in and retries once on **HTTP 440** when the admin JWT expires.
+The Form.io admin client (`backend/src/plugins/formio-v5/formioV5Client.ts`) logs in again and retries once when Form.io refuses the admin JWT: **440** when it expired, **401** when its user no longer exists, or **400 "Bad Token"** when the JWT secret changed. Concurrent requests share one login. If the login fails, or the new token is refused too, the API answers 503 `engine_unavailable`.
 
 ### Configuration of plugins and features
 

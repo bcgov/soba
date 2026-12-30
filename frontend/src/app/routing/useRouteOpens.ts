@@ -12,6 +12,14 @@ import { useAppSession } from './useAppSession';
 export function useRouteOpens(path: string, locale: string): boolean {
   const session = useAppSession();
   const designMode = useFeatureAllowed(FEATURE_CODES.DESIGN_MODE);
-  if (!session.authenticated || !session.sessionReady || designMode === null) return false;
-  return resolveRedirect(path, locale, session, designMode) === null;
+  const submitMode = useFeatureAllowed(FEATURE_CODES.SUBMIT_MODE);
+  if (
+    !session.authenticated ||
+    !session.sessionReady ||
+    designMode === null ||
+    submitMode === null
+  ) {
+    return false;
+  }
+  return resolveRedirect(path, locale, session, { designMode, submitMode }) === null;
 }

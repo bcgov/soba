@@ -1,5 +1,6 @@
 import type { Logger } from 'pino';
 import type { JobPoolCode } from '../config/env';
+import type { FeatureCode } from '../db/codes';
 import type { ChildJob } from '../db/repos/jobRepo';
 import type { TempResource } from '../integrations/temp-storage/TempStorageAdapter';
 import type { JobFacts } from './facts';
@@ -27,12 +28,17 @@ export interface JobContext {
   log: Logger;
   /** How far the run has got. Written at most every JOB_PROGRESS_INTERVAL_MS, and with the outcome. */
   reportProgress: (done: number, total?: number | null) => void;
+  /**
+   * Throws `JobCancelledError` when a feature the job requires is no longer available. The runner
+   * calls it before the handler and in `storeResult`; call it before any other side effect.
+   */
+  checkFeatures: () => Promise<void>;
   /** The largest file `storeResult` accepts. */
   resultMaxBytes: number;
   /**
    * Store a staged file as the job's result, replacing any earlier one. The caller still removes
    * the staged file. Throws `JobFailedError` over `resultMaxBytes`, and `JobCancelledError` once a
-   * stop was asked for.
+   * stop was asked for or a feature the job requires is off.
    */
   storeResult: (
     staged: TempResource,
@@ -64,6 +70,11 @@ export interface JobEmails {
 export interface JobTypeDefinition {
   type: string;
   pool: JobPoolCode;
+  /**
+   * Features the job can't run without; empty when there are none. Checked for its workspace and
+   * form before `run` and by `checkFeatures`: one that is not available ends the job cancelled.
+   */
+  requiredFeatures: readonly FeatureCode[];
   /** Set on a type that emails the `to` list in its options. */
   emails?: JobEmails;
   /** Attempts before the job is dead; JOB_MAX_ATTEMPTS when unset. */

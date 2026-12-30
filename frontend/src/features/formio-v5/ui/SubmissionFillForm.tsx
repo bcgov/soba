@@ -35,6 +35,7 @@ import { PrintSubmissionButton } from '@/src/features/templates/ui/PrintSubmissi
 import { MyFormSubmissionsLink } from '@/src/features/formio-v5/ui/MyFormSubmissionsLink';
 import { LeaveGuard } from '@/src/components/LeaveGuard';
 import { usePageHeading } from '@/src/components/PageHeader';
+import { StickyToolbar } from '@/src/components/StickyToolbar';
 import type {
   SubmitFillBundle,
   SubmitFormVersionSchemaResponse,
@@ -380,109 +381,105 @@ export function SubmissionFillForm({
     <>
       <LeaveGuard active={edited} />
       <PrintMarks status={printStatus} />
-      <div className="d-print-none">
-        <div className="text-end" data-testid="submission-fill-version">
+      <div className={styles.notices}>
+        <div className={styles.version} data-testid="submission-fill-version">
           {labels.version}: {versionNo}
         </div>
-        {renderError ? (
-          <InlineAlert variant="danger" role="alert" data-testid="submission-fill-render-error">
-            {renderError}
-          </InlineAlert>
-        ) : null}
         {canWrite ? null : (
           <InlineAlert variant="info" data-testid="submission-fill-readonly">
             {labels.readOnly}
           </InlineAlert>
         )}
       </div>
-      {updated ? (
-        <div className="mb-3 d-print-none">
-          <InlineAlert
-            variant="warning"
-            title={labels.formUpdated}
-            role="status"
-            data-testid="submission-fill-form-updated"
-            buttons={
-              <Button
-                size="small"
-                variant="primary"
-                onPress={continueUpdated}
-                data-testid="submission-fill-continue-updated"
-              >
-                {labels.continueUpdated}
-              </Button>
-            }
-          />
-        </div>
-      ) : null}
-      {held ? (
-        <div className="mb-3 d-print-none">
-          <InlineAlert
-            variant="warning"
-            // BCDS names the alert from `title`; without it the notice has no accessible name.
-            title={held === 'save' ? labels.heldSave : labels.heldSubmit}
-            role="status"
-            data-testid="submission-fill-held"
-            buttons={
-              <>
-                <Button
-                  size="small"
-                  variant="secondary"
-                  onPress={() => {
-                    reloadLatest().catch(writeError);
-                  }}
-                  isDisabled={busy !== null}
-                  data-testid="submission-fill-reload-latest"
-                >
-                  {labels.reloadLatest}
-                </Button>
-                <Button
-                  size="small"
-                  variant="primary"
-                  onPress={() => {
-                    writeMine().catch(writeError);
-                  }}
-                  isDisabled={busy !== null}
-                  data-testid="submission-fill-write-mine"
-                >
-                  {held === 'save' ? labels.saveMine : labels.submitMine}
-                </Button>
-              </>
-            }
-          />
-        </div>
-      ) : null}
-      {canSaveDraft ? (
-        <div
-          className="mb-3 d-flex flex-wrap gap-2 align-items-center d-print-none"
-          data-testid="submission-fill-actions"
-        >
-          <Button
-            variant="secondary"
-            onPress={() => {
-              saveDraft().catch(writeError);
-            }}
-            isDisabled={!formReady || busy !== null || held !== null || updated !== null}
-            data-testid="submission-fill-save-draft"
-          >
-            {labels.saveDraft}
-          </Button>
-          <output className="align-self-center" data-testid="submission-fill-save-status">
-            {saveStatusText(saveStatus)}
-          </output>
-          <div className={`ms-auto d-flex flex-wrap align-items-center ${styles.links}`}>
+      {/* Saving, and the notices about a write, stay in view on a long form. */}
+      <StickyToolbar
+        data-testid="submission-fill-toolbar"
+        actionsTestId={canSaveDraft ? 'submission-fill-actions' : undefined}
+        end={
+          <div className={styles.links}>
             {mySubmissionsLink}
             {printButton}
           </div>
-        </div>
-      ) : (
-        <div
-          className={`mb-3 d-flex flex-wrap align-items-center justify-content-end d-print-none ${styles.links}`}
-        >
-          {mySubmissionsLink}
-          {printButton}
-        </div>
-      )}
+        }
+        notices={
+          <>
+            {renderError ? (
+              <InlineAlert variant="danger" role="alert" data-testid="submission-fill-render-error">
+                {renderError}
+              </InlineAlert>
+            ) : null}
+            {updated ? (
+              <InlineAlert
+                variant="warning"
+                title={labels.formUpdated}
+                role="status"
+                data-testid="submission-fill-form-updated"
+                buttons={
+                  <Button
+                    size="small"
+                    variant="primary"
+                    onPress={continueUpdated}
+                    data-testid="submission-fill-continue-updated"
+                  >
+                    {labels.continueUpdated}
+                  </Button>
+                }
+              />
+            ) : null}
+            {held ? (
+              <InlineAlert
+                variant="warning"
+                // BCDS names the alert from `title`; without it the notice has no accessible name.
+                title={held === 'save' ? labels.heldSave : labels.heldSubmit}
+                role="status"
+                data-testid="submission-fill-held"
+                buttons={
+                  <>
+                    <Button
+                      size="small"
+                      variant="secondary"
+                      onPress={() => {
+                        reloadLatest().catch(writeError);
+                      }}
+                      isDisabled={busy !== null}
+                      data-testid="submission-fill-reload-latest"
+                    >
+                      {labels.reloadLatest}
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="primary"
+                      onPress={() => {
+                        writeMine().catch(writeError);
+                      }}
+                      isDisabled={busy !== null}
+                      data-testid="submission-fill-write-mine"
+                    >
+                      {held === 'save' ? labels.saveMine : labels.submitMine}
+                    </Button>
+                  </>
+                }
+              />
+            ) : null}
+          </>
+        }
+      >
+        {canSaveDraft ? (
+          <>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                saveDraft().catch(writeError);
+              }}
+              isDisabled={!formReady || busy !== null || held !== null || updated !== null}
+              data-testid="submission-fill-save-draft"
+            >
+              {labels.saveDraft}
+            </Button>
+            <output data-testid="submission-fill-save-status">{saveStatusText(saveStatus)}</output>
+          </>
+        ) : null}
+      </StickyToolbar>
       <FormioV5FormRenderErrorBoundary
         fallback={
           <InlineAlert variant="danger" role="alert">

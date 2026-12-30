@@ -9,9 +9,11 @@ import { isRefusedSend } from './sendOutcome';
 
 export const NOTIFICATIONS_OFF = 'Notifications are off';
 
-/** What a job sends with: its notifications, its stop signal and its log. */
+/** What a job sends with: its notifications, its feature check, its stop signal and its log. */
 export interface SendEachAddressContext {
   notifications: JobNotifications;
+  /** Throws `JobCancelledError` when a feature the job requires is no longer available. */
+  checkFeatures: () => Promise<void>;
   signal: AbortSignal;
   log: Pick<Logger, 'info' | 'warn'>;
 }
@@ -34,17 +36,22 @@ const waitFor = ({ room, resetInMs, pauseLeftMs }: EmailRoom): JobDeferredError 
   return null;
 };
 
-/** Sends to each address in turn, reading the room before each send (see `sendEachAddress`). */
+/**
+ * Sends to each address in turn, checking the job's features and reading the room before each send
+ * (see `sendEachAddress`).
+ */
 const sendInTurn = async (
-  { notifications, signal }: SendEachAddressContext,
+  { notifications, checkFeatures, signal }: SendEachAddressContext,
   addresses: readonly string[],
   content: SendEmail['content'],
 ): Promise<Tally> => {
   const sendFrom = async (index: number, tally: Tally): Promise<Tally> => {
     if (index === addresses.length) return tally;
     signal.throwIfAborted();
+    // Before the room, so a job whose feature is off ends now rather than waiting for room.
+    await checkFeatures();
     const wait = waitFor(await notifications.emailRoom());
-    // A stop that came during the read: another worker may hold the job now.
+    // A stop that came during the reads: another worker may hold the job now.
     signal.throwIfAborted();
     if (wait) return { ...tally, deferral: wait };
     const result = await notifications.sendEmail({
@@ -73,9 +80,9 @@ const sendInTurn = async (
 };
 
 /**
- * Throws as `sendEachAddress` would before its first send: `JobCancelledError` while notifications
- * are off, and a `JobDeferredError`, which uses no attempt, while there is no room today or the
- * provider's pause lasts.
+ * Throws when an email could not be sent now: `JobCancelledError` while notifications are off, and a
+ * `JobDeferredError`, which uses no attempt, while there is no room today or the provider's pause
+ * lasts. It does not check the job's features.
  */
 export const assertCanSend = async ({
   notifications,
@@ -91,6 +98,7 @@ export const assertCanSend = async ({
  * Sends one email per address, each address once and in lower case, skipping those already handled
  * for this job. An address no provider would take, or one the provider refuses, is counted as
  * refused and skipped; a list on which no email has reached anyone, on any attempt, ends cancelled.
+ * It checks the job's features before each send, and ends cancelled when one is off.
  * It reads the room before each send, so jobs sending at the same time share it: it sends no more
  * than the environment may still send today (see `roomToday`) and defers the rest, without using an
  * attempt, until the daily reset; after the provider refuses a send at its limit, every email job

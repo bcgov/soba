@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 vi.mock('@/app/[lang]/Providers', () => ({
   useDictionary: () => ({
@@ -92,6 +92,22 @@ describe('PrintSubmissionButton', () => {
       reportName: 'Receipt ABC123',
     });
     expect(window.print).not.toHaveBeenCalled();
+  });
+
+  it('renders one PDF for a double press, even before the button shows pending', async () => {
+    const print = printOf({
+      choice: 'template',
+      printTemplate: vi.fn(() => new Promise<Blob>(() => {})),
+    });
+    renderButton(print);
+    // One act holds the re-render, so the second press still finds the button enabled.
+    act(() => {
+      press();
+      press();
+    });
+
+    await waitFor(() => expect(print.printTemplate).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('print-submission-button')).toHaveAttribute('aria-disabled', 'true');
   });
 
   it.each([

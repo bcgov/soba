@@ -61,6 +61,7 @@ const SUBMITTERS = [
 ];
 
 let emails: SendEmail[] = [];
+const mockCheckFeatures = jest.fn<Promise<void>, []>();
 
 const run = (job: Partial<JobFacts> = {}, options = { attachComment: false }) =>
   runStatusEmailJob({
@@ -73,6 +74,7 @@ const run = (job: Partial<JobFacts> = {}, options = { attachComment: false }) =>
       run: { number: 1, queuedAt: new Date('2026-11-01T00:00:00Z'), queuedBy: 'rev-1' },
       ...job,
     } as JobFacts,
+    checkFeatures: mockCheckFeatures,
     signal: new AbortController().signal,
     log: { info: jest.fn(), warn: jest.fn() } as unknown as Logger,
   } as unknown as JobContext);
@@ -86,6 +88,7 @@ const actor = async (): Promise<string> => {
 beforeEach(() => {
   jest.clearAllMocks();
   emails = [];
+  mockCheckFeatures.mockReset().mockResolvedValue();
   mockChange.mockResolvedValue(ASSIGNED);
   mockLive.mockResolvedValue(SUBMISSION);
   mockSubmitters.mockResolvedValue(SUBMITTERS);
@@ -118,6 +121,13 @@ it('emails the assignee in both languages, as the reviewer who made the change',
     'href="https://design.example/fr/build/f1/submissions/s1"',
   );
   await expect(actor()).resolves.toBe('rev-1');
+});
+
+it('sends nothing once a feature the job requires is off', async () => {
+  const off = new JobCancelledError('Feature not available: notifications');
+  mockCheckFeatures.mockRejectedValue(off);
+  await expect(run()).rejects.toBe(off);
+  expect(emails).toEqual([]);
 });
 
 it('attributes a re-run to whoever ran the job again', async () => {

@@ -7,6 +7,7 @@ import type { AppSessionSnapshot } from '@/src/app/routing/appRoutePolicy';
 const h = vi.hoisted(() => ({
   session: {} as unknown,
   designMode: false as boolean | null,
+  submitMode: true as boolean | null,
   followed: vi.fn(),
 }));
 
@@ -16,7 +17,13 @@ vi.mock('@/app/[lang]/Providers', async () => {
 });
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/form/f1' }));
 vi.mock('@/src/app/routing/useAppSession', () => ({ useAppSession: () => h.session }));
-vi.mock('@/src/shared/api/useFeatureAllowed', () => ({ useFeatureAllowed: () => h.designMode }));
+vi.mock('@/src/shared/api/useFeatureAllowed', async () => {
+  const { FEATURE_CODES } = await import('@/src/shared/featureFlags/flags');
+  return {
+    useFeatureAllowed: (code: string) =>
+      code === FEATURE_CODES.SUBMIT_MODE ? h.submitMode : h.designMode,
+  };
+});
 
 import { LeaveGuard } from '@/src/components/LeaveGuard';
 import { MyFormSubmissionsLink } from '@/src/features/formio-v5/ui/MyFormSubmissionsLink';
@@ -40,6 +47,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.session = SIGNED_IN;
   h.designMode = false;
+  h.submitMode = true;
 });
 
 describe('MyFormSubmissionsLink', () => {
@@ -57,6 +65,12 @@ describe('MyFormSubmissionsLink', () => {
   it('is hidden where My Submissions would send the user to onboarding', () => {
     h.session = { ...SIGNED_IN, needsOnboarding: true, hasWorkspaces: false };
     h.designMode = true;
+    show();
+    expect(link()).toBeNull();
+  });
+
+  it('is hidden until submit mode is known', () => {
+    h.submitMode = null;
     show();
     expect(link()).toBeNull();
   });

@@ -1,5 +1,5 @@
 import { v7 as uuidv7 } from 'uuid';
-import { newFormSchema } from '@soba/lib';
+import { ApiErrorCodes, newFormSchema, type FormVersionSchemaResponse } from '@soba/lib';
 import {
   FormVersionListSort,
   appendFormVersionRevision,
@@ -96,6 +96,16 @@ function assertSchemaWritable(version: FormVersionRecord): void {
   }
 }
 
+/**
+ * A write based on an older schema than the saved one would put that schema back, and a publish would
+ * put live a schema its caller has not read.
+ */
+function assertSchemaBase(version: FormVersionRecord, baseRevisionNo: number): void {
+  if (version.currentRevisionNo !== baseRevisionNo) {
+    throw new ConflictError('The schema changed since it was loaded', ApiErrorCodes.schema_changed);
+  }
+}
+
 interface CreateDraftInput {
   /** Minted by the caller, so a retried create returns the draft the first one made. */
   id?: string;
@@ -122,6 +132,11 @@ interface VersionActionInput {
   actorId: string;
   actorDisplayLabel: string | null;
   formVersionId: string;
+}
+
+interface PublishInput extends VersionActionInput {
+  /** The version's revision number as of the schema the caller has read. */
+  baseRevisionNo: number;
 }
 
 interface ListInput {
@@ -332,12 +347,16 @@ export class FormVersionService {
     });
   }
 
-  async publish(input: VersionActionInput) {
+  async publish(input: PublishInput) {
     return withCurrentVersion(input, async (version, tx) => {
       if (version.state === 'published') return version; // idempotent
       assertTransition(version.state, 'published');
+      assertSchemaBase(version, input.baseRevisionNo);
       if (version.engineSyncStatus !== 'ready') {
-        throw new ValidationError('Form version is not ready to publish');
+        throw new ValidationError(
+          'Form version is not ready to publish',
+          ApiErrorCodes.form_not_ready,
+        );
       }
       const incumbent = await getPublishedVersionForForm(input.workspaceId, version.formId, tx);
       if (incumbent && incumbent.id !== version.id) {
@@ -389,10 +408,13 @@ export class FormVersionService {
     actorDisplayLabel: string | null;
     formVersionId: string;
     schema: Record<string, unknown>;
+    /** The version's revision number as of the schema this one was edited from. */
+    baseRevisionNo: number;
   }) {
     // The engine document is updated in place, so writing a published version changes the live form.
     const claim = await withCurrentVersion(input, async (locked, tx) => {
       assertSchemaWritable(locked);
+      assertSchemaBase(locked, input.baseRevisionNo);
 
       const engineCode = await getFormEngineCodeForForm(input.workspaceId, locked.formId);
       if (!engineCode) {
@@ -444,8 +466,8 @@ export class FormVersionService {
     }
 
     // Only an opened version or a draft gets this far, so either way the save leaves a draft.
-    const finished = await db.transaction(async (tx) =>
-      finishFormVersionProvisioning(
+    const finished = await db.transaction(async (tx) => {
+      const ready = await finishFormVersionProvisioning(
         input.workspaceId,
         input.formVersionId,
         input.actorDisplayLabel,
@@ -458,8 +480,20 @@ export class FormVersionService {
           engineSyncError: null,
         },
         tx,
-      ),
-    );
+      );
+      if (!ready) return null;
+      // Only a completed save moves the number.
+      return appendFormVersionRevision(
+        {
+          workspaceId: input.workspaceId,
+          formVersionId: input.formVersionId,
+          actorId: input.actorId,
+          actorDisplayLabel: input.actorDisplayLabel,
+          eventType: 'save_schema',
+        },
+        tx,
+      );
+    });
     // Another save took the version over after this one's stale window, or it stopped being a draft/opened.
     if (!finished) {
       throw new ConflictError('Form version changed while its schema was being saved');
@@ -467,14 +501,21 @@ export class FormVersionService {
     return finished;
   }
 
-  /** Reads the form version's schema back from the form engine (null if unprovisioned). */
-  async getSchema(input: { workspaceId: string; formVersionId: string }) {
+  /**
+   * The form version's schema (null if unprovisioned), with its revision number. The row is read
+   * first, so a save between the reads never pairs the older schema with the newer number.
+   */
+  async getSchema(input: {
+    workspaceId: string;
+    formVersionId: string;
+  }): Promise<FormVersionSchemaResponse | null> {
     const version = await getFormVersionById(input.workspaceId, input.formVersionId);
     if (!version) return null;
-    return this.getSchemaForVersion(version);
+    const schema = await this.getSchemaForVersion(version);
+    return schema && { schema, currentRevisionNo: version.currentRevisionNo };
   }
 
-  /** As getSchema, but for an already-loaded version row — skips the re-fetch by id. */
+  /** The schema of an already-loaded version row. */
   async getSchemaForVersion(version: {
     workspaceId: string;
     formId: string;
