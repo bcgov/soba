@@ -51,13 +51,12 @@ const SCOPES = [
   {
     path: '/workspaces/{id}/user-search',
     subject: 'a workspace',
-    forbidden: 'Requires an owner or admin role, or team_update on the workspace',
+    forbidden: 'Requires an owner or admin role in the workspace',
   },
   {
     path: '/design/forms/{id}/user-search',
     subject: "a form's team",
-    forbidden:
-      "Requires an owner or admin role in the form's workspace, or team_update on the form",
+    forbidden: 'Requires team_update on the form',
   },
 ] as const;
 

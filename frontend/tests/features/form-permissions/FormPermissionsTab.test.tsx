@@ -82,9 +82,9 @@ describe('FormPermissionsTab', () => {
     mockApi.listFormPermissions.mockResolvedValue(page([RITA]));
     mockApi.listFormPermissionsGroups.mockResolvedValue({
       items: [
-        { id: 'g-admins', name: 'Form administrators' },
-        { id: 'g-reviewers', name: 'Reviewers' },
-        { id: 'g-submitters', name: 'Form submitters' },
+        { id: 'g-admins', name: 'Form administrators', changeable: true },
+        { id: 'g-reviewers', name: 'Reviewers', changeable: true },
+        { id: 'g-submitters', name: 'Form submitters', changeable: true },
       ],
       truncated: false,
     });

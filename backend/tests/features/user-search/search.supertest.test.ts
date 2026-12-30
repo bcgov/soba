@@ -33,15 +33,15 @@ jest.mock('../../../src/core/db/repos/identityLookup', () => ({
 
 import { findIdentityOwners } from '../../../src/core/db/repos/identityLookup';
 import { clearOAuth2TokenCache } from '../../../src/core/auth/oauth2TokenProvider';
-import { formUserSearchRouter } from '../../../src/features/user-search';
+import { workspaceUserSearchRouter } from '../../../src/features/user-search';
 import { coreErrorHandler } from '../../../src/core/middleware/errorHandler';
 import { json, startCss, type FakeCss } from '../../plugins/css-v1/fakeCss';
 
 const app = express();
-app.use('/forms/:id/user-search', formUserSearchRouter);
+app.use('/workspaces/:id/user-search', workspaceUserSearchRouter);
 app.use(coreErrorHandler);
 
-const SEARCH = '/forms/form-1/user-search';
+const SEARCH = '/workspaces/ws1/user-search';
 
 const cssUser = {
   username: 'f0e1d2c3@azureidir',

@@ -137,7 +137,10 @@ export function FormPermissionsForm({
   );
 }
 
-/** The groups offered, plus the person's groups past the last one read. */
+/**
+ * The groups offered, plus the person's groups past the last one read. Whether the caller may change
+ * one of those is not known here, so it is offered and the server refuses it if not.
+ */
 function groupChoices(
   groups: FormPermissionsGroupChoice[],
   member: FormPermissionsMember | null,
@@ -147,7 +150,9 @@ function groupChoices(
   const listed = new Set(groups.map((group) => group.id));
   return [
     ...groups,
-    ...member.groups.filter((group) => !listed.has(group.id)).map(({ id, name }) => ({ id, name })),
+    ...member.groups
+      .filter((group) => !listed.has(group.id))
+      .map(({ id, name }) => ({ id, name, changeable: true })),
   ];
 }
 
@@ -255,7 +260,13 @@ function MemberFields({
     truncated: groupsTruncated,
     limit: FORM_PERMISSIONS_GROUPS_LIMIT,
   });
-  const groupsHelp = member ? t.editGroupsHelp : t.addGroupsHelp;
+  const groupsHelp = [
+    member ? t.editGroupsHelp : t.addGroupsHelp,
+    choices.some((group) => !group.changeable) && t.guardedGroupsHelp,
+    truncatedNote,
+  ]
+    .filter(Boolean)
+    .join(' ');
   let saveLabel = t.save;
   if (!member) {
     saveLabel =
@@ -303,7 +314,7 @@ function MemberFields({
         />
         <CheckboxGroup
           label={t.groups}
-          description={truncatedNote ? `${groupsHelp} ${truncatedNote}` : groupsHelp}
+          description={groupsHelp}
           value={chosen}
           onChange={setGroupIds}
           isRequired={!member}
@@ -314,6 +325,7 @@ function MemberFields({
             <Checkbox
               key={group.id}
               value={group.id}
+              isDisabled={!group.changeable}
               data-testid={`form-member-group-checkbox-${group.id}`}
             >
               {group.name}

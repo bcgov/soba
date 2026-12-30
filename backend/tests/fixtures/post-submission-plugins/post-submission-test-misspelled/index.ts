@@ -7,5 +7,5 @@ export const postSubmissionActionPluginDefinition = {
   scopes: ['form'],
   submit: 'first',
   optionsSchema: z.object({}),
-  job: { pool: 'light', run: () => Promise.resolve() },
+  job: { pool: 'light', requiredFeatures: [], run: () => Promise.resolve() },
 };

@@ -7,6 +7,7 @@ import { CenteredProgress } from '@/app/ui/base/CenteredProgress';
 import { useDictionary } from '@/app/[lang]/Providers';
 import { LeaveGuard } from '@/src/components/LeaveGuard';
 import { usePageHeading } from '@/src/components/PageHeader';
+import { StickyToolbar } from '@/src/components/StickyToolbar';
 import { SubmissionLoadAlert } from '@/src/features/submissions/ui/SubmissionLoadAlert';
 import { useDesignSubmission } from '@/src/features/designer/data/useDesignSubmission';
 import { useStaffPrint } from '@/src/features/templates/data/useSubmissionPrint';
@@ -59,16 +60,18 @@ export function DesignSubmissionView({
 
   return (
     <div className="mt-3" data-testid="design-submission-view">
-      <div className="mb-3 d-flex align-items-center gap-2 d-print-none">
+      <StickyToolbar
+        data-testid="design-submission-toolbar"
+        end={
+          data ? (
+            <PrintSubmissionButton print={print} baseName={printBaseName(data.submission)} />
+          ) : null
+        }
+      >
         <Link data-testid="design-submission-back" onPress={backToList}>
           {dict.submission.backToSubmissions}
         </Link>
-        {data ? (
-          <div className="ms-auto">
-            <PrintSubmissionButton print={print} baseName={printBaseName(data.submission)} />
-          </div>
-        ) : null}
-      </div>
+      </StickyToolbar>
       {renderContent()}
       <LeaveGuard active={unsavedEdit} />
     </div>

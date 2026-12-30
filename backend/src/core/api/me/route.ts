@@ -5,8 +5,8 @@ import { PatchMeBodySchema } from './schema';
 
 const router = express.Router();
 
-router.get('/me', getCurrentActor);
-router.patch('/me', validateRequest({ body: PatchMeBodySchema }), patchCurrentActor);
-router.get('/me/tenants', getCurrentActorTenants);
+router.get('/', getCurrentActor);
+router.patch('/', validateRequest({ body: PatchMeBodySchema }), patchCurrentActor);
+router.get('/tenants', getCurrentActorTenants);
 
 export { router as meRouter };

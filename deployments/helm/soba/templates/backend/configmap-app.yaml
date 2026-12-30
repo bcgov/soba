@@ -154,6 +154,15 @@ data:
   {{ $name }}: {{ . }}
   {{- end }}
   {{- end }}
+  {{- with include "soba.optionalSetting" .Values.backend.formEngineSweep.intervalMs }}
+  FORM_ENGINE_SWEEP_INTERVAL_MS: {{ . }}
+  {{- end }}
+  {{- with include "soba.optionalSetting" .Values.backend.formEngineSweep.graceMs }}
+  FORM_ENGINE_SWEEP_GRACE_MS: {{ . }}
+  {{- end }}
+  {{- with include "soba.optionalSetting" .Values.backend.formEngineSweep.batch }}
+  FORM_ENGINE_SWEEP_BATCH: {{ . }}
+  {{- end }}
   {{- if not .Values.database.uri }}
   DB_HOST: {{ .Values.database.host | quote }}
   DB_PORT: {{ .Values.database.port | quote }}

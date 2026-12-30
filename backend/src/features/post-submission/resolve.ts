@@ -28,7 +28,7 @@ export interface SubmittedAction {
 }
 
 /** True when the action's own feature, if it has one, is available for the scope. */
-export const actionFeatureAvailable = (
+const actionFeatureAvailable = (
   plugin: PostSubmissionActionPluginDefinition,
   scope: FeatureScopeContext,
 ): Promise<boolean> =>

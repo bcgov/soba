@@ -16,7 +16,7 @@ import { useDictionary } from '@/app/[lang]/Providers';
 import FormDesigner, { type DesignerHistory } from '@/src/features/designer/ui/FormDesigner';
 import { DynamicForm } from '@/src/features/formio-v5/ui/DynamicForm';
 import { withFilesReadOnly } from '@/src/features/formio-v5/filesReadOnly';
-import { usePageHeading, usePageNotices, type PageNotice } from '@/src/components/PageHeader';
+import { usePageHeading, usePageNotices } from '@/src/components/PageHeader';
 import FormSettingsTab from './FormSettingsTab';
 import FormHistoryTab from './FormHistoryTab';
 import FormSubmissionTab from './FormSubmissionTab';
@@ -28,7 +28,13 @@ import FormPermissionsTab from '@/src/features/form-permissions/ui/FormPermissio
 import { withBasePath } from '@/src/shared/config/basePath';
 import { useWorkspace } from '@/src/shared/api/useWorkspaces';
 import { lookupTruncatedNote, withSelectedOption } from '@/src/shared/list/lookupOptions';
-import { useForm, useFormWriter } from '@/src/features/designer/data/useForm';
+import {
+  isPublishNotReady,
+  isSchemaChanged,
+  useForm,
+  useFormWriter,
+} from '@/src/features/designer/data/useForm';
+import { useForgetSchemasOnUnmount } from '@/src/features/designer/data/useFormVersionSchema';
 import { useNotificationStore } from '@/lib/hooks/useNotificationStore';
 import { useLeaveGuard } from '@/src/shared/hooks/useLeaveGuard';
 
@@ -51,18 +57,20 @@ function noticeForLoadError(dict: Dict, loadError: DataError): string {
   });
 }
 
-function draftNotices(args: {
+function useDraftNotices(args: {
   dict: Dict;
   loadError: DataError | null;
   isHistoryView: boolean;
   historicalVersionNo: number | null;
   isCurrentPublished: boolean;
   editsStale: boolean;
+  draftChanged: boolean;
   onSwitchToCurrent: () => void;
   onDiscardEdits: () => void;
-}): Array<PageNotice | false> {
+  onLoadSavedDraft: () => void;
+}): void {
   const { dict, loadError, isHistoryView, historicalVersionNo, isCurrentPublished } = args;
-  return [
+  usePageNotices([
     !!loadError && {
       id: 'load-error',
       variant: 'danger' as const,
@@ -73,6 +81,12 @@ function draftNotices(args: {
       variant: 'warning' as const,
       body: dict.form.staleEdits,
       action: { label: dict.form.discardEdits, onPress: args.onDiscardEdits },
+    },
+    args.draftChanged && {
+      id: 'draft-changed',
+      variant: 'warning' as const,
+      body: dict.apiErrors.schema_changed,
+      action: { label: dict.form.loadSavedDraft, onPress: args.onLoadSavedDraft },
     },
     isHistoryView && {
       id: 'history-view',
@@ -95,7 +109,7 @@ function draftNotices(args: {
           dict.form.publishedVersionCannotBeModified ||
           'This version is published and cannot be modified',
       },
-  ];
+  ]);
 }
 
 const DESIGNER_TAB = 'designer';
@@ -219,30 +233,45 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
     historicalVersionNo,
     selectedVersionId,
     schema: formSchema,
+    editedSchema,
+    schemaRevisionNo,
     schemaVersionId,
     name: formName,
     description: formDesc,
     isDirty,
     editsStale,
+    draftChanged,
+    designerResets,
     loading,
     error: loadError,
     setSchema,
+    clearEdits,
     discardEdits,
     discardUnsaved,
+    markSaveRefused,
+    loadSavedDraft,
     selectVersion,
     openVersion,
+    refreshForm,
     refreshVersions,
     openedVersion,
   } = useForm(formId);
   const formWriter = useFormWriter(formId);
+  useForgetSchemasOnUnmount();
 
   // A draft that failed to load leaves nothing to edit, save or publish. Distinct from `loading`,
   // which these reads leave behind for good once a read has failed.
-  const draftUnavailable = loading || !!loadError;
+  const draftFailedOrLoading = loading || !!loadError;
+  // A version with no schema starts from the default form, but a deleted one has none either, and
+  // the form may still name it. This is the version the form was read again for.
+  const [emptyVersionId, setEmptyVersionId] = useState<string | null>(null);
+  const schemaMissing = !draftFailedOrLoading && !!form && !formSchema;
+  const draftUnavailable = draftFailedOrLoading || schemaMissing;
 
   const isCurrentPublished = currentVersion?.state === 'published';
-  // When save would take the edits: not on history, a published version, or a version since replaced.
-  const canSaveEdits = !isHistoryView && !isCurrentPublished && !editsStale;
+  // When save would take the edits: not on history, a published version, a version since replaced, or
+  // a draft saved since.
+  const canSaveEdits = !isHistoryView && !isCurrentPublished && !editsStale && !draftChanged;
 
   const selectedWorkspaceId = form?.workspaceId ?? null;
   const { workspace: formWorkspace } = useWorkspace(form?.workspaceId);
@@ -252,24 +281,33 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
     eyebrow: formWorkspace?.name || selectedWorkspaceId,
   });
 
-  usePageNotices(
-    draftNotices({
-      dict,
-      loadError,
-      isHistoryView,
-      historicalVersionNo,
-      isCurrentPublished,
-      editsStale,
-      onSwitchToCurrent: () => selectVersionGuarded('current'),
-      onDiscardEdits: discardEdits,
-    }),
-  );
+  useDraftNotices({
+    dict,
+    loadError,
+    isHistoryView,
+    historicalVersionNo,
+    isCurrentPublished,
+    // The version a form's first save makes is current before the edits it saved are cleared.
+    editsStale: editsStale && !isSaving,
+    draftChanged,
+    onSwitchToCurrent: () => selectVersionGuarded('current'),
+    onDiscardEdits: discardEdits,
+    onLoadSavedDraft: () => void replaceWithSavedDraft(),
+  });
 
+  const activeVersionId = activeVersion?.id;
   useEffect(() => {
-    if (!loading && form && !formSchema) {
-      setSchema(newFormSchema() as FormType);
+    // Not after a failed read: it is tried again, and its answer must not find the default form over
+    // it.
+    if (!schemaMissing) return;
+    if (activeVersionId && activeVersionId !== emptyVersionId) {
+      refreshForm()
+        .catch(() => undefined)
+        .finally(() => setEmptyVersionId(activeVersionId));
+      return;
     }
-  }, [loading, form, formSchema, setSchema]);
+    setSchema(newFormSchema() as FormType);
+  }, [schemaMissing, activeVersionId, emptyVersionId, refreshForm, setSchema]);
 
   // A preview has no submission to upload into, so its file components only show.
   const previewSchema = useMemo(
@@ -297,9 +335,9 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
     return hasPermission(permissions, Permissions.submission_read);
   }, [permissions]);
 
-  // Only the form's administrators, who hold every permission on it, see or change its groups.
+  // team_update, which form administrators hold through `*`, opens who is in which group here.
   const canSeePermissionsTab = useMemo(() => {
-    return hasPermission(permissions, Permissions.all);
+    return hasPermission(permissions, Permissions.team_update);
   }, [permissions]);
 
   // The tab needs the Settings tab's permission and, for this form, either of its parts available:
@@ -364,12 +402,14 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
     }
   };
 
-  const createNewVersion = (sourceSchema?: FormType): Promise<boolean> =>
+  // Without edits the server copies the version's saved schema, which may be newer than the one here.
+  const createNewVersion = (): Promise<boolean> =>
     applyNewVersion(() =>
       formWriter.createVersion(
         token as string,
-        sourceSchema ?? formSchema,
+        editedSchema,
         schemaVersionId ?? undefined,
+        schemaRevisionNo,
       ),
     );
 
@@ -402,38 +442,75 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
     }
   };
 
-  const saveFormPublish = async () => {
-    await saveForm(true);
-  };
-
-  const saveFormDraft = async () => {
-    await saveForm(false);
+  /** Publish is off while there are unsaved edits, so there is no schema to send. */
+  const publishForm = async (): Promise<void> => {
+    const versionId = currentVersion?.id;
+    if (writing.current || designerHistory?.isLoading || draftUnavailable || !token || !versionId) {
+      return;
+    }
+    writing.current = true;
+    setIsSaving(true);
+    try {
+      await formWriter.publishVersion(token, versionId, schemaRevisionNo);
+      addNotification({
+        text: dict.form.published || 'Form published successfully!',
+        type: 'success',
+      });
+    } catch (e: unknown) {
+      if (isSchemaChanged(e)) {
+        addNotification({ text: dict.form.publishDraftChanged, type: 'error', consoleError: e });
+        return;
+      }
+      await reportWriteFailure(
+        e,
+        isPublishNotReady(e) ? dict.form.publishNotReady : dict.form.publishError,
+      );
+    } finally {
+      writing.current = false;
+      setIsSaving(false);
+    }
   };
 
   /** True once the edits are saved. */
-  const saveForm = async (publish: boolean = false): Promise<boolean> => {
+  const saveForm = async (): Promise<boolean> => {
     if (writing.current || designerHistory?.isLoading || draftUnavailable || !token) return false;
     writing.current = true;
     setIsSaving(true);
     try {
       const schema = (formSchema ?? {}) as FormType;
       let targetId = currentVersion?.id;
+      let baseRevisionNo = schemaRevisionNo;
       // A form with no saved version, such as one whose only draft was deleted, gets one here.
       if (!targetId) {
         const created = await formWriter.createVersion(token, schema);
         if (created.status !== 'applied') return false;
         targetId = created.value.id;
+        baseRevisionNo = created.value.currentRevisionNo;
       }
-      await formWriter.saveSchema(token, targetId, schema, publish);
-      addNotification({
-        text: publish ? dict.form.published || 'Form published successfully!' : dict.form.saved,
-        type: 'success',
-      });
-      discardEdits();
+      await formWriter.saveSchema(token, targetId, schema, baseRevisionNo);
+      addNotification({ text: dict.form.saved, type: 'success' });
+      clearEdits();
       return true;
     } catch (e: unknown) {
+      if (isConflict(e)) markSaveRefused(e);
+      // The page notice reports it, and offers the saved draft.
+      if (isSchemaChanged(e)) return false;
       await reportWriteFailure(e, dict.form.saveError);
       return false;
+    } finally {
+      writing.current = false;
+      setIsSaving(false);
+    }
+  };
+
+  const replaceWithSavedDraft = async (): Promise<void> => {
+    if (writing.current || !token) return;
+    writing.current = true;
+    setIsSaving(true);
+    try {
+      await loadSavedDraft(token);
+    } catch (e: unknown) {
+      addNotification({ text: dict.form.loadSavedDraftError, type: 'error', consoleError: e });
     } finally {
       writing.current = false;
       setIsSaving(false);
@@ -475,7 +552,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
       pendingLeave.cancel();
       return;
     }
-    if (answer === 'save' && !(await saveForm(false))) {
+    if (answer === 'save' && !(await saveForm())) {
       // The failure is reported; the edits are still here to save again or discard.
       setPendingLeave(null);
       pendingLeave.cancel();
@@ -518,14 +595,15 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
         </div>
       );
     }
-    if (loading) {
+    if (draftUnavailable) {
       return <CenteredProgress label={dict.form.loading} />;
     }
     return (
       <FormDesigner
         // FormDesigner takes its model once at mount. Switching to a version already in the cache
-        // produces no loading frame, so without this the previous version stays on screen.
-        key={activeVersion?.id}
+        // produces no loading frame, so without this the previous version stays on screen. Neither
+        // does throwing the edits away.
+        key={`${activeVersion?.id}:${designerResets}`}
         onUpdateModel={setSchema}
         onHistoryChange={setDesignerHistory}
         initialModel={formSchema}
@@ -574,12 +652,13 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
         <div className="d-flex gap-2">
           <Button
             variant="secondary"
-            onPress={saveFormDraft}
+            onPress={() => void saveForm()}
             data-testid="save-form-button"
             isDisabled={
               isHistoryView ||
               isCurrentPublished ||
               editsStale ||
+              draftChanged ||
               isSaving ||
               loading ||
               designerHistory?.isLoading
@@ -602,11 +681,12 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
             <Button
               variant="primary"
               data-testid="publish-form-button"
-              onPress={saveFormPublish}
+              onPress={() => void publishForm()}
               isDisabled={
                 isHistoryView ||
                 isCurrentPublished ||
                 isDirty ||
+                draftChanged ||
                 isSaving ||
                 loading ||
                 designerHistory?.isLoading

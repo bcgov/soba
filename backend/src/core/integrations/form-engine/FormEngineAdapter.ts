@@ -53,6 +53,10 @@ export interface ReadSubmissionsOptions {
   full?: boolean;
 }
 
+/**
+ * A form engine. A call that needs the engine throws ServiceUnavailableError with
+ * engine_unavailable when SOBA's own session with it fails.
+ */
 export interface FormEngineAdapter {
   /** Optional: report whether the engine is reachable (readiness). No config in result. */
   readinessCheck?(): Promise<FormEngineReadinessResult>;
@@ -63,8 +67,13 @@ export interface FormEngineAdapter {
   upsertSchema?(input: UpsertSchemaInput): Promise<{ engineRef: string }>;
   /** Read the engine document by ref. Returns null if not found. */
   readSchema?(engineRef: string): Promise<Record<string, unknown> | null>;
-  /** Delete the engine document by ref (compensation / cleanup). */
-  deleteSchema?(engineRef: string): Promise<void>;
+  /**
+   * Delete the engine document by ref (compensation / cleanup). One already gone counts as deleted;
+   * `signal` abandons the call.
+   */
+  deleteSchema?(engineRef: string, signal?: AbortSignal): Promise<void>;
+  /** The refs of every document written for a form version; overlapping creates can leave several. */
+  listSchemaRefs?(formVersionId: string, signal?: AbortSignal): Promise<string[]>;
   /**
    * Create a new submission document under `engineFormRef`. Each save makes a new (immutable)
    * document; idempotent per revision id via a planted correlation key, so a retried write for the
@@ -86,8 +95,20 @@ export interface FormEngineAdapter {
     signal?: AbortSignal,
     options?: ReadSubmissionsOptions,
   ): Promise<ReadSubmissionsResult>;
-  /** Delete a submission document by form ref + submission ref (compensation / cleanup). */
-  deleteSubmission?(engineFormRef: string, engineRef: string): Promise<void>;
+  /**
+   * Delete a submission document by form ref + submission ref (compensation / cleanup). One already
+   * gone counts as deleted; `signal` abandons the call.
+   */
+  deleteSubmission?(engineFormRef: string, engineRef: string, signal?: AbortSignal): Promise<void>;
+  /**
+   * The refs of every document written for a revision under `engineFormRef`. Empty when the engine
+   * no longer has the form.
+   */
+  listSubmissionRefs?(
+    engineFormRef: string,
+    revisionId: string,
+    signal?: AbortSignal,
+  ): Promise<string[]>;
   /**
    * Normalize a schema (imported file or exported design) into a clean, portable,
    * builder-ready form definition for this engine. Pure transform — no engine call.

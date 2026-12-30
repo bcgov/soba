@@ -3,6 +3,7 @@ import {
   addSobaSubmissionNote,
   deleteSobaSubmission,
   deleteSobaForm,
+  getFormVersionSchema,
   getSobaSubmissionReview,
   getSobaSubmissionReviewers,
   selectWorkspace,
@@ -185,5 +186,43 @@ describe('submission review calls', () => {
     expect(String(url)).toMatch(/\/submit\/submissions\/s1\/revise$/);
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body)).toEqual({ id: 'c1' });
+  });
+});
+
+describe('getFormVersionSchema', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const answer = (status: number, body: unknown) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(body), { status }))),
+    );
+
+  it('returns the schema with its revision number', async () => {
+    const body = { schema: { components: [] }, currentRevisionNo: 4 };
+    answer(200, body);
+
+    await expect(getFormVersionSchema('tok', 'v1')).resolves.toEqual(body);
+  });
+
+  it('returns null for a version with no schema', async () => {
+    answer(404, { error: 'Form version schema not found' });
+
+    await expect(getFormVersionSchema('tok', 'v1')).resolves.toBeNull();
+  });
+
+  // Taken as a version with no schema, it would open the default form over the saved one.
+  it.each([
+    ['a bare Form.io document', { _id: 'v1', components: [{ key: 'name' }] }],
+    ['a null schema', { schema: null, currentRevisionNo: 4 }],
+    ['no body', null],
+  ])('fails on %s', async (_label, body) => {
+    answer(200, body);
+
+    await expect(getFormVersionSchema('tok', 'v1')).rejects.toThrow(
+      'Invalid form version schema response',
+    );
   });
 });

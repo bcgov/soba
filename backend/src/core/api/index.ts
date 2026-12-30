@@ -48,11 +48,13 @@ import { workspacesDomain } from './workspaces';
 import { metaDomain } from './meta';
 import { registerOpenApiPaths } from './shared/openapi';
 
-// API surfaces, each mounted under its own base path with its own auth (see app.ts):
+// API surfaces, each mounted under its own base path with its own auth (see createApp.ts):
 //  - designRouter   (/api/v1/design): staff form authoring + submission management.
 //  - submitRouter   (/api/v1/submit): public-capable submissions, documents.
 //  - filesApiRouter (/api/v1/files):  public-capable submission file attachments.
-//  - coreRouter     (/api/v1):        workspace/account management, and staff document templates.
+//  - meApiRouter    (/api/v1/me):     the caller's own account.
+//  - coreRouter     (/api/v1):        workspace management and staff document templates. All of it is
+//    gated on design-mode.
 registerOpenApiPaths((registry) => {
   registerFormsOpenApi(registry);
   registerFormSettingsOpenApi(registry);
@@ -118,7 +120,13 @@ filesApiRouter.use('/', filesDomain.router);
 filesApiRouter.use(notFoundHandler);
 filesApiRouter.use(coreErrorHandler);
 
-// Core: workspace/account management, and staff document templates.
+// The caller's own account.
+const meApiRouter = express.Router();
+meApiRouter.use('/', meDomain.router);
+meApiRouter.use(notFoundHandler);
+meApiRouter.use(coreErrorHandler);
+
+// Core: workspace management, and staff document templates.
 const coreRouter = express.Router();
 // The workspace level of settings groups whose values a workspace shares with its forms.
 coreRouter.use('/workspaces/:id/settings', workspaceSettingsRouter);
@@ -129,7 +137,6 @@ for (const domain of [
   groupsDomain,
   rolesDomain,
   accessDomain,
-  meDomain,
   membersDomain,
   templatesDomain,
 ]) {
@@ -138,4 +145,4 @@ for (const domain of [
 coreRouter.use(notFoundHandler);
 coreRouter.use(coreErrorHandler);
 
-export { designRouter, submitRouter, filesApiRouter, coreRouter };
+export { designRouter, submitRouter, filesApiRouter, meApiRouter, coreRouter };

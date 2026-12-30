@@ -5,7 +5,6 @@ export const Permissions = {
   form_update: 'form_update',
   form_delete: 'form_delete',
   design_create: 'design_create',
-  design_read: 'design_read',
   design_update: 'design_update',
   design_delete: 'design_delete',
   submission_create: 'submission_create',
@@ -14,7 +13,6 @@ export const Permissions = {
   submission_delete: 'submission_delete',
   submission_review: 'submission_review',
   submission_print_upload: 'submission_print_upload',
-  team_read: 'team_read',
   team_update: 'team_update',
   document_template_create: 'document_template_create',
   document_template_read: 'document_template_read',
@@ -130,10 +128,10 @@ export type SubmissionChangeStatusCode =
  * `sign_in_required` are 401 for an anonymous caller and 403 otherwise; `drafts_*`,
  * `status_updates_disabled`, `revise_disabled`, `email_copy_disabled`,
  * `turnstile_required` and `turnstile_failed` are 403; `status_changed`,
- * `status_move_not_allowed`, `revision_needs_submitter`, `data_changed`, `*_closed`, `*_taken`,
- * `version_not_published`, `already_exists`, `member_exists`, `member_inactive`,
- * `member_protected`, `role_in_use`, `last_form_admin`, `last_owner` and `form_admin_required` are
- * 409; `*_not_found` and `not_published` are 404; `*_invalid` and
+ * `status_move_not_allowed`, `revision_needs_submitter`, `data_changed`, `schema_changed`,
+ * `*_closed`, `*_taken`, `version_not_published`, `already_exists`, `member_exists`,
+ * `member_inactive`, `member_protected`, `role_in_use`, `last_form_admin`, `last_owner` and
+ * `form_admin_required` are 409; `*_not_found` and `not_published` are 404; `*_invalid` and
  * `form_not_ready` are 400; `*_unavailable`, `render_busy`, `upload_busy` and `try_again` are 503;
  * `render_failed`, `no_saved_data`, `file_infected` and `identity_unconfirmed` are 422;
  * `file_type_blocked` is 415; `file_too_large` and `request_too_large` are 413;
@@ -176,6 +174,7 @@ export const ApiErrorCodes = {
   revision_base_invalid: 'revision_base_invalid',
   form_not_ready: 'form_not_ready',
   engine_document_missing: 'engine_document_missing',
+  engine_unavailable: 'engine_unavailable',
   engine_data_rejected: 'engine_data_rejected',
   engine_schema_rejected: 'engine_schema_rejected',
   // Files.
@@ -209,6 +208,8 @@ export const ApiErrorCodes = {
   assignee_invalid: 'assignee_invalid',
   revision_needs_submitter: 'revision_needs_submitter',
   data_changed: 'data_changed',
+  // A form version's schema.
+  schema_changed: 'schema_changed',
   // Workspace access.
   member_exists: 'member_exists',
   member_inactive: 'member_inactive',
@@ -219,6 +220,8 @@ export const ApiErrorCodes = {
   last_owner: 'last_owner',
   // A form's permissions: it must keep a form administrator who has signed in.
   form_admin_required: 'form_admin_required',
+  // A form's permissions: only its administrators change a group that grants `*` or team_update.
+  guarded_group_denied: 'guarded_group_denied',
   // A Soba user made from a user search result.
   person_not_found: 'person_not_found',
   identity_unconfirmed: 'identity_unconfirmed',

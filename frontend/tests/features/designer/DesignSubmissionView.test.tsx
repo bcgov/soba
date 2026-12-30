@@ -29,8 +29,18 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@/src/features/formio-v5/ui/ReadOnlyFormView', () => ({
-  ReadOnlyFormView: ({ submission }: { submission: { data: Record<string, unknown> } }) => (
-    <div data-testid="submission-view-form" data-answers={JSON.stringify(submission.data)}>
+  ReadOnlyFormView: ({
+    schema,
+    submission,
+  }: {
+    schema: unknown;
+    submission: { data: Record<string, unknown> };
+  }) => (
+    <div
+      data-testid="submission-view-form"
+      data-schema={JSON.stringify(schema)}
+      data-answers={JSON.stringify(submission.data)}
+    >
       rendered
     </div>
   ),
@@ -145,7 +155,7 @@ describe('DesignSubmissionView', () => {
       confirmationCode: 'K7M2Q9XA',
       headRevisionId: 'rev-2',
     });
-    getFormVersionSchema.mockResolvedValue({ components: [] });
+    getFormVersionSchema.mockResolvedValue({ schema: { components: [] }, currentRevisionNo: 0 });
     getSobaSubmissionData.mockResolvedValue({ data: { field: 'value' } });
     getSobaSubmissionReview.mockResolvedValue(REVIEW);
     getSobaForm.mockResolvedValue({ id: 'f1', permissions: REVIEWER_PERMISSIONS });
@@ -161,6 +171,10 @@ describe('DesignSubmissionView', () => {
     await waitFor(() => expect(screen.getByTestId('submission-view-form')).toBeInTheDocument());
     expect(getSobaSubmission).toHaveBeenCalledWith('token', 'sub-1');
     expect(getFormVersionSchema).toHaveBeenCalledWith('token', 'v3');
+    expect(screen.getByTestId('submission-view-form')).toHaveAttribute(
+      'data-schema',
+      JSON.stringify({ components: [] }),
+    );
     expect(getSobaSubmissionData).toHaveBeenCalledWith('token', 'sub-1');
     expect(screen.getByTestId('submission-view-confirmation')).toHaveTextContent(
       /^Confirmation ID: K7M2Q9XA$/,
@@ -202,6 +216,17 @@ describe('DesignSubmissionView', () => {
     });
 
     expect(mockPush).toHaveBeenCalledWith(navLink('/en/build/f1?tab=submissions'));
+  });
+
+  it('keeps Back and Print in the sticky toolbar, Print once the submission has loaded', async () => {
+    signIn();
+    await renderView();
+
+    const toolbar = screen.getByTestId('design-submission-toolbar');
+    expect(toolbar).toContainElement(screen.getByTestId('design-submission-back'));
+    await waitFor(() =>
+      expect(toolbar).toContainElement(screen.getByTestId('print-submission-button')),
+    );
   });
 
   it('prints every review panel open, then reopens only the ones the user had open', async () => {
@@ -768,7 +793,7 @@ describe('DesignSubmissionView staff edits', () => {
       confirmationCode: 'K7M2Q9XA',
       headRevisionId: 'rev-2',
     });
-    getFormVersionSchema.mockResolvedValue({ components: [] });
+    getFormVersionSchema.mockResolvedValue({ schema: { components: [] }, currentRevisionNo: 0 });
     getSobaSubmissionData.mockResolvedValue({ data: { field: 'value' } });
     getSobaSubmissionReview.mockResolvedValue(REVIEW);
     getSobaForm.mockResolvedValue({ id: 'f1', permissions: EDITOR_PERMISSIONS });

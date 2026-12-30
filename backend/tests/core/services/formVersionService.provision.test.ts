@@ -13,6 +13,7 @@ jest.mock('../../../src/core/db/repos/formVersionRepo', () => ({
   getCurrentFormVersion: jest.fn(),
   updateFormVersionDraft: jest.fn(),
   finishFormVersionProvisioning: jest.fn(),
+  appendFormVersionRevision: jest.fn(),
   nextFormVersionNo: jest.fn(),
 }));
 
@@ -30,6 +31,7 @@ const updateDraft = versionRepo.updateFormVersionDraft as unknown as jest.Mock;
 const lock = versionRepo.lockFormVersion as unknown as jest.Mock;
 const getCurrent = versionRepo.getCurrentFormVersion as unknown as jest.Mock;
 const finish = versionRepo.finishFormVersionProvisioning as unknown as jest.Mock;
+const appendRevision = versionRepo.appendFormVersionRevision as unknown as jest.Mock;
 const nextNo = versionRepo.nextFormVersionNo as unknown as jest.Mock;
 const getFormById = formRepo.getFormById as unknown as jest.Mock;
 const getEngineCode = formRepo.getFormEngineCodeForForm as unknown as jest.Mock;
@@ -40,6 +42,7 @@ const actor = {
   actorId: 'actor-1',
   actorDisplayLabel: 'Author',
   formVersionId: 'v1',
+  baseRevisionNo: 4,
 };
 const schema = { components: [] };
 const CLAIMED_AT = new Date('2026-09-13T10:00:00.000Z');
@@ -50,11 +53,15 @@ describe('FormVersionService provision/getSchema', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     updateDraft.mockResolvedValue({ id: 'v1', updatedAt: CLAIMED_AT });
-    finish.mockResolvedValue({ id: 'v1' });
-    getFormById.mockResolvedValue({ id: 'f1', name: 'My Form' });
+    finish.mockResolvedValue({ id: 'v1', currentRevisionNo: 4 });
+    appendRevision.mockResolvedValue({ id: 'v1', currentRevisionNo: 5 });
+    getFormById.mockResolvedValue({ id: 'f1', name: 'My Form', formEngineCode: 'formio-v5' });
     getEngineCode.mockResolvedValue('formio-v5');
-    // The locked row is the row the service read; v1 is the form's current version.
-    lock.mockImplementation((workspaceId: string, id: string) => getById(workspaceId, id));
+    // The locked row is the row the service read, at the base; v1 is the form's current version.
+    lock.mockImplementation(async (workspaceId: string, id: string) => {
+      const row = await getById(workspaceId, id);
+      return row && { currentRevisionNo: 4, ...row };
+    });
     getCurrent.mockResolvedValue({ id: 'v1' });
   });
 
@@ -95,6 +102,64 @@ describe('FormVersionService provision/getSchema', () => {
     // A draft already has its number.
     expect(nextNo).not.toHaveBeenCalled();
     expect(finish.mock.calls[0][4]).not.toHaveProperty('versionNo');
+  });
+
+  it.each([
+    ['older', 3],
+    ['newer', 5],
+  ])('provision: refuses a base %s than the locked row before writing', async (_, base) => {
+    getById.mockResolvedValue({ id: 'v1', formId: 'f1', engineSchemaRef: 'eng-1', state: 'draft' });
+    const upsertSchema = jest.fn();
+    createAdapter.mockReturnValue({ upsertSchema });
+
+    await expect(svc.provision({ ...actor, baseRevisionNo: base, schema })).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'schema_changed',
+    });
+
+    expect(upsertSchema).not.toHaveBeenCalled();
+    expect(updateDraft).not.toHaveBeenCalled();
+    expect(finish).not.toHaveBeenCalled();
+    expect(appendRevision).not.toHaveBeenCalled();
+  });
+
+  it('provision: a save still running is reported as such, whatever the base', async () => {
+    getById.mockResolvedValue({
+      id: 'v1',
+      formId: 'f1',
+      state: 'draft',
+      engineSyncStatus: 'provisioning',
+      updatedAt: new Date(),
+    });
+
+    const refused = svc.provision({ ...actor, baseRevisionNo: 3, schema });
+    await expect(refused).rejects.toThrow('Form version schema is already being saved');
+    await expect(refused).rejects.toMatchObject({ statusCode: 409, code: undefined });
+  });
+
+  it('provision: a completed save adds a revision and answers with its number', async () => {
+    getById.mockResolvedValue({ id: 'v1', formId: 'f1', engineSchemaRef: 'eng-1', state: 'draft' });
+    createAdapter.mockReturnValue({
+      upsertSchema: jest.fn().mockResolvedValue({ engineRef: 'eng-1' }),
+    });
+
+    await expect(svc.provision({ ...actor, schema })).resolves.toMatchObject({
+      currentRevisionNo: 5,
+    });
+
+    expect(appendRevision).toHaveBeenCalledTimes(1);
+    expect(appendRevision).toHaveBeenCalledWith(
+      {
+        workspaceId: 'ws1',
+        formVersionId: 'v1',
+        actorId: 'actor-1',
+        actorDisplayLabel: 'Author',
+        eventType: 'save_schema',
+      },
+      expect.anything(),
+    );
+    // The transaction that marked the version ready. Each one is a new object, so compare identity.
+    expect(appendRevision.mock.calls[0][1]).toBe(finish.mock.calls[0][5]);
   });
 
   // The opened version showed 2, but another version took 2 while it was being edited.
@@ -176,6 +241,7 @@ describe('FormVersionService provision/getSchema', () => {
       CLAIMED_AT,
       expect.objectContaining({ engineSyncStatus: 'error', engineSyncError: 'bad schema' }),
     );
+    expect(appendRevision).not.toHaveBeenCalled();
   });
 
   // A save taken over by a later one must not record its outcome over the later one's.
@@ -188,25 +254,50 @@ describe('FormVersionService provision/getSchema', () => {
 
     await expect(svc.provision({ ...actor, schema })).rejects.toMatchObject({ statusCode: 409 });
     expect(finish).toHaveBeenCalledTimes(1);
+    expect(appendRevision).not.toHaveBeenCalled();
   });
 
-  it('provision: rejects when the form has no engine configured', async () => {
+  // Reading it on the pool would hold a second connection while the transaction holds one.
+  it('provision: reads the form through the transaction that locks the version', async () => {
     getById.mockResolvedValue({ id: 'v1', formId: 'f1', engineSchemaRef: null, state: 'draft' });
-    getEngineCode.mockResolvedValue(null);
+    createAdapter.mockReturnValue({
+      upsertSchema: jest.fn().mockResolvedValue({ engineRef: 'eng-1' }),
+    });
+
+    await svc.provision({ ...actor, schema });
+
+    expect(getFormById).toHaveBeenCalledTimes(1);
+    expect(getFormById.mock.calls[0][2]).toBe(lock.mock.calls[0][2]);
+    expect(getEngineCode).not.toHaveBeenCalled();
+  });
+
+  it('provision: rejects when the form is missing', async () => {
+    getById.mockResolvedValue({ id: 'v1', formId: 'f1', engineSchemaRef: null, state: 'draft' });
+    getFormById.mockResolvedValue(null);
 
     await expect(svc.provision({ ...actor, schema })).rejects.toThrow(/form engine/i);
     expect(updateDraft).not.toHaveBeenCalled();
   });
 
-  it('getSchema: reads from the engine by ref', async () => {
-    getById.mockResolvedValue({ id: 'v1', formId: 'f1', engineSchemaRef: 'eng-1' });
+  // The row is read first, so a save landing in between pairs a newer schema with an older number,
+  // never the reverse.
+  it('getSchema: reads from the engine by ref, with the number of the row read before it', async () => {
+    getById.mockResolvedValue({
+      id: 'v1',
+      formId: 'f1',
+      engineSchemaRef: 'eng-1',
+      currentRevisionNo: 4,
+    });
     const readSchema = jest.fn().mockResolvedValue({ components: ['x'] });
     createAdapter.mockReturnValue({ readSchema });
 
     const result = await svc.getSchema({ workspaceId: 'ws1', formVersionId: 'v1' });
 
     expect(readSchema).toHaveBeenCalledWith('eng-1');
-    expect(result).toEqual({ components: ['x'] });
+    expect(result).toEqual({ schema: { components: ['x'] }, currentRevisionNo: 4 });
+    expect(getById.mock.invocationCallOrder[0]).toBeLessThan(
+      readSchema.mock.invocationCallOrder[0],
+    );
   });
 
   it('getSchema: returns null when the version has no engine ref', async () => {

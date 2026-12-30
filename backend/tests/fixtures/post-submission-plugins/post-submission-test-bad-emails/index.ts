@@ -6,5 +6,10 @@ export const postSubmissionActionPluginDefinition = {
   metadata: { code: 'post-submission-test-bad-emails', name: 'Test, bad emails' },
   scopes: ['form'],
   optionsSchema: z.object({}),
-  job: { pool: 'light', emails: { recipients: 'run' }, run: () => Promise.resolve() },
+  job: {
+    pool: 'light',
+    requiredFeatures: [],
+    emails: { recipients: 'run' },
+    run: () => Promise.resolve(),
+  },
 };

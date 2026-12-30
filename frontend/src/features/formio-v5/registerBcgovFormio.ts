@@ -46,7 +46,7 @@ export function ensureBcgovFormioRegistered(): Promise<{ filesEnabled: boolean }
     await loadFrontendRuntimeConfig().catch(() => {});
 
     const { Formio } = await import('@formio/js');
-    const bcgovMod = (await import('formio-components@0.0.4')) as unknown as BcgovFormioModule;
+    const bcgovMod = (await import('formio-components@0.0.5')) as unknown as BcgovFormioModule;
     const formio = Formio as unknown as FormioWithProviders;
 
     formio.use(bcgovMod.default ?? bcgovMod);

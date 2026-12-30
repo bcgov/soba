@@ -17,7 +17,7 @@ const plugin = (
   metadata: { code: 'post-submission-test', name: 'Test' },
   scopes: ['form'],
   optionsSchema: z.object({}),
-  job: { pool: 'heavy', run, ...job },
+  job: { pool: 'heavy', requiredFeatures: [], run, ...job },
   steps,
 });
 
@@ -50,8 +50,8 @@ describe('actionJobDefinitions', () => {
   it('adds a job type for each later step, typed by the code and the step, with its settings', () => {
     const definitions = actionJobDefinitions(
       plugin({}, [
-        { name: 'send-email', pool: 'light', maxAttempts: 12, run },
-        { name: 'tidy', pool: 'light', timeoutMs: 60_000, run },
+        { name: 'send-email', pool: 'light', requiredFeatures: [], maxAttempts: 12, run },
+        { name: 'tidy', pool: 'light', requiredFeatures: [], timeoutMs: 60_000, run },
       ]),
     );
     expect(
@@ -79,6 +79,32 @@ describe('actionJobDefinitions', () => {
   });
 });
 
+describe("a step's required features", () => {
+  const steps: PostSubmissionActionPluginDefinition['steps'] = [
+    { name: 'send-email', pool: 'light', requiredFeatures: ['notifications'], run },
+  ];
+  const requiredOf = (definition: PostSubmissionActionPluginDefinition) =>
+    actionJobDefinitions(definition).map(({ requiredFeatures }) => requiredFeatures);
+
+  it("are post-submission, the action's own feature and the step's", () => {
+    const action = {
+      ...plugin({ requiredFeatures: ['templates'] }, steps),
+      featureCode: 'post-submission-email' as const,
+    };
+    expect(requiredOf(action)).toEqual([
+      ['post-submission', 'post-submission-email', 'templates'],
+      ['post-submission', 'post-submission-email', 'notifications'],
+    ]);
+  });
+
+  it("are post-submission and the step's for an action without a feature of its own", () => {
+    expect(requiredOf(plugin({}, steps))).toEqual([
+      ['post-submission'],
+      ['post-submission', 'notifications'],
+    ]);
+  });
+});
+
 describe('nextStepJob', () => {
   const params: ActionJobParams = {
     options: { to: ['staff@example.com'] },
@@ -99,7 +125,13 @@ describe('nextStepJob', () => {
     expect(
       nextStepJob(
         job,
-        { type: 'post-submission-test:send-email', pool: 'light', maxAttempts: 12, run },
+        {
+          type: 'post-submission-test:send-email',
+          pool: 'light',
+          requiredFeatures: [],
+          maxAttempts: 12,
+          run,
+        },
         params,
       ),
     ).toEqual({
@@ -116,7 +148,12 @@ describe('nextStepJob', () => {
   });
 
   it('takes JOB_MAX_ATTEMPTS for a step that sets no attempts', () => {
-    const next = { type: 'post-submission-test:tidy', pool: 'light' as const, run };
+    const next = {
+      type: 'post-submission-test:tidy',
+      pool: 'light' as const,
+      requiredFeatures: [],
+      run,
+    };
     expect(nextStepJob(job, next, params).maxAttempts).toBe(getJobSettings().maxAttempts);
   });
 });

@@ -1,4 +1,4 @@
-import { FORM_PERMISSIONS_GROUPS_LIMIT, type SortLocale } from '@soba/lib';
+import { canChangeFormGroup, FORM_PERMISSIONS_GROUPS_LIMIT, type SortLocale } from '@soba/lib';
 import { NotFoundError } from '../../core/errors';
 import { MEMBER_NOT_FOUND } from '../../core/messages';
 import {
@@ -18,6 +18,8 @@ export interface FormPermissionsContext {
   actorId: string;
   actorDisplayLabel: string | null;
   locale: SortLocale;
+  /** The caller's permission codes on the form. */
+  permissions: ReadonlySet<string>;
 }
 
 const refOf = (ctx: FormPermissionsContext) => ({
@@ -57,8 +59,19 @@ export const formPermissionsService = {
     };
   },
 
-  groups(ctx: FormPermissionsContext) {
-    return listFormGroupChoices(ctx.workspaceId, FORM_PERMISSIONS_GROUPS_LIMIT, ctx.locale);
+  async groups(ctx: FormPermissionsContext) {
+    const { items, truncated } = await listFormGroupChoices(
+      ctx.workspaceId,
+      FORM_PERMISSIONS_GROUPS_LIMIT,
+      ctx.locale,
+    );
+    return {
+      items: items.map(({ guarded, ...group }) => ({
+        ...group,
+        changeable: canChangeFormGroup(ctx.permissions, guarded),
+      })),
+      truncated,
+    };
   },
 
   get(ctx: FormPermissionsContext, membershipId: string) {
@@ -72,6 +85,7 @@ export const formPermissionsService = {
       groupIds: input.groupIds,
       actorId: ctx.actorId,
       displayLabel: ctx.actorDisplayLabel,
+      callerPermissions: ctx.permissions,
     });
     return loadMember(ctx, membershipId);
   },
@@ -87,6 +101,7 @@ export const formPermissionsService = {
       add: changes.add,
       remove: changes.remove,
       displayLabel: ctx.actorDisplayLabel,
+      callerPermissions: ctx.permissions,
     });
     return loadMember(ctx, membershipId);
   },

@@ -20,6 +20,7 @@ export const postSubmissionActionPluginDefinition: PostSubmissionActionPluginDef
     optionsSchema: PostSubmissionLogOptionsSchema,
     job: {
       pool: JobPool.light,
+      requiredFeatures: [],
       run: ({ job, options, source, log }) => {
         log.info(
           {

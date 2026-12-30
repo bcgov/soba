@@ -250,6 +250,16 @@ backend:
     resultRetentionDays: ""
     resultSweepBatch: ""
 
+  # -- configmap-app: deletes the form engine documents that failed writes left (FORM_ENGINE_SWEEP_*).
+  # "" uses the default in code.
+  formEngineSweep:
+    # Time between sweeps on each pod (default 300000). "0" pauses them.
+    intervalMs: ""
+    # Age a write's latest attempt must reach (default 3600000). Startup fails under 900000.
+    graceMs: ""
+    # Writes taken per sweep (default 50).
+    batch: ""
+
   # -- Temp storage.
   tempStorage:
     # Size of the emptyDir every backend pod mounts at /tmp, where tempstorage-os stages files. A

@@ -13,7 +13,7 @@ const plugin: PostSubmissionActionPluginDefinition = {
   metadata: { code: 'post-submission-email', name: 'Email' },
   scopes: ['form'],
   optionsSchema: z.strictObject({ to: z.array(z.email()).min(1) }),
-  job: { pool: 'light', run: () => Promise.resolve() },
+  job: { pool: 'light', requiredFeatures: [], run: () => Promise.resolve() },
 };
 
 describe('checkedOptions', () => {

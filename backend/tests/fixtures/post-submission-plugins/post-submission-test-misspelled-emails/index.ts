@@ -8,6 +8,7 @@ export const postSubmissionActionPluginDefinition = {
   optionsSchema: z.object({}),
   job: {
     pool: 'light',
+    requiredFeatures: [],
     emails: { recipients: 'options', recipient: 'options' },
     run: () => Promise.resolve(),
   },

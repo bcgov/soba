@@ -4,5 +4,5 @@ export const postSubmissionActionPluginDefinition = {
   metadata: { code: 'post-submission-test-no-schema', name: 'Test, no schema' },
   scopes: ['form'],
   optionsSchema: {},
-  job: { pool: 'light', run: () => Promise.resolve() },
+  job: { pool: 'light', requiredFeatures: [], run: () => Promise.resolve() },
 };

@@ -50,6 +50,13 @@ export const RoleAuditAction = {
 } as const;
 export type RoleAuditActionCode = (typeof RoleAuditAction)[keyof typeof RoleAuditAction];
 
+/** What a form engine write stores (engine_write_intent.kind). */
+export const EngineWriteKind = {
+  schema: 'schema',
+  submission: 'submission',
+} as const;
+export type EngineWriteKindCode = (typeof EngineWriteKind)[keyof typeof EngineWriteKind];
+
 export const WorkspaceMembershipStatus = {
   active: 'active',
   inactive: 'inactive',

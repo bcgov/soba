@@ -47,6 +47,7 @@ describe('FormioCommunityEditionAPIv5Client against a Form.io that never answers
   it.each<[string, Call, string]>([
     ['saveForm', (c, signal) => c.saveForm({ title: 'Form' }, signal), 'POST'],
     ['loadSubmissions', (c, signal) => c.loadSubmissions('form-1', undefined, signal), 'GET'],
+    ['deleteSubmission', (c, signal) => c.deleteSubmission('form-1', 'sub-1', signal), 'DELETE'],
   ])(
     "%s stops when the caller's signal fires, before its own budget",
     async (_name, call, method) => {
