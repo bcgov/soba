@@ -26,7 +26,11 @@ export const submitterRecipientsOf = async (
   if (others.length === 0) {
     return { recipients: [], noEmailReason: NoSubmitterEmailReasons.ownChange };
   }
-  const byAddress = new Map(others.filter(hasEmail).map((user) => [user.email, user]));
+  // The first submitter with an address names it.
+  const byAddress = new Map<string, SubmissionReviewUser & { email: string }>();
+  for (const user of others.filter(hasEmail)) {
+    if (!byAddress.has(user.email)) byAddress.set(user.email, user);
+  }
   if (byAddress.size === 0) {
     return { recipients: [], noEmailReason: NoSubmitterEmailReasons.noAddress };
   }

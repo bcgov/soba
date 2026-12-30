@@ -15,6 +15,7 @@ import {
   FormioAuthError,
   getAuthenticatedFormioClient,
   isFormioNotFound,
+  saysFormioNotFound,
   type FormioCommunityEditionAPIv5Client,
   type FormioQuery,
 } from './formioV5Client';
@@ -110,21 +111,31 @@ const rethrowEngineRejection =
     throw err;
   };
 
-/** Deletes a form document; one already gone counts as deleted. */
-const deleteFormIfPresent = async (
-  client: FormioCommunityEditionAPIv5Client,
-  formId: string,
-  signal?: AbortSignal,
-): Promise<void> => {
+/** The delete's outcome; a document already gone counts as deleted. */
+const missingAsDeleted = async (deletion: Promise<void>): Promise<void> => {
   try {
-    await client.deleteForm(formId, signal);
+    await deletion;
   } catch (err) {
     if (!isFormioNotFound(err)) throw err;
   }
 };
 
-/** Form.io-managed identity/audit fields the client must never set (write) or receive (read). */
-const ENGINE_MANAGED_FIELDS = ['_id', 'machineName', 'created', 'modified', 'owner', 'project'];
+const documentIds = (docs: Array<Record<string, unknown>>): string[] =>
+  docs.map((doc) => doc._id).filter((id): id is string => typeof id === 'string');
+
+/**
+ * Form.io-managed fields the client must never set (write) or receive (read). A document with a
+ * `deleted` time is one Form.io no longer returns, and its purge removes for good.
+ */
+const ENGINE_MANAGED_FIELDS = [
+  '_id',
+  'machineName',
+  'created',
+  'modified',
+  'deleted',
+  'owner',
+  'project',
+];
 
 /** Remove engine-managed fields from a schema document (returns a shallow clone). */
 export function stripEngineManagedFields(doc: Record<string, unknown>): Record<string, unknown> {
@@ -243,12 +254,8 @@ const writeSchema = async (
   const name = sobaEngineName(input.formVersionId);
 
   // Find existing documents by the deterministic name so a retry updates instead of duplicating.
-  const findIds = async (): Promise<string[]> => {
-    const found = (await client.loadForms({ params: { name } }, input.signal)) as Array<
-      Record<string, unknown>
-    >;
-    return found.map((doc) => doc._id).filter((id): id is string => typeof id === 'string');
-  };
+  const findIds = async (): Promise<string[]> =>
+    documentIds(await client.loadForms({ params: { name } }, input.signal));
   const found = await findIds();
   const existingId =
     input.engineRef && found.includes(input.engineRef) ? input.engineRef : found[0];
@@ -258,7 +265,7 @@ const writeSchema = async (
     await Promise.all(
       found
         .filter((id) => id !== existingId)
-        .map((id) => deleteFormIfPresent(client, id, input.signal)),
+        .map((id) => missingAsDeleted(client.deleteForm(id, input.signal))),
     );
   }
   if (existingId) {
@@ -382,8 +389,21 @@ export class FormioEngineAdapter implements FormEngineAdapter {
   }
 
   /** Delete the Form.io document by engine ref (compensation / cleanup). */
-  async deleteSchema(engineRef: string): Promise<void> {
-    await this.withClient('delete form schema', (client) => client.deleteForm(engineRef));
+  async deleteSchema(engineRef: string, signal?: AbortSignal): Promise<void> {
+    await this.withClient(
+      'delete form schema',
+      (client) => missingAsDeleted(client.deleteForm(engineRef, signal)),
+      signal,
+    );
+  }
+
+  /** The ids of the Form.io documents named for a form version. */
+  async listSchemaRefs(formVersionId: string, signal?: AbortSignal): Promise<string[]> {
+    return this.withClient(
+      'list form schemas',
+      (client) => client.listFormIds(sobaEngineName(formVersionId), signal),
+      signal,
+    );
   }
 
   /** Normalize a schema (import or export) to a clean, portable, builder-ready form definition. */
@@ -448,9 +468,35 @@ export class FormioEngineAdapter implements FormEngineAdapter {
   }
 
   /** Delete a Form.io submission by form ref + submission ref (compensation / cleanup). */
-  async deleteSubmission(engineFormRef: string, engineRef: string): Promise<void> {
-    await this.withClient('delete submission', (client) =>
-      client.deleteSubmission(engineFormRef, engineRef),
+  async deleteSubmission(
+    engineFormRef: string,
+    engineRef: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await this.withClient(
+      'delete submission',
+      (client) => missingAsDeleted(client.deleteSubmission(engineFormRef, engineRef, signal)),
+      signal,
     );
+  }
+
+  /** The ids of the Form.io submissions a revision wrote; none when Form.io no longer has the form. */
+  async listSubmissionRefs(
+    engineFormRef: string,
+    revisionId: string,
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    try {
+      return await this.withClient(
+        'list submissions',
+        (client) =>
+          client.listSubmissionIds(engineFormRef, SOBA_REVISION_ID_FIELD, revisionId, signal),
+        signal,
+      );
+    } catch (err) {
+      // Any other 404 says nothing about the submissions, which the caller would take as gone.
+      if (saysFormioNotFound(err)) return [];
+      throw err;
+    }
   }
 }

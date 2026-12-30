@@ -239,6 +239,16 @@ backend:
     resultRetentionDays: ""
     resultSweepBatch: ""
 
+  # -- configmap-app: deletes the form engine documents that failed writes left (FORM_ENGINE_SWEEP_*).
+  # "" uses the default in code.
+  formEngineSweep:
+    # Time between sweeps on each pod (default 300000). "0" pauses them.
+    intervalMs: ""
+    # Age a write's latest attempt must reach (default 3600000). Startup fails under 900000.
+    graceMs: ""
+    # Writes taken per sweep (default 50).
+    batch: ""
+
   # -- Temp storage.
   tempStorage:
     # Size of the emptyDir every backend pod mounts at /tmp, where tempstorage-os stages files. A
@@ -529,6 +539,21 @@ formio:
     email: formio@soba.gov.bc.ca
     # password: unset generates one in the formio secret
   jwtSecret: ""
+  # Daily job that removes from MongoDB what Form.io only marks as deleted. Runs only with
+  # formio.internal and an external MongoDB that has an authSecretName.
+  purge:
+    enabled: true
+    # In UTC.
+    schedule: "0 10 * * *"
+    # How long a deleted record can still be restored: a whole number, 1 or more.
+    afterDays: 7
+    resources:
+      requests:
+        cpu: 25m
+        memory: 64Mi
+      limits:
+        cpu: 250m
+        memory: 256Mi
 
 # -- MongoDB (backing store for Form.io) -----------------------------------
 mongodb:

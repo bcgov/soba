@@ -10,6 +10,9 @@ import { withoutTrailingSlashes } from '../../core/url';
 
 const TIMEOUT_LABEL = 'PLUGIN_FORMIO_V5_TIMEOUT_MS';
 
+/** Form.io lists 10 documents when no limit is given. */
+const LIST_LIMIT = 100;
+
 /** Tried in order, stopping at the first that logs in. */
 const LOGIN_PATHS = ['/admin/login', '/user/login'];
 
@@ -35,13 +38,27 @@ export class FormioAuthError extends Error {
   }
 }
 
-/** The whole body, as a validation error's body repeats the answers. */
-const NOT_FOUND_BODY = /^"?(?:Error: )?Resource not found"?$/i;
+/** Form.io answered a list request with something other than the documents asked for. */
+class FormioListError extends Error {
+  constructor() {
+    super('Formio did not answer with the documents asked for');
+    this.name = 'FormioListError';
+  }
+}
 
-/** Form.io answers for a missing form or submission with 404, or 400 "Resource not found". */
+/** The whole body, as a validation error's body repeats the answers. */
+const NOT_FOUND_BODY = /^"?(?:Error: )?(?:Resource|Submission) not found"?$/i;
+
+/**
+ * Form.io's own answer for a missing form or submission: 400 "Resource not found" or "Submission not
+ * found".
+ */
+export const saysFormioNotFound = (err: unknown): boolean =>
+  err instanceof FormioApiError && err.status === 400 && NOT_FOUND_BODY.test(err.body.trim());
+
+/** As `saysFormioNotFound`, or any 404. A 404 can also come from a proxy or a wrong address. */
 export const isFormioNotFound = (err: unknown): boolean =>
-  err instanceof FormioApiError &&
-  (err.status === 404 || (err.status === 400 && NOT_FOUND_BODY.test(err.body.trim())));
+  saysFormioNotFound(err) || (err instanceof FormioApiError && err.status === 404);
 
 interface FormioResponse {
   ok: boolean;
@@ -281,6 +298,47 @@ export class FormioCommunityEditionAPIv5Client {
     return Array.isArray(result) ? result : [];
   }
 
+  /** The ids of the forms with a name. */
+  listFormIds(name: string, signal?: AbortSignal): Promise<string[]> {
+    const query = buildQueryString({ params: { name, select: '_id,name', limit: LIST_LIMIT } });
+    return this.listIds(`/form${query}`, (form) => form.name === name, signal);
+  }
+
+  /** The ids of a form's submissions with a metadata value. */
+  async listSubmissionIds(
+    formId: string,
+    field: string,
+    value: string,
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    const path = `metadata.${field}`;
+    const query = buildQueryString({
+      params: { [path]: value, select: `_id,${path}`, limit: LIST_LIMIT },
+    });
+    return this.listIds(
+      `/form/${idSegment(formId)}/submission${query}`,
+      (submission) => submission.metadata?.[field] === value,
+      signal,
+    );
+  }
+
+  /**
+   * Fails unless the answer is a list of documents that all match. The caller deletes by these ids,
+   * so an ignored filter must not pass for a match, nor an unreadable answer for none.
+   */
+  private async listIds(
+    path: string,
+    matches: (doc: FormioForm | FormioSubmission) => boolean,
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    const found = await this.request<unknown>(path, 'GET', undefined, signal);
+    if (!Array.isArray(found)) throw new FormioListError();
+    return found.map((doc) => {
+      if (typeof doc?._id !== 'string' || !matches(doc)) throw new FormioListError();
+      return doc._id;
+    });
+  }
+
   async loadForm(formId: string, query?: FormioQuery): Promise<FormioForm | null> {
     const qs = buildQueryString(query);
     return this.request<FormioForm | null>(`/form/${idSegment(formId)}${qs}`, 'GET');
@@ -344,10 +402,16 @@ export class FormioCommunityEditionAPIv5Client {
     );
   }
 
-  async deleteSubmission(formId: string, submissionId: string): Promise<void> {
+  async deleteSubmission(
+    formId: string,
+    submissionId: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
     await this.request(
       `/form/${idSegment(formId)}/submission/${idSegment(submissionId)}`,
       'DELETE',
+      undefined,
+      signal,
     );
   }
 

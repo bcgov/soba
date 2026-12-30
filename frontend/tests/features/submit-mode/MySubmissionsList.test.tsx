@@ -507,6 +507,27 @@ describe('MySubmissionsList', () => {
       expect(screen.getByTestId('datatable-empty')).toHaveTextContent('No submissions match');
     });
 
+    it('keeps the name when a filter empties the list, without reading the form', async () => {
+      const view = await renderList();
+      expect(await screen.findByTestId('page-notice-form-filter')).toHaveTextContent(
+        'Only Permit application.',
+      );
+      getMySubmissions.mockResolvedValue(page([]));
+      // Never answers, so a notice that waits on the read would be gone.
+      getSubmitForm.mockReturnValue(new Promise(() => {}));
+      const picker = screen.getByTestId('my-submissions-state-select').querySelector('select')!;
+      await act(async () => {
+        fireEvent.change(picker, { target: { value: 'draft' } });
+      });
+      await syncUrl(view);
+      await waitFor(() => expect(lastRequest().workflowState).toBe('draft'));
+      expect(await screen.findByTestId('datatable-empty')).toBeInTheDocument();
+      expect(screen.getByTestId('page-notice-form-filter')).toHaveTextContent(
+        'Only Permit application.',
+      );
+      expect(getSubmitForm).not.toHaveBeenCalled();
+    });
+
     it('leaves a form the caller may not read unnamed', async () => {
       getMySubmissions.mockResolvedValue(page([]));
       getSubmitForm.mockRejectedValue(new ApiError('Request failed (403)', 403));

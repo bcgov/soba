@@ -187,7 +187,7 @@ describe('SubmissionStatusPanel', () => {
     });
 
     it.each([
-      ['own_change', 'No email will be sent: you are the submitter'],
+      ['own_change', 'No email will be sent: there is no submitter other than you'],
       ['no_address', 'No email will be sent: the submitter has no email address'],
       ['email_off', 'No email will be sent: email is turned off'],
     ] as const)('says why no email is sent: %s', async (reason, text) => {

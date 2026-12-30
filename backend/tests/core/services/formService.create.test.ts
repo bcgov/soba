@@ -10,6 +10,10 @@ jest.mock('../../../src/core/db/client', () => ({
   db: { transaction: (cb: (tx: unknown) => unknown) => cb({}) },
 }));
 
+jest.mock('../../../src/core/db/repos/engineWriteIntentRepo', () => ({
+  settleEngineWriteIntent: jest.fn(),
+}));
+
 jest.mock('../../../src/core/db/repos/formRepo', () => ({
   createForm: jest.fn(),
   findFormAnywhere: jest.fn(),

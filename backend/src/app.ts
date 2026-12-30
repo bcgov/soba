@@ -30,6 +30,7 @@ const integrationPort = env.getIntegrationPort();
 // Read before listening, so an invalid value stops startup before the port opens.
 const shutdownSettings = env.getShutdownSettings();
 assertJobShutdownFits(getJobSettings(), shutdownSettings.timeoutMs);
+env.getFormEngineSweepSettings();
 getNotificationSettings();
 assertPostSubmissionActionsInstalled();
 assertAppLinkBases({

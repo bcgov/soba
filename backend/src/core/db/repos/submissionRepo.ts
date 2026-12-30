@@ -37,6 +37,7 @@ import {
 import { likePattern, orderByForSort, type SortColumns } from '../listSort';
 import { readListPage } from '../listRead';
 import {
+  EngineWriteKind,
   RevisionReason,
   RevisionStatus,
   SubmissionEventType,
@@ -48,6 +49,7 @@ import {
   type SubmissionWriteEventCode,
   type SubmissionWorkflowStateCode,
 } from '../codes';
+import { settleEngineWriteIntent } from './engineWriteIntentRepo';
 import { listAllowsNothing, permittedFormsWhere, type FormAccessGrant } from './formAccessRepo';
 import { liveSubmission } from './liveRows';
 import { isActiveOwner } from './submissionParticipantRepo';
@@ -912,6 +914,7 @@ export const appendSubmissionRevision = (
       afterEngineSubmissionRef: input.afterEngineSubmissionRef,
       changedBy: input.actorId,
     });
+    await settleEngineWriteIntent(tx, EngineWriteKind.submission, input.revisionId);
 
     if (!applyAsCurrent) {
       // A pending intent advertised nothing on the submission, so leave the row untouched. A current
@@ -1041,6 +1044,7 @@ export const appendStaffEdit = (input: {
       afterEngineSubmissionRef: input.afterEngineSubmissionRef,
       changedBy: input.actorId,
     });
+    await settleEngineWriteIntent(tx, EngineWriteKind.submission, input.revisionId);
     const [updated] = await tx
       .update(submissions)
       .set({

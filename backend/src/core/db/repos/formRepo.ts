@@ -150,8 +150,10 @@ export const listFormsForWorkspace = async (
 export const getFormById = async (
   workspaceId: string,
   formId: string,
+  tx?: DbOrTx,
 ): Promise<FormRecord | null> => {
-  const row = await db
+  const d = tx ?? db;
+  const row = await d
     .select()
     .from(forms)
     .where(and(eq(forms.workspaceId, workspaceId), eq(forms.id, formId), isNull(forms.deletedAt)))

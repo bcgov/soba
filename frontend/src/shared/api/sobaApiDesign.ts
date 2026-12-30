@@ -28,8 +28,8 @@ import {
   type AddSubmissionNoteBody,
   type SubmissionReview,
   type SubmissionReviewers,
-  type SubmitterEmail,
   type SubmissionReviewStatus,
+  type SubmitterEmail,
   type UpdateSubmissionStatusBody,
 } from '@/src/types/submissionReview';
 import type {

@@ -7,6 +7,10 @@ jest.mock('../../../src/core/db/client', () => ({
   db: { transaction: (cb: (tx: unknown) => unknown) => cb({}) },
 }));
 
+jest.mock('../../../src/core/db/repos/engineWriteIntentRepo', () => ({
+  settleEngineWriteIntent: jest.fn(),
+}));
+
 jest.mock('../../../src/core/db/repos/formVersionRepo', () => ({
   findFormVersionAnywhere: jest.fn(),
   getFormVersionById: jest.fn(),

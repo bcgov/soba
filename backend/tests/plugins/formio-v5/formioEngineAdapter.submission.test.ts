@@ -239,9 +239,10 @@ describe('FormioEngineAdapter submission methods', () => {
     mockedGetClient.mockResolvedValue(client);
 
     const adapter = new FormioEngineAdapter(makeConfig());
-    await adapter.deleteSubmission('form-ref-1', 'sub-1');
+    const { signal } = new AbortController();
+    await adapter.deleteSubmission('form-ref-1', 'sub-1', signal);
 
-    expect(client.deleteSubmission).toHaveBeenCalledWith('form-ref-1', 'sub-1');
+    expect(client.deleteSubmission).toHaveBeenCalledWith('form-ref-1', 'sub-1', signal);
   });
 
   type IdQuery = { params: { _id__in: string } };

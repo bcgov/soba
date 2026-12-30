@@ -903,7 +903,7 @@
       "endRevisionHint": "Ending the revision restores the answers from before it. Changes the submitters have not submitted are set aside.",
       "submitterEmailTo": "An email will be sent to: {recipients}",
       "noSubmitterEmail": {
-        "own_change": "No email will be sent: you are the submitter, and no one is emailed about a change they made.",
+        "own_change": "No email will be sent: there is no submitter other than you to email.",
         "no_address": "No email will be sent: the submitter has no email address on file.",
         "email_off": "No email will be sent: email is turned off."
       },

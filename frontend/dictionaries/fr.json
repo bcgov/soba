@@ -903,7 +903,7 @@
       "endRevisionHint": "Mettre fin à la révision rétablit les réponses d’avant la révision. Les modifications non soumises sont mises de côté.",
       "submitterEmailTo": "Un courriel sera envoyé à : {recipients}",
       "noSubmitterEmail": {
-        "own_change": "Aucun courriel ne sera envoyé : vous êtes la personne ayant soumis, et personne ne reçoit de courriel au sujet de son propre changement.",
+        "own_change": "Aucun courriel ne sera envoyé : aucune autre personne que vous n'a soumis cette soumission.",
         "no_address": "Aucun courriel ne sera envoyé : la personne ayant soumis n’a pas d’adresse courriel au dossier.",
         "email_off": "Aucun courriel ne sera envoyé : l’envoi de courriels est désactivé."
       },

@@ -423,6 +423,7 @@ describe('submission review routes', () => {
     mockRepo.findOtherSubmitters.mockResolvedValue([
       SUBMITTER,
       { id: 'u-none', displayName: 'No Address', email: null },
+      { id: 'u-same', displayName: 'Same Address', email: SUBMITTER.email },
     ]);
     const response = await request(app).get(SUBMITTER_EMAIL_PATH);
 

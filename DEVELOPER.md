@@ -84,6 +84,7 @@ The repo is a **[pnpm](https://pnpm.io) workspace** (faster installs, shared sto
 | `pnpm test:frontend` / `pnpm test:backend`         | Test one app                                                    |
 | `pnpm test:lib`                                    | Test the shared lib                                             |
 | `pnpm test:gateway`                                | Test the APS gateway config scripts                             |
+| `pnpm test:formio-purge`                           | Test the chart's Form.io purge against a MongoDB it starts; needs Docker and Helm, so `pnpm test` leaves it out |
 | `pnpm lint`                                        | Lint lib, frontend and backend                                  |
 | `pnpm lint:fix`                                    | Lint with auto-fix, all three                                   |
 | `pnpm db:migrate`                                  | Run pending DB migrations (backend)                             |
@@ -450,6 +451,10 @@ Form data spans two systems: domain metadata in **PostgreSQL**, and form definit
 **Provisioning (server-side):** `FormVersionService.provision()` calls the adapter to create/update the schema in Form.io, sets `engine_schema_ref`, and tracks `engine_sync_status` (`provisioning` → `ready` or `error`). Exposed as `POST /form-versions/:id/schema`; read back via `GET /form-versions/:id/schema`. The designer UI sends schema JSON to this endpoint — browsers never talk to Form.io directly.
 
 **Submissions (server-side):** `SubmissionService.save()` calls `adapter.createSubmission()`, then `appendSubmissionRevision()` stores the new `engine_submission_ref`. Payload reads use `GET /submissions/:id/data`.
+
+**Write intents:** The engine document is written before the Postgres rows that reference it, so a failed commit can leave a document nothing points at. Creating a form or a draft, writing a submission and a staff edit each commit a row to `engine_write_intent` before the engine call, and the transaction that inserts the version or revision removes it. The intent stays when no row is inserted (the engine call or the commit fails, the engine rejects the answers, the write is refused after the engine call, or a duplicate of it committed first), or when more than one write used the same id. While it stays, a write to another submission with the same revision id is refused (`revision_id_taken`) before the engine call. Saving a schema records none: it updates the document its version already has, and one it has to create carries the version's name, so the next save finds it.
+
+**Form engine sweep:** `FormEngineSweeper` runs on each backend pod and settles the intents that stay. Once an intent's latest write is older than `FORM_ENGINE_SWEEP_GRACE_MS`, `sweepEngineWrites` locks it, lists the documents written for its id, deletes those no row holds (soft-deleted rows count) and deletes the intent. It calls the engine inside that transaction, so a retry with the same id waits until the sweep releases the intent. A delete cut off by the time limit or a shutdown can still complete in the engine after that. An engine that fails leaves the intent for the next pass.
 
 The Form.io admin client (`backend/src/plugins/formio-v5/formioV5Client.ts`) logs in again and retries once when Form.io refuses the admin JWT: **440** when it expired, **401** when its user no longer exists, or **400 "Bad Token"** when the JWT secret changed. Concurrent requests share one login. If the login fails, or the new token is refused too, the API answers 503 `engine_unavailable`.
 

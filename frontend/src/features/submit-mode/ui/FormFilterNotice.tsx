@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { useDictionary } from '@/app/[lang]/Providers';
 import { usePageNotices } from '@/src/components/PageHeader';
 import { useFillSession } from '@/src/features/formio-v5/data/useFillSession';
@@ -28,13 +29,16 @@ export function FormFilterNotice({
   onClear,
 }: Readonly<FormFilterNoticeProps>) {
   const dictMine = useDictionary().mySubmissions;
-  const readForm = listSettled && !listedName;
+  // Kept once known: a filter that leaves no rows takes the listed name away.
+  const [known, setKnown] = useState<{ name: string | undefined } | null>(null);
+  const readForm = listSettled && !listedName && !known;
   const form = useSubmitForm(readForm ? formId : '', useFillSession());
-  const name = listedName ?? form.data?.name;
-  const known = !!name || (readForm && !!form.error);
+  const name = listedName ?? form.data?.name ?? known?.name;
+  const answered = !!name || (readForm && !!form.error);
+  if (answered && (!known || known.name !== name)) setKnown({ name });
 
   usePageNotices([
-    known && {
+    !!known && {
       id: 'form-filter',
       variant: 'info' as const,
       body: name ? fillTemplate(dictMine.formFilter, { form: name }) : dictMine.formFilterUnnamed,
