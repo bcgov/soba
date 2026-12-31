@@ -7,6 +7,10 @@ jest.mock('../../../src/core/db/client', () => ({
   db: { transaction: (cb: (tx: unknown) => unknown) => cb({}) },
 }));
 
+jest.mock('../../../src/core/db/repos/engineWriteIntentRepo', () => ({
+  settleEngineWriteIntent: jest.fn(),
+}));
+
 jest.mock('../../../src/core/db/repos/formVersionRepo', () => ({
   findFormVersionAnywhere: jest.fn(),
   getFormVersionById: jest.fn(),
@@ -56,6 +60,7 @@ const version = (id: string, state: string, versionNo = 2) => ({
   state,
   engineSchemaRef: `eng-${id}`,
   engineSyncStatus: 'ready',
+  currentRevisionNo: 0,
 });
 
 /** A unique violation as Drizzle surfaces it: the pg error sits on the wrapper's cause. */
@@ -150,7 +155,7 @@ describe('FormVersionService numbering of opened versions', () => {
     lock.mockResolvedValue(version('a', 'opened'));
     nextNo.mockResolvedValue(2);
 
-    await svc.publish({ ...actor, formVersionId: 'a' });
+    await svc.publish({ ...actor, formVersionId: 'a', baseRevisionNo: 0 });
 
     expect(patchFor('v1')).toMatchObject({ state: 'archived' });
     expect(patchFor('a')).toMatchObject({
@@ -167,7 +172,7 @@ describe('FormVersionService numbering of opened versions', () => {
     lock.mockResolvedValue(version('b', 'opened'));
     nextNo.mockResolvedValue(3);
 
-    await svc.publish({ ...actor, formVersionId: 'b' });
+    await svc.publish({ ...actor, formVersionId: 'b', baseRevisionNo: 0 });
 
     expect(patchFor('b')).toMatchObject({ state: 'published', versionNo: 3 });
   });
@@ -177,7 +182,7 @@ describe('FormVersionService numbering of opened versions', () => {
     lock.mockResolvedValue(version('a', 'draft'));
     getCurrent.mockResolvedValue(version('a', 'draft'));
 
-    await svc.publish({ ...actor, formVersionId: 'a' });
+    await svc.publish({ ...actor, formVersionId: 'a', baseRevisionNo: 0 });
 
     expect(nextNo).not.toHaveBeenCalled();
     expect(patchFor('a')).not.toHaveProperty('versionNo');

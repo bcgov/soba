@@ -10,6 +10,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { PostSubmissionActionScopeSchema } from '@soba/lib';
 import { env, MAX_RETENTION_DAYS } from '../../config/env';
+import { Features } from '../../db/codes';
 import { JOB_EMAIL_RECIPIENTS } from '../../jobs/registry';
 import { log } from '../../logging';
 import {
@@ -95,6 +96,7 @@ const DashedNameSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 
 const ActionJobSettingsShape = {
   pool: z.enum(['light', 'heavy']),
+  requiredFeatures: z.array(z.enum(Features)),
   maxAttempts: z.number().int().positive().optional(),
   timeoutMs: z.number().int().positive().optional(),
   resultRetentionDays: z.number().int().positive().max(MAX_RETENTION_DAYS).optional(),
@@ -113,7 +115,7 @@ const PostSubmissionActionPluginDefinitionSchema = z.strictObject({
     description: z.string().optional(),
     version: z.string().optional(),
   }),
-  featureCode: z.string().min(1).optional(),
+  featureCode: z.enum(Features).optional(),
   scopes: z.array(PostSubmissionActionScopeSchema).min(1),
   submits: z.enum(['every', 'first']).optional(),
   optionsSchema: z.custom(hasParsers, 'Expected a schema with parse and safeParse'),

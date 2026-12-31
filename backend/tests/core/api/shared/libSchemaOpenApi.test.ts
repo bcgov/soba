@@ -132,6 +132,7 @@ describe('OpenAPI components for lib-backed schemas', () => {
     'Admin_JobProgress',
     'Admin_JobResult',
     'Submissions_SubmissionReviewUser',
+    'Submissions_SubmitterEmail',
   ])('keeps %s free of nullable at its top', (name) => {
     expect(at(schemas, name, 'nullable')).toBeUndefined();
   });
@@ -178,6 +179,9 @@ describe('OpenAPI components for lib-backed schemas', () => {
       maxLength: 4000,
     });
     expect(at(schemas, 'Submissions_SubmissionReviewers', 'properties', 'items', 'items')).toEqual(
+      ref('Submissions_SubmissionReviewUser'),
+    );
+    expect(at(schemas, 'Submissions_SubmitterEmail', 'properties', 'recipients', 'items')).toEqual(
       ref('Submissions_SubmissionReviewUser'),
     );
     expect(
@@ -278,6 +282,13 @@ describe('OpenAPI components for lib-backed schemas', () => {
     expect(at(schemas, 'Forms_FormWithVersionResponse', 'allOf', 0)).toEqual(
       ref('Forms_FormResponse'),
     );
+  });
+
+  it('documents the schema read as the schema with its revision number', () => {
+    const read = 'Forms_FormVersionSchemaResponse';
+    expect(at(schemas, read, 'properties', 'schema', 'type')).toBe('object');
+    expect(at(schemas, read, 'properties', 'currentRevisionNo', 'type')).toBe('integer');
+    expect(at(schemas, read, 'required')).toEqual(['schema', 'currentRevisionNo']);
   });
 
   // The My Forms row is the lib's submitter form; clients read these fields as-is.

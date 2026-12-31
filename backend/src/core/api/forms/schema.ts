@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   CreateFormBodySchema as SobaCreateFormBodySchema,
   FormVersionResponseSchema as SobaFormVersionResponseSchema,
+  FormVersionSchemaResponseSchema as SobaFormVersionSchemaResponseSchema,
   FormVersionListItemSchema as SobaFormVersionListItemSchema,
   FormResponseSchema as SobaFormResponseSchema,
   UpdateFormBodySchema as SobaUpdateFormBodySchema,
@@ -56,6 +57,9 @@ export const FormListItemSchema = SobaFormListItemSchema.clone().openapi('Forms_
 export const FormResponseSchema = SobaFormResponseSchema.clone().openapi('Forms_FormResponse');
 export const FormVersionResponseSchema = SobaFormVersionResponseSchema.clone().openapi(
   'Forms_FormVersionResponse',
+);
+export const FormVersionSchemaResponseSchema = SobaFormVersionSchemaResponseSchema.clone().openapi(
+  'Forms_FormVersionSchemaResponse',
 );
 export const FormWithVersionResponseSchema = FormResponseSchema.extend({
   formVersion: FormVersionResponseSchema.nullable(),
@@ -129,9 +133,19 @@ export const SaveFormVersionBodySchema = z
   })
   .openapi('Forms_SaveFormVersionBody');
 
+const BaseRevisionNoSchema = z.number().int().min(0).openapi({
+  description:
+    "The version's currentRevisionNo as of the schema the caller read; 0 when it had none.",
+});
+
+export const PublishFormVersionBodySchema = z
+  .object({ baseRevisionNo: BaseRevisionNoSchema })
+  .openapi('Forms_PublishFormVersionBody');
+
 export const ProvisionSchemaBodySchema = z
   .object({
     schema: z.record(z.string(), z.unknown()),
+    baseRevisionNo: BaseRevisionNoSchema,
   })
   .openapi('Forms_ProvisionSchemaBody');
 
@@ -211,6 +225,7 @@ const FORM_NOT_FOUND = 'Form not found';
 const FORM_VERSION_NOT_FOUND = 'Form version not found';
 const VALIDATION_ERROR = 'Validation or business rule error';
 const VERSION_CONFLICT = "Not the form's current version";
+const SCHEMA_CHANGED = 'its schema changed since it was read (schema_changed)';
 const SCHEMA_WRITE_CONFLICT = `${VERSION_CONFLICT}, not a draft, or its schema is being saved`;
 
 export const registerFormsOpenApi = (registry: OpenAPIRegistry) => {
@@ -586,15 +601,21 @@ export const registerFormsOpenApi = (registry: OpenAPIRegistry) => {
     path: `${FORM_VERSION_PATH}/publish`,
     tags: [TAG],
     security: [{ bearerAuth: [] }],
-    request: { params: FormVersionIdParamsSchema },
+    request: {
+      params: FormVersionIdParamsSchema,
+      body: {
+        required: true,
+        content: { 'application/json': { schema: PublishFormVersionBodySchema } },
+      },
+    },
     responses: {
       200: {
         description: 'Form version publish action',
         content: { 'application/json': { schema: FormVersionResponseSchema } },
       },
-      400: { description: 'Invalid state transition, or not ready to publish' },
+      400: { description: 'Invalid body or state transition, or not ready to publish' },
       404: { description: FORM_VERSION_NOT_FOUND },
-      409: { description: VERSION_CONFLICT },
+      409: { description: `${VERSION_CONFLICT}, or ${SCHEMA_CHANGED}` },
     },
   });
 
@@ -622,8 +643,9 @@ export const registerFormsOpenApi = (registry: OpenAPIRegistry) => {
     request: { params: FormVersionIdParamsSchema },
     responses: {
       200: {
-        description: 'Form version schema (engine document; engine-managed fields stripped)',
-        content: { 'application/json': { schema: z.record(z.string(), z.unknown()) } },
+        description:
+          "Form version schema (engine document; engine-managed fields stripped), and the version's revision number, which each completed schema save raises",
+        content: { 'application/json': { schema: FormVersionSchemaResponseSchema } },
       },
       404: { description: 'Form version or schema not found' },
       ...engineUnavailableResponse,
@@ -647,9 +669,11 @@ export const registerFormsOpenApi = (registry: OpenAPIRegistry) => {
         description: 'Provisioned form version (schema saved to the engine)',
         content: { 'application/json': { schema: FormVersionResponseSchema } },
       },
-      400: { description: 'Engine rejected the schema' },
+      400: { description: 'Invalid body, or engine rejected the schema' },
       404: { description: FORM_VERSION_NOT_FOUND },
-      409: { description: SCHEMA_WRITE_CONFLICT },
+      409: {
+        description: `${SCHEMA_WRITE_CONFLICT}, or ${SCHEMA_CHANGED}`,
+      },
       ...engineUnavailableResponse,
     },
   });

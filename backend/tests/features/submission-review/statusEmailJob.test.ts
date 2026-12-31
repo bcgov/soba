@@ -54,9 +54,14 @@ const SUBMISSION = {
   workspaceName: 'Permits',
   confirmationCode: 'K7M2Q9XA',
 };
-const SUBMITTERS = { count: 2, emails: ['sub@example.com', 'collab@example.com'] };
+const SUBMITTERS = [
+  { id: 'u-sub', displayName: 'Sub Mitter', email: 'sub@example.com' },
+  { id: 'u-collab', displayName: 'Col Laborator', email: 'collab@example.com' },
+  { id: 'u-none', displayName: 'No Address', email: null },
+];
 
 let emails: SendEmail[] = [];
+const mockCheckFeatures = jest.fn<Promise<void>, []>();
 
 const run = (job: Partial<JobFacts> = {}, options = { attachComment: false }) =>
   runStatusEmailJob({
@@ -69,6 +74,7 @@ const run = (job: Partial<JobFacts> = {}, options = { attachComment: false }) =>
       run: { number: 1, queuedAt: new Date('2026-11-01T00:00:00Z'), queuedBy: 'rev-1' },
       ...job,
     } as JobFacts,
+    checkFeatures: mockCheckFeatures,
     signal: new AbortController().signal,
     log: { info: jest.fn(), warn: jest.fn() } as unknown as Logger,
   } as unknown as JobContext);
@@ -82,6 +88,7 @@ const actor = async (): Promise<string> => {
 beforeEach(() => {
   jest.clearAllMocks();
   emails = [];
+  mockCheckFeatures.mockReset().mockResolvedValue();
   mockChange.mockResolvedValue(ASSIGNED);
   mockLive.mockResolvedValue(SUBMISSION);
   mockSubmitters.mockResolvedValue(SUBMITTERS);
@@ -114,6 +121,13 @@ it('emails the assignee in both languages, as the reviewer who made the change',
     'href="https://design.example/fr/build/f1/submissions/s1"',
   );
   await expect(actor()).resolves.toBe('rev-1');
+});
+
+it('sends nothing once a feature the job requires is off', async () => {
+  const off = new JobCancelledError('Feature not available: notifications');
+  mockCheckFeatures.mockRejectedValue(off);
+  await expect(run()).rejects.toBe(off);
+  expect(emails).toEqual([]);
 });
 
 it('attributes a re-run to whoever ran the job again', async () => {
@@ -207,12 +221,12 @@ it('emails each submitter, with the comment only when it was attached', async ()
 it.each([
   [
     'no submitter other than the reviewer',
-    { count: 0, emails: [] },
+    [],
     'No submitter other than the person who made the change',
   ],
   [
     'no other submitter with an email address',
-    { count: 2, emails: [] },
+    [{ id: 'u-none', displayName: 'No Address', email: null }],
     'None of the submitters has an email address',
   ],
 ])('ends cancelled, with the reason, when there is %s', async (_case, submitters, reason) => {

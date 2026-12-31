@@ -30,6 +30,7 @@ const integrationPort = env.getIntegrationPort();
 // Read before listening, so an invalid value stops startup before the port opens.
 const shutdownSettings = env.getShutdownSettings();
 assertJobShutdownFits(getJobSettings(), shutdownSettings.timeoutMs);
+env.getFormEngineSweepSettings();
 getNotificationSettings();
 /** Validate submission access token configuration before listening; never log the secret.
  * This is asserted in the environment reader.

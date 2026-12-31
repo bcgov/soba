@@ -17,6 +17,7 @@ import {
 } from '../db/repos/jobRepo';
 import { JobCancelledError } from './errors';
 import { jobFacts } from './facts';
+import { checkJobFeatures } from './features';
 import type { JobRegistry } from './registry';
 import { createProgressReporter, resolveResultOptions, storeJobResult } from './results';
 import { OUTCOME_WRITE_RETRIES, OUTCOME_WRITE_RETRY_MS } from './settings';
@@ -305,7 +306,10 @@ export class JobRunner {
     }
   }
 
-  /** Runs the handler under its timeout. Resolves to the error text when it failed. */
+  /**
+   * Checks the features the job requires, then runs its handler, both under its timeout. Resolves to
+   * the error text when either failed.
+   */
   private async runHandler(
     state: PoolState,
     entry: RunningJob,
@@ -319,21 +323,27 @@ export class JobRunner {
       const definition = this.registry.require(job.type);
       timeoutMs = definition.timeoutMs ?? timeoutMs;
       timer = setTimeout(() => this.abort(entry, 'timeout'), timeoutMs);
+      const facts = jobFacts(job);
+      const checkFeatures = () => checkJobFeatures(definition.requiredFeatures, facts);
+      await checkFeatures();
       await definition.run({
-        job: jobFacts(job),
+        job: facts,
         signal: controller.signal,
         log,
         reportProgress,
+        checkFeatures,
         resultMaxBytes: this.settings.resultMaxBytes,
-        storeResult: (staged, meta, options) =>
-          storeJobResult(
+        storeResult: async (staged, meta, options) => {
+          await checkFeatures();
+          return storeJobResult(
             job,
             staged,
             meta,
             this.settings,
             controller.signal,
             resolveResultOptions(definition, job, this.settings, options),
-          ),
+          );
+        },
         queueOnSuccess: (children) => {
           entry.onSuccess.push(...children);
         },

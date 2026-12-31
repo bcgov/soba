@@ -35,7 +35,7 @@ const plugin = (
   metadata: { code, name: code },
   scopes: ['workspace', 'form'],
   optionsSchema: z.object({}),
-  job: { pool: 'light', run: () => Promise.resolve() },
+  job: { pool: 'light', requiredFeatures: [], run: () => Promise.resolve() },
   ...overrides,
 });
 

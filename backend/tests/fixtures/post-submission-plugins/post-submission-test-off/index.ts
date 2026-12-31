@@ -8,6 +8,7 @@ export const postSubmissionActionPluginDefinition = {
   optionsSchema: z.object({}),
   job: {
     pool: 'heavy',
+    requiredFeatures: [],
     resultRetentionDays: 2,
     run: () => Promise.resolve(),
   },

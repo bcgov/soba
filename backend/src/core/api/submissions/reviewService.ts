@@ -1,11 +1,13 @@
 import {
   ApiErrorCodes,
+  NoSubmitterEmailReasons,
   Permissions,
   SubmissionReviewStatuses,
   type AddSubmissionNoteBody,
   type ReviseSubmissionBody,
   type SubmissionReview,
   type SubmissionReviewers,
+  type SubmitterEmail,
   type UpdateSubmissionStatusBody,
 } from '@soba/lib';
 import { findEffectiveReviewSettings } from '../../../features/form-settings/review/repo';
@@ -21,7 +23,12 @@ import {
 import { getSubmissionRecordById } from '../../db/repos/submissionRepo';
 import { getPublicUser } from '../../services/publicUser';
 import { canReviewForm } from '../../../features/submission-review/assignee';
-import { availableStatusReactions } from '../../../features/submission-review/statusReactions';
+import { SUBMITTER_EMAIL_STATUSES } from '../../../features/submission-review/statusEmails';
+import {
+  availableStatusReactions,
+  statusEmailAvailable,
+} from '../../../features/submission-review/statusReactions';
+import { submitterRecipientsOf } from '../../../features/submission-review/submitterRecipients';
 import { JobType } from '../../db/codes';
 import { enqueueStatusChangedJob } from '../../jobs/enqueue';
 import { nudgeJobs } from '../../jobs/nudge';
@@ -120,6 +127,21 @@ export const submissionReviewService = {
       Permissions.submission_review,
     );
     return { items: await listReviewUsers(userIds) };
+  },
+
+  /**
+   * Who the submitters' email would go to if the caller changed the status now, by the rule the
+   * status email job uses.
+   */
+  async submitterEmail(
+    ctx: SubmissionReviewContext,
+    submissionId: string,
+  ): Promise<SubmitterEmail> {
+    const statuses = [...SUBMITTER_EMAIL_STATUSES];
+    if (!(await statusEmailAvailable())) {
+      return { statuses, recipients: [], noEmailReason: NoSubmitterEmailReasons.emailOff };
+    }
+    return { statuses, ...(await submitterRecipientsOf(submissionId, ctx.actorId)) };
   },
 
   /**

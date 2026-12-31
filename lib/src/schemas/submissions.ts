@@ -21,7 +21,7 @@ export const OpenSubmissionBodySchema = z.object({
 export const SubmissionDataBodySchema = z.object({
   data: z.record(z.string(), z.unknown()),
   // Client-minted id for the revision this write creates. A retry reuses it.
-  revisionId: z.uuidv7(),
+  revisionId: z.uuidv7().toLowerCase(),
   // The head revision the client loaded. A write whose base is no longer the head is kept as a
   // pending revision (200, `revision.status` pending), not applied.
   baseRevisionId: z.uuid(),
@@ -182,6 +182,7 @@ export const ListMySubmissionsResponseSchema = z.object({
   page: OffsetPageSchema,
   filters: z.object({
     workflowState: MySubmissionStateSchema.optional(),
+    formId: z.string().optional(),
     q: z.string().optional(),
   }),
   sort: SubmissionSortSchema,

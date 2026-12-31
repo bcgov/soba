@@ -37,6 +37,7 @@ import {
 import { likePattern, orderByForSort, type SortColumns } from '../listSort';
 import { readListPage } from '../listRead';
 import {
+  EngineWriteKind,
   RevisionReason,
   RevisionStatus,
   SubmissionEventType,
@@ -48,6 +49,7 @@ import {
   type SubmissionWriteEventCode,
   type SubmissionWorkflowStateCode,
 } from '../codes';
+import { settleEngineWriteIntent } from './engineWriteIntentRepo';
 import { listAllowsNothing, permittedFormsWhere, type FormAccessGrant } from './formAccessRepo';
 import { liveSubmission } from './liveRows';
 import { isActiveOwner } from './submissionParticipantRepo';
@@ -215,6 +217,7 @@ export interface ListParticipantSubmissionsInput {
   offset: number;
   limit: number;
   workflowState?: MySubmissionState;
+  formId?: string;
   q?: string;
   sort: SubmissionListSort;
   locale: SortLocale;
@@ -670,6 +673,7 @@ export const listSubmissionsForParticipant = async (
       : inArray(submissions.workflowState, [...MY_SUBMISSION_STATES]),
   ];
 
+  if (input.formId) whereClauses.push(eq(submissions.formId, input.formId));
   if (input.q) {
     const pattern = likePattern(input.q);
     whereClauses.push(or(ilike(forms.name, pattern), shownCodeMatches(pattern)));
@@ -912,6 +916,7 @@ export const appendSubmissionRevision = (
       afterEngineSubmissionRef: input.afterEngineSubmissionRef,
       changedBy: input.actorId,
     });
+    await settleEngineWriteIntent(tx, EngineWriteKind.submission, input.revisionId);
 
     if (!applyAsCurrent) {
       // A pending intent advertised nothing on the submission, so leave the row untouched. A current
@@ -1041,6 +1046,7 @@ export const appendStaffEdit = (input: {
       afterEngineSubmissionRef: input.afterEngineSubmissionRef,
       changedBy: input.actorId,
     });
+    await settleEngineWriteIntent(tx, EngineWriteKind.submission, input.revisionId);
     const [updated] = await tx
       .update(submissions)
       .set({

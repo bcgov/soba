@@ -49,20 +49,20 @@ import FormDesigner, { type DesignerHistory } from '@/src/features/designer/ui/F
 
 let store: ReturnType<typeof makeStore>;
 
-function renderDesigner(
-  onUpdateModel = () => {},
-  onHistoryChange?: (history: DesignerHistory | null) => void,
-) {
-  return render(
-    <Provider store={store}>
-      <FormDesigner
-        onUpdateModel={onUpdateModel}
-        onHistoryChange={onHistoryChange}
-        initialModel={null}
-      />
-    </Provider>,
-  );
-}
+type OnHistoryChange = (history: DesignerHistory | null) => void;
+
+const designer = (onUpdateModel: () => void, onHistoryChange?: OnHistoryChange) => (
+  <Provider store={store}>
+    <FormDesigner
+      onUpdateModel={onUpdateModel}
+      onHistoryChange={onHistoryChange}
+      initialModel={null}
+    />
+  </Provider>
+);
+
+const renderDesigner = (onUpdateModel = () => {}, onHistoryChange?: OnHistoryChange) =>
+  render(designer(onUpdateModel, onHistoryChange));
 
 describe('FormDesigner', () => {
   beforeEach(() => {
@@ -94,6 +94,22 @@ describe('FormDesigner', () => {
     });
   });
 
+  // The builder never drops a handler it was given, and calls the oldest first.
+  it('reports a change to the current callback through the first handler it gave the builder', async () => {
+    keycloakState = { authenticated: true, initializing: false, token: 'token' };
+    const [first, current] = [vi.fn(), vi.fn()];
+    const { rerender } = renderDesigner(first);
+    await screen.findByTestId('formio-builder');
+    const firstHandler = builder.props?.onChange;
+
+    rerender(designer(current));
+    const schema = { components: [] };
+    act(() => firstHandler?.(schema));
+
+    expect(current).toHaveBeenCalledWith(schema);
+    expect(first).not.toHaveBeenCalled();
+  });
+
   describe('undo and redo', () => {
     const base = { components: [{ type: 'button', key: 'submit' }] };
     const changed = { components: [{ type: 'textfield', key: 'name' }, ...base.components] };
@@ -103,8 +119,8 @@ describe('FormDesigner', () => {
     async function readyDesigner() {
       keycloakState = { authenticated: true, initializing: false, token: 'token' };
       const onUpdateModel = vi.fn();
-      const onHistoryChange = vi.fn<(history: DesignerHistory | null) => void>();
-      const { unmount } = renderDesigner(onUpdateModel, onHistoryChange);
+      const onHistoryChange = vi.fn<OnHistoryChange>();
+      const { unmount, rerender } = renderDesigner(onUpdateModel, onHistoryChange);
       await screen.findByTestId('formio-builder');
 
       element = document.createElement('div');
@@ -122,7 +138,9 @@ describe('FormDesigner', () => {
 
       // The controls the designer last handed its parent.
       const history = () => onHistoryChange.mock.lastCall?.[0] as DesignerHistory;
-      return { instance, onUpdateModel, history, unmount };
+      // A save finishing gives the designer a new callback.
+      const replaceCallback = (next: () => void) => rerender(designer(next, onHistoryChange));
+      return { instance, onUpdateModel, history, unmount, replaceCallback };
     }
 
     // Makes the next setForm wait until the returned function is called.
@@ -299,6 +317,23 @@ describe('FormDesigner', () => {
       await waitFor(() => expect(instance.setForm).toHaveBeenCalledTimes(2));
       await waitFor(() => expect(history().isLoading).toBe(false));
       expect(onUpdateModel.mock.lastCall?.[0]).toMatchObject(imported);
+    });
+
+    it('reports an import to the callback current when it finishes loading', async () => {
+      const { instance, onUpdateModel, replaceCallback } = await readyDesigner();
+      const release = holdNextLoad(instance);
+      const imported = { components: [{ type: 'email', key: 'email' }] };
+      // jsdom's File has no text(), which the import reads.
+      const file = { text: () => Promise.resolve(JSON.stringify(imported)) } as unknown as File;
+      fireEvent.change(screen.getByTestId('designer-import-file'), { target: { files: [file] } });
+      await waitFor(() => expect(instance.setForm).toHaveBeenCalledTimes(1));
+
+      const current = vi.fn();
+      replaceCallback(current);
+      await act(async () => release());
+
+      expect(current).toHaveBeenCalledWith(expect.objectContaining(imported));
+      expect(onUpdateModel).not.toHaveBeenCalled();
     });
 
     it('can undo an imported file', async () => {

@@ -11,6 +11,10 @@ import { ConflictError, NotFoundError, ValidationError } from '../../../src/core
 
 jest.mock('../../../src/core/db/client', () => ({ db: {} }));
 
+jest.mock('../../../src/core/db/repos/engineWriteIntentRepo', () => ({
+  recordEngineWriteIntent: jest.fn(async () => true),
+}));
+
 jest.mock('../../../src/core/db/repos/submissionRepo', () => ({
   getSubmissionRecordById: jest.fn(),
   getSubmissionRevisionById: jest.fn(),

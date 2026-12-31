@@ -4,9 +4,11 @@ import { useCallback, useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 import { v7 as uuidv7 } from 'uuid';
 import type { FormType } from '@formio/react';
+import { ApiErrorCodes } from '@soba/lib';
 import {
   createFormVersion,
   createSobaFormioForm,
+  getFormVersionSchema,
   getSobaForm,
   getSobaFormVersion,
   lookupFormVersions,
@@ -32,9 +34,17 @@ import type {
   SobaResponseFormType,
 } from '@/src/types/forms';
 import { versionsKey } from './useFormVersions';
-import { formVersionSchemaKey, useFormVersionSchema } from './useFormVersionSchema';
+import { useFormVersionSchema, useSchemaCache } from './useFormVersionSchema';
 
 const EMPTY_VERSIONS: FormVersionSummary[] = [];
+
+/** Publish was refused because the version's last schema save failed or is still running. */
+export const isPublishNotReady = (error: unknown) =>
+  error instanceof ApiError && error.code === ApiErrorCodes.form_not_ready;
+
+/** A save or publish was refused because the schema was saved since the one it is based on was read. */
+export const isSchemaChanged = (error: unknown) =>
+  error instanceof ApiError && error.code === ApiErrorCodes.schema_changed;
 
 /** The design read of a form, with the caller's permissions on it. */
 export const designFormKey = (formId: string) => ['design-form', formId] as const;
@@ -98,23 +108,13 @@ export function useForm(formId?: string) {
     : currentVersion;
 
   const {
-    data: loadedSchema,
+    data: loadedVersionSchema,
     isLoading: schemaLoading,
     error: schemaError,
   } = useFormVersionSchema(activeVersion?.id);
 
   const { mutate: globalMutate } = useSWRConfig();
-
-  /**
-   * The schema just written to a version, as the new cached value. Without this a save drops back
-   * to the pre-save body: the read never revalidates, so the next save or new version would post
-   * the schema as it was before the edits.
-   */
-  const commitSchema = useCallback(
-    (versionId: string, next: FormType) =>
-      globalMutate(formVersionSchemaKey(versionId), next, { revalidate: false }),
-    [globalMutate],
-  );
+  const { store: storeSchema, forget: forgetSchema } = useSchemaCache();
 
   /**
    * After a version write. The form carries the current version; the key prefix reaches the
@@ -135,13 +135,21 @@ export function useForm(formId?: string) {
 
   const [editedSchema, setEditedSchema] = useState<FormType | null>(null);
   const [editedName, setEditedName] = useState<string | null>(null);
-  // The version the unsaved edits were made on. Saving them onto another version would overwrite it.
-  const [editsBaseVersionId, setEditsBaseVersionId] = useState<string | null>(null);
+  // The version the unsaved edits were made on, null when the form had none, and its number then.
+  // Saving them onto another version would overwrite it, and so would the number of a schema read
+  // again under them.
+  const [editsBase, setEditsBase] = useState<{
+    versionId: string | null;
+    revisionNo: number;
+  } | null>(null);
 
   const activeVersionId = activeVersion?.id ?? null;
+  // A version with no schema yet has had no save, so it is at 0.
+  const loadedRevisionNo = loadedVersionSchema?.currentRevisionNo ?? 0;
   const markEditsBase = useCallback(
-    () => setEditsBaseVersionId((base) => base ?? activeVersionId),
-    [activeVersionId],
+    () =>
+      setEditsBase((base) => base ?? { versionId: activeVersionId, revisionNo: loadedRevisionNo }),
+    [activeVersionId, loadedRevisionNo],
   );
   const setSchema = useCallback(
     (next: FormType | null) => {
@@ -158,13 +166,58 @@ export function useForm(formId?: string) {
     [markEditsBase],
   );
 
-  const discardEdits = useCallback(() => {
+  const currentVersionId = currentVersion?.id;
+  // The version a save was refused for, whose cached schema may be older than the saved one.
+  const [refusedSave, setRefusedSave] = useState<{
+    versionId: string;
+    schemaChanged: boolean;
+  } | null>(null);
+  // Counts the times the edits were thrown away, each of which the designer must be drawn again for.
+  const [designerResets, setDesignerResets] = useState(0);
+
+  /** Once the edits are saved. The designer keeps showing them. */
+  const clearEdits = useCallback(() => {
     setEditedSchema(null);
     setEditedName(null);
-    setEditsBaseVersionId(null);
+    setEditsBase(null);
+    setRefusedSave(null);
   }, []);
 
-  const currentVersionId = currentVersion?.id;
+  const isDirty = editedSchema !== null || editedName !== null;
+  /** Throws the edits away and shows what is saved. */
+  const discardEdits = useCallback(() => {
+    clearEdits();
+    if (isDirty) setDesignerResets((resets) => resets + 1);
+    // Without the edits over it, the older schema would be shown as the saved one.
+    if (refusedSave) forgetSchema(refusedSave.versionId);
+  }, [clearEdits, isDirty, refusedSave, forgetSchema]);
+
+  /** After a save refused by a conflict. Edits are kept. */
+  const markSaveRefused = useCallback(
+    (error: unknown) => {
+      if (!currentVersionId) return;
+      const schemaChanged = isSchemaChanged(error);
+      if (isDirty || schemaChanged) setRefusedSave({ versionId: currentVersionId, schemaChanged });
+      else forgetSchema(currentVersionId);
+    },
+    [currentVersionId, isDirty, forgetSchema],
+  );
+
+  /** Replaces the edits with the saved draft. They are kept when it cannot be read. */
+  const loadSavedDraft = useCallback(
+    async (token: string) => {
+      if (!refusedSave) return;
+      const saved = await getFormVersionSchema(token, refusedSave.versionId);
+      // The draft may be published or deleted by now. A deleted one has no schema to show, so the
+      // form moves on from it first.
+      await refreshVersions();
+      await storeSchema(refusedSave.versionId, saved);
+      clearEdits();
+      setDesignerResets((resets) => resets + 1);
+    },
+    [refusedSave, refreshVersions, storeSchema, clearEdits],
+  );
+
   const selectVersion = useCallback(
     (versionId: string) => {
       // The history table lists the current version too. Opening it there opens the draft.
@@ -200,15 +253,21 @@ export function useForm(formId?: string) {
     selectedVersionId,
     isHistoryView,
     historicalVersionNo: isHistoryView ? (activeVersion?.versionNo ?? null) : null,
-    schema: editedSchema ?? loadedSchema ?? null,
+    schema: editedSchema ?? loadedVersionSchema?.schema ?? null,
+    editedSchema,
+    // What a save is based on.
+    schemaRevisionNo: editsBase?.revisionNo ?? loadedRevisionNo,
     // The version the schema came from: the one the edits were made on, else the active version.
-    schemaVersionId: (editedSchema === null ? null : editsBaseVersionId) ?? activeVersionId,
+    schemaVersionId: (editedSchema === null ? null : editsBase?.versionId) ?? activeVersionId,
     name: editedName ?? form?.name ?? '',
     description: form?.description ?? '',
-    isDirty: editedSchema !== null || editedName !== null,
+    isDirty,
     // Unsaved edits made on a version that is no longer the form's current one.
     editsStale:
-      !isHistoryView && editsBaseVersionId !== null && editsBaseVersionId !== currentVersion?.id,
+      !isHistoryView && editsBase !== null && editsBase.versionId !== (currentVersion?.id ?? null),
+    // The draft on screen is older than the saved one, so it can be neither saved nor published.
+    draftChanged: !!refusedSave?.schemaChanged && refusedSave.versionId === currentVersionId,
+    designerResets,
     // The draft is not assembled until the form, and any selected version, have answered. Until
     // then there is no schema key, so schemaLoading alone reports ready.
     // A read that failed has answered: these reads do not revalidate on their own, so reporting
@@ -220,9 +279,11 @@ export function useForm(formId?: string) {
     error: loadError,
     setName,
     setSchema,
+    clearEdits,
     discardEdits,
     discardUnsaved,
-    commitSchema,
+    markSaveRefused,
+    loadSavedDraft,
     selectVersion,
     openVersion,
     openedVersion,
@@ -263,6 +324,7 @@ const mintFormIds = () => ({ id: uuidv7(), versionId: uuidv7() });
  */
 export function useFormWriter(formId: string) {
   const { mutate } = useSWRConfig();
+  const { store: storeSchema, forget: forgetSchema } = useSchemaCache();
 
   const refreshForm = useCallback(() => mutate(designFormKey(formId)), [mutate, formId]);
   // The form carries the current version, so a new version changes it too: refresh both.
@@ -274,11 +336,12 @@ export function useFormWriter(formId: string) {
     ]);
   }, [mutate, formId, refreshForm]);
   // The schema just written, seeded into the cache so the next read does not drop back to the
-  // pre-save body (these reads do not revalidate on their own).
+  // pre-save body (these reads do not revalidate on their own). `version` is the write's response,
+  // so the number is the one that write left.
   const commitSchema = useCallback(
-    (versionId: string, schema: FormType) =>
-      mutate(formVersionSchemaKey(versionId), schema, { revalidate: false }),
-    [mutate],
+    (version: SobaFormVersionType, schema: FormType) =>
+      storeSchema(version.id, { schema, currentRevisionNo: version.currentRevisionNo }),
+    [storeSchema],
   );
 
   const update = useCallback(
@@ -296,20 +359,27 @@ export function useFormWriter(formId: string) {
   const withNewVersionId = usePendingIds(mintVersionId);
   const withRestoreId = usePendingIds(mintVersionId);
 
-  // With no schema, the server starts the draft from the source version's, else the default form.
+  // With no schema, the server starts the draft from the source version's, else the default form. A
+  // retry then keeps its id only while the source is at the same number, or it could get back a copy
+  // of an older schema.
   const createVersion = useCallback(
     async (
       token: string,
       sourceSchema: FormType | null,
       fromVersionId?: string,
+      fromRevisionNo?: number,
     ): Promise<WriteOutcome<SobaFormVersionType>> => {
       const schema = sourceSchema ?? undefined;
-      const { value, created } = await withNewVersionId(`${formId}:${fromVersionId}`, (id) =>
-        createFormVersion(token, { id, formId, fromFormVersionId: fromVersionId, schema }),
+      const { value: made, created } = await withNewVersionId(
+        `${formId}:${fromVersionId}:${schema ? 'edited' : fromRevisionNo}`,
+        (id) => createFormVersion(token, { id, formId, fromFormVersionId: fromVersionId, schema }),
       );
       // A retry got back the draft an earlier attempt made, maybe from an older schema: save this one.
-      if (schema && !created) await saveFormVersionSchema(token, value.id, schema);
-      if (schema) await commitSchema(value.id, schema);
+      const value =
+        schema && !created
+          ? await saveFormVersionSchema(token, made.id, schema, made.currentRevisionNo)
+          : made;
+      if (schema) await commitSchema(value, schema);
       await refreshVersions();
       return { status: 'applied', value };
     },
@@ -333,18 +403,38 @@ export function useFormWriter(formId: string) {
       token: string,
       versionId: string,
       schema: FormType,
-      publish: boolean,
+      baseRevisionNo: number,
     ): Promise<WriteOutcome<void>> => {
-      await saveFormVersionSchema(token, versionId, schema);
-      if (publish) {
-        await publishSobaFormVersion(token, versionId);
-      }
-      await commitSchema(versionId, schema);
-      // needs to always happen as opened->draft or published (this also refreshes form)
+      const saved = await saveFormVersionSchema(token, versionId, schema, baseRevisionNo);
+      await commitSchema(saved, schema);
+      // A save makes an opened version a draft, which the form then counts as current.
       await refreshVersions();
       return { status: 'applied', value: undefined };
     },
     [commitSchema, refreshVersions],
+  );
+
+  /**
+   * Publishes the schema saved on the server; none is sent. When the caller's copy turns out to be
+   * older, it is read again, whether the publish was refused or someone else had published already.
+   */
+  const publishVersion = useCallback(
+    async (
+      token: string,
+      versionId: string,
+      baseRevisionNo: number,
+    ): Promise<WriteOutcome<void>> => {
+      try {
+        const published = await publishSobaFormVersion(token, versionId, baseRevisionNo);
+        if (published.currentRevisionNo !== baseRevisionNo) forgetSchema(versionId);
+      } catch (e: unknown) {
+        if (isSchemaChanged(e)) forgetSchema(versionId);
+        throw e;
+      }
+      await refreshVersions();
+      return { status: 'applied', value: undefined };
+    },
+    [forgetSchema, refreshVersions],
   );
 
   // Only a draft can be deleted; the server refuses any other state.
@@ -370,7 +460,15 @@ export function useFormWriter(formId: string) {
     [formId, mutate],
   );
 
-  return { update, createVersion, restoreVersion, saveSchema, deleteVersion, remove };
+  return {
+    update,
+    createVersion,
+    restoreVersion,
+    saveSchema,
+    publishVersion,
+    deleteVersion,
+    remove,
+  };
 }
 
 /**

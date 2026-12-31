@@ -1,6 +1,6 @@
+import { NoSubmitterEmailReasons } from '@soba/lib';
 import { db } from '../../core/db/client';
 import {
-  findOtherSubmitters,
   findStatusChangeForEmail,
   findUserEmail,
   type StatusChangeForEmail,
@@ -13,6 +13,7 @@ import { StatusEmailJobParamsSchema } from '../../core/jobs/submissionStatusEmai
 import { jobNotifications } from '../notifications/jobNotifications';
 import { findLiveSubmission, SUBMISSION_GONE } from '../post-submission/repo';
 import { canReviewForm } from './assignee';
+import { submitterRecipientsOf } from './submitterRecipients';
 import {
   renderStatusEmail,
   StatusEmailAudience,
@@ -26,17 +27,18 @@ const recipientsFor = async (
   change: StatusChangeForEmail,
   formId: string,
 ): Promise<string[]> => {
-  // No one is emailed about a change they made themselves.
   if (email.audience === StatusEmailAudience.submitters) {
-    const submitters = await findOtherSubmitters(change.submissionId, change.changedBy);
-    if (submitters.count === 0) {
+    const { recipients, noEmailReason } = await submitterRecipientsOf(
+      change.submissionId,
+      change.changedBy,
+    );
+    if (noEmailReason === NoSubmitterEmailReasons.ownChange) {
       throw new JobCancelledError('No submitter other than the person who made the change');
     }
-    if (submitters.emails.length === 0) {
-      throw new JobCancelledError('None of the submitters has an email address');
-    }
-    return submitters.emails;
+    if (noEmailReason) throw new JobCancelledError('None of the submitters has an email address');
+    return recipients.map((recipient) => recipient.email);
   }
+  // No one is emailed about a change they made themselves.
   const { assigneeId } = change;
   if (!assigneeId) throw new JobCancelledError('No one was assigned');
   if (assigneeId === change.changedBy) {
@@ -63,7 +65,12 @@ const isJobsChange = (
  * its workspace is gone. Recipients are read when the job runs. Sends are attributed to whoever made
  * the change, or to whoever ran this job again.
  */
-export const runStatusEmailJob = async ({ job, signal, log }: JobContext): Promise<void> => {
+export const runStatusEmailJob = async ({
+  job,
+  checkFeatures,
+  signal,
+  log,
+}: JobContext): Promise<void> => {
   const { statusChangeId, options } = StatusEmailJobParamsSchema.parse(job.params);
   const change = await findStatusChangeForEmail(statusChangeId);
   if (!isJobsChange(change, job)) throw new JobCancelledError('The status change is gone');
@@ -81,7 +88,12 @@ export const runStatusEmailJob = async ({ job, signal, log }: JobContext): Promi
   const to = await recipientsFor(email, change, submission.formId);
   const comment = options.attachComment ? (change.comment ?? undefined) : undefined;
   await sendEachAddress(
-    { notifications: jobNotifications(job, () => Promise.resolve(job.run.queuedBy)), signal, log },
+    {
+      notifications: jobNotifications(job, () => Promise.resolve(job.run.queuedBy)),
+      checkFeatures,
+      signal,
+      log,
+    },
     to,
     renderStatusEmail(email, submission, change.submissionId, comment),
   );

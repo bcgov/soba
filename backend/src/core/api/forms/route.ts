@@ -40,6 +40,7 @@ import {
   ListFormVersionsQuerySchema,
   FormVersionLookupQuerySchema,
   ProvisionSchemaBodySchema,
+  PublishFormVersionBodySchema,
   SaveFormVersionBodySchema,
   SaveFormVersionParamsSchema,
   UpdateFormBodySchema,
@@ -151,7 +152,7 @@ router.post(
 );
 router.post(
   `${FORM_VERSIONS_ID_PATH}/publish`,
-  validateRequest({ params: FormVersionIdParamsSchema }),
+  validateRequest({ params: FormVersionIdParamsSchema, body: PublishFormVersionBodySchema }),
   formVersionResource,
   requireFormPermissions([Permissions.design_update]),
   publishFormVersion,

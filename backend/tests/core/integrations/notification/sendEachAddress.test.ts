@@ -65,11 +65,17 @@ function fakeNotifications(
 const run = (
   to: string[],
   notifications: JobNotifications,
-  options: { signal?: AbortSignal; info?: jest.Mock; warn?: jest.Mock } = {},
+  options: {
+    checkFeatures?: () => Promise<void>;
+    signal?: AbortSignal;
+    info?: jest.Mock;
+    warn?: jest.Mock;
+  } = {},
 ) =>
   sendEachAddress(
     {
       notifications,
+      checkFeatures: options.checkFeatures ?? (() => Promise.resolve()),
       signal: options.signal ?? new AbortController().signal,
       log: {
         info: options.info ?? jest.fn(),
@@ -340,6 +346,31 @@ describe('sendEachAddress', () => {
       run(['a@example.com', 'b@example.com', 'c@example.com'], fake.notifications),
     ).rejects.toThrow(new JobCancelledError('Notifications are off'));
     expect(fake.recipients()).toEqual(['a@example.com', 'b@example.com']);
+  });
+
+  it('stops before the next send when a feature the job requires turns off, keeping the addresses sent before it', async () => {
+    const fake = fakeNotifications();
+    const off = new JobCancelledError('Feature not available: post-submission');
+    const checkFeatures = jest
+      .fn<Promise<void>, []>()
+      .mockResolvedValueOnce()
+      .mockResolvedValueOnce()
+      .mockRejectedValue(off);
+    await expect(
+      run(['a@example.com', 'b@example.com', 'c@example.com'], fake.notifications, {
+        checkFeatures,
+      }),
+    ).rejects.toBe(off);
+    expect(fake.recipients()).toEqual(['a@example.com', 'b@example.com']);
+  });
+
+  it('ends rather than waits for room when a feature the job requires is off', async () => {
+    const off = new JobCancelledError('Feature not available: post-submission');
+    await expect(
+      run(['a@example.com'], fakeNotifications({ room: 0 }).notifications, {
+        checkFeatures: () => Promise.reject(off),
+      }),
+    ).rejects.toBe(off);
   });
 
   it("waits for the pause a refusal at the provider's limit starts, keeping the addresses sent before it", async () => {

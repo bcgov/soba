@@ -28,3 +28,9 @@ export const listSubmissionReviewers = asyncHandler(
     res.json(await submissionReviewService.listReviewers(req.coreContext!));
   },
 );
+
+export const getSubmitterEmail = asyncHandler(
+  async (req: Request<SubmissionIdParams>, res: Response) => {
+    res.json(await submissionReviewService.submitterEmail(req.coreContext!, req.params.id));
+  },
+);

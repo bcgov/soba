@@ -178,14 +178,20 @@ const FormDesigner: React.FC<DesignerProps> = ({
   // Form.io's `builder.form` getter returns the initial definition, not live edits, so we
   // track the latest schema from onChange — export reads this so unsaved changes are included.
   const liveSchemaRef = useRef<FormType | null>(null);
+  // The callback changes when a save lands. A handler given to @formio/react is never detached, and a
+  // load can outlast the save, so both must reach the current one.
+  const currentOnUpdateModel = useRef(onUpdateModel);
+  useEffect(() => {
+    currentOnUpdateModel.current = onUpdateModel;
+  }, [onUpdateModel]);
   const handleChange = useCallback(
     (schema: FormType) => {
       liveSchemaRef.current = schema;
       // A dropped component is only placed once its edit dialog is saved, and Form.io closes the dialog first.
       if (!webformBuilder(builderRef.current)?.dialog) recordHistory(schema);
-      onUpdateModel(schema);
+      currentOnUpdateModel.current(schema);
     },
-    [onUpdateModel, recordHistory],
+    [recordHistory],
   );
 
   // Update the EXISTING builder in place. Re-creating @formio/react's FormBuilder
@@ -202,10 +208,10 @@ const FormDesigner: React.FC<DesignerProps> = ({
       if (!active.current) return schema;
       refreshSidebar();
       liveSchemaRef.current = schema;
-      onUpdateModel(schema);
+      currentOnUpdateModel.current(schema);
       return structuredClone(builder.form ?? schema);
     },
-    [refreshSidebar, onUpdateModel],
+    [refreshSidebar],
   );
 
   // Undo, redo and import load one after another, so fast clicks cannot finish out of order.

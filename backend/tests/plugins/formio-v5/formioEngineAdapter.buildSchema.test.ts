@@ -10,6 +10,7 @@ describe('FormioEngineAdapter schema helpers', () => {
       machineName: 'soba-v1',
       created: 'c',
       modified: 'm',
+      deleted: 1,
       owner: 'o',
       project: 'p',
       display: 'form',
@@ -53,12 +54,13 @@ describe('FormioEngineAdapter schema helpers', () => {
     const body = buildSchemaBody({
       formVersionId: 'v1',
       workspaceId: 'ws1',
-      schema: { _id: 'old-id', machineName: 'old', created: 'x', components: [] },
+      schema: { _id: 'old-id', machineName: 'old', created: 'x', deleted: 1, components: [] },
     });
 
     expect(body._id).toBeUndefined();
     expect(body.machineName).toBeUndefined();
     expect(body.created).toBeUndefined();
+    expect('deleted' in body).toBe(false);
   });
 
   it('buildSchemaBody does not mutate the input schema', () => {

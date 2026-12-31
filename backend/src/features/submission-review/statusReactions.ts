@@ -31,6 +31,9 @@ export interface StatusReactionDefinition {
   options: (facts: StatusChangeFacts) => Record<string, unknown> | null;
 }
 
+/** Whether status emails can be sent here at all. */
+export const statusEmailAvailable = (): Promise<boolean> => notificationService.enabled();
+
 /**
  * What a status change sets off, in order. A reviewer's change emails the assignee or the
  * submitters; a submitter sending their own submission back to revise emails no one.
@@ -38,7 +41,7 @@ export interface StatusReactionDefinition {
 export const STATUS_REACTIONS: readonly StatusReactionDefinition[] = [
   {
     job: submissionStatusEmailJob,
-    available: () => notificationService.enabled(),
+    available: statusEmailAvailable,
     options: (facts) =>
       !facts.bySubmitter && sendsStatusEmail(facts.status, facts.assigneeId, facts.actorId)
         ? { attachComment: facts.attachComment }

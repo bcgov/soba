@@ -27,10 +27,12 @@ import {
 } from '../db/repos/submissionRepo';
 import { getFormVersionById, getPublishedVersionForForm } from '../db/repos/formVersionRepo';
 import { getFormEngineCodeForForm } from '../db/repos/formRepo';
+import { recordEngineWriteIntent } from '../db/repos/engineWriteIntentRepo';
 import type { FormAccessGrant } from '../db/repos/formAccessRepo';
 import { createFormEngineAdapter } from '../integrations/form-engine/FormEngineRegistry';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
 import {
+  EngineWriteKind,
   Features,
   JobType,
   RevisionReason,
@@ -323,9 +325,29 @@ export class SubmissionService {
     }
 
     return {
+      engineCode,
       engineSchemaRef: version.engineSchemaRef,
       createSubmission: adapter.createSubmission.bind(adapter),
     };
+  }
+
+  /**
+   * Commits the intent of a submission's engine write; the append that adds the revision settles it.
+   * Refuses a revision id that a write to another submission has used.
+   */
+  private async recordIntent(
+    input: SaveInput,
+    engine: { engineCode: string; engineSchemaRef: string },
+  ): Promise<void> {
+    const recorded = await recordEngineWriteIntent({
+      kind: EngineWriteKind.submission,
+      engineCode: engine.engineCode,
+      workspaceId: input.workspaceId,
+      engineFormRef: engine.engineSchemaRef,
+      submissionId: input.submissionId,
+      revisionId: input.revisionId,
+    });
+    if (!recorded) throw revisionIdTaken();
   }
 
   private async writeRevision(
@@ -334,8 +356,9 @@ export class SubmissionService {
     eventType: SubmissionWriteEventCode,
     decision: SubmissionWriteDecision,
   ): Promise<RecordedWrite> {
-    const { engineSchemaRef, createSubmission } = await this.resolveSubmissionEngine(submission);
+    const engine = await this.resolveSubmissionEngine(submission);
     const pending = decision.kind === 'pending';
+    await this.recordIntent(input, engine);
 
     // Only a current write advertises in-flight status on the live submission; a pending write is a
     // side branch and must leave the row alone.
@@ -349,8 +372,8 @@ export class SubmissionService {
     const { revisionId } = input;
 
     try {
-      const { engineRef } = await createSubmission({
-        engineFormRef: engineSchemaRef,
+      const { engineRef } = await engine.createSubmission({
+        engineFormRef: engine.engineSchemaRef,
         submissionId: input.submissionId,
         revisionId,
         workspaceId: input.workspaceId,
@@ -427,9 +450,9 @@ export class SubmissionService {
 
   /**
    * Staff change the answers of a submitted submission. The form engine validates them as a submit
-   * does. The checks run before the engine write too, so a refused edit leaves no engine document;
-   * the append checks again under the lock. A retry of the same edit by the same person is answered
-   * as made.
+   * does. The checks run before the engine write, and the append makes them again under the lock; an
+   * edit refused there leaves its engine document and the document's intent. A retry of the same edit
+   * by the same person is answered as made.
    */
   async editAsStaff(input: SaveInput): Promise<LabelledSubmissionRecord> {
     const submission = await getSubmissionRecordById(input.workspaceId, input.submissionId);
@@ -447,9 +470,10 @@ export class SubmissionService {
     }
     assertEditable(submission, input.baseRevisionId);
 
-    const { engineSchemaRef, createSubmission } = await this.resolveSubmissionEngine(submission);
-    const { engineRef } = await createSubmission({
-      engineFormRef: engineSchemaRef,
+    const engine = await this.resolveSubmissionEngine(submission);
+    await this.recordIntent(input, engine);
+    const { engineRef } = await engine.createSubmission({
+      engineFormRef: engine.engineSchemaRef,
       submissionId: input.submissionId,
       revisionId: input.revisionId,
       workspaceId: input.workspaceId,

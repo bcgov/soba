@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { JobPool } from '../config/env';
-import { JobType } from '../db/codes';
+import { Features, JobType } from '../db/codes';
 import type { JobTypeSpec } from './registry';
 
 /** What a status email job is given: the change it is about, and whether the comment goes in. */
@@ -17,6 +17,7 @@ export type StatusEmailJobParams = z.infer<typeof StatusEmailJobParamsSchema>;
 export const submissionStatusEmailJob: JobTypeSpec = {
   type: JobType.submission_status_email,
   pool: JobPool.light,
+  requiredFeatures: [Features.notifications],
   // About an hour of retries at the default backoff, to ride out a provider outage.
   maxAttempts: 8,
   timeoutMs: 300_000,

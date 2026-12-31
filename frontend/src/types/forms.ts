@@ -1,3 +1,4 @@
+import type { FormType } from '@formio/react';
 import type {
   CreateFormBody,
   UpdateFormBody,
@@ -5,6 +6,7 @@ import type {
   FormResponse,
   FormVersionListItem,
   FormVersionResponse,
+  FormVersionSchemaResponse,
   FormWithPermissionsResponse,
   FormWithVersionResponse,
 } from '@soba/lib';
@@ -47,5 +49,10 @@ export type SobaFormDetail = FormWithPermissionsResponse;
 export type SobaFormSummary = FormListItem;
 
 export type SobaFormVersionType = FormVersionResponse;
+
+/** A version's schema, with the revision number it was read or written at. */
+export type SobaFormVersionSchema = Omit<FormVersionSchemaResponse, 'schema'> & {
+  schema: FormType;
+};
 
 export type SobaFormVersionListItem = FormVersionListItem;

@@ -6,9 +6,9 @@ export const postSubmissionActionPluginDefinition = {
   metadata: { code: 'post-submission-test-steps-duplicate', name: 'Test, duplicate step' },
   scopes: ['form'],
   optionsSchema: z.object({}),
-  job: { pool: 'light', run: () => Promise.resolve() },
+  job: { pool: 'light', requiredFeatures: [], run: () => Promise.resolve() },
   steps: [
-    { name: 'email', pool: 'light', run: () => Promise.resolve() },
-    { name: 'email', pool: 'light', run: () => Promise.resolve() },
+    { name: 'email', pool: 'light', requiredFeatures: [], run: () => Promise.resolve() },
+    { name: 'email', pool: 'light', requiredFeatures: [], run: () => Promise.resolve() },
   ],
 };
