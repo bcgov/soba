@@ -26,6 +26,7 @@ import {
 import { PUBLIC_PROVIDER_CODE, PUBLIC_SUBMITTER_LABEL } from '../db/codes';
 import { SubmitterOperation, type SubmitterOperationCode } from '../services/submitterAccess';
 import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError } from '../errors';
+import { FORM_NOT_ACCEPTING_SUBMISSIONS } from '../messages';
 import { log } from '../logging';
 import { resolveCaller } from './actor';
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
@@ -195,10 +196,12 @@ export const requireSubmissionWrite: RequestHandler = (req, _res, next) => {
           submissionId: submission.id,
           actorId: req.actorId,
         },
-        'Submit-mode write refused: submission closed',
+        'Submit-mode write refused: submission closed or form unpublished',
       );
       throw new ConflictError(
-        `Submission is ${submission.workflowState} and can no longer be changed`,
+        change.code === ApiErrorCodes.form_unpublished
+          ? FORM_NOT_ACCEPTING_SUBMISSIONS
+          : `Submission is ${submission.workflowState} and can no longer be changed`,
         change.code,
       );
     }

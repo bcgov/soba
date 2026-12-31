@@ -62,14 +62,14 @@ function useDraftNotices(args: {
   loadError: DataError | null;
   isHistoryView: boolean;
   historicalVersionNo: number | null;
-  isCurrentPublished: boolean;
+  currentState: string | undefined;
   editsStale: boolean;
   draftChanged: boolean;
   onSwitchToCurrent: () => void;
   onDiscardEdits: () => void;
   onLoadSavedDraft: () => void;
 }): void {
-  const { dict, loadError, isHistoryView, historicalVersionNo, isCurrentPublished } = args;
+  const { dict, loadError, isHistoryView, historicalVersionNo, currentState } = args;
   usePageNotices([
     !!loadError && {
       id: 'load-error',
@@ -101,13 +101,20 @@ function useDraftNotices(args: {
       },
     },
     !isHistoryView &&
-      isCurrentPublished && {
+      currentState === 'published' && {
         id: 'published-version',
         variant: 'info' as const,
         title: dict.form.publishedVersion || 'Published Version:',
         body:
           dict.form.publishedVersionCannotBeModified ||
           'This version is published and cannot be modified',
+      },
+    !isHistoryView &&
+      currentState === 'archived' && {
+        id: 'unpublished-version',
+        variant: 'info' as const,
+        title: dict.form.unpublishedVersion,
+        body: dict.form.unpublishedVersionCannotBeModified,
       },
   ]);
 }
@@ -268,10 +275,12 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
   const schemaMissing = !draftFailedOrLoading && !!form && !formSchema;
   const draftUnavailable = draftFailedOrLoading || schemaMissing;
 
-  const isCurrentPublished = currentVersion?.state === 'published';
-  // When save would take the edits: not on history, a published version, a version since replaced, or
-  // a draft saved since.
-  const canSaveEdits = !isHistoryView && !isCurrentPublished && !editsStale && !draftChanged;
+  const currentState = currentVersion?.state;
+  // A published or archived version cannot be saved over; the server refuses it.
+  const isCurrentReadOnly = currentState === 'published' || currentState === 'archived';
+  // When save would take the edits: not on history, a published or archived version, a version since
+  // replaced, or a draft saved since.
+  const canSaveEdits = !isHistoryView && !isCurrentReadOnly && !editsStale && !draftChanged;
 
   const selectedWorkspaceId = form?.workspaceId ?? null;
   const { workspace: formWorkspace } = useWorkspace(form?.workspaceId);
@@ -286,7 +295,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
     loadError,
     isHistoryView,
     historicalVersionNo,
-    isCurrentPublished,
+    currentState,
     // The version a form's first save makes is current before the edits it saved are cleared.
     editsStale: editsStale && !isSaving,
     draftChanged,
@@ -329,6 +338,11 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
 
   const canSeeHistoryTab = useMemo(() => {
     return hasPermission(permissions, Permissions.design_update);
+  }, [permissions]);
+
+  // Designers can save but only form owners can publish.
+  const canPublish = useMemo(() => {
+    return hasPermission(permissions, Permissions.form_update);
   }, [permissions]);
 
   const canSeeSubmissionsTab = useMemo(() => {
@@ -441,6 +455,48 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
       setIsSaving(false);
     }
   };
+
+  /** Run a state change from the history and report. True when it is done, so the prompt can close. */
+  const changeVersionState = async (
+    run: (token: string) => Promise<unknown>,
+    doneText: string,
+    failedText: (e: unknown) => string,
+  ): Promise<boolean> => {
+    if (writing.current) return false;
+    if (!token) {
+      addNotification({ text: dict.general.sessionExpired, type: 'error' });
+      return false;
+    }
+    writing.current = true;
+    setIsSaving(true);
+    try {
+      await run(token);
+      addNotification({ text: doneText, type: 'success' });
+      return true;
+    } catch (e: unknown) {
+      // The re-read shows the states the server holds now.
+      addNotification({ text: failedText(e), type: 'error', consoleError: e });
+      await refreshVersions().catch(() => undefined);
+      return false;
+    } finally {
+      writing.current = false;
+      setIsSaving(false);
+    }
+  };
+
+  const publishVersionFromHistory = (version: SobaFormVersionListItem): Promise<boolean> =>
+    changeVersionState(
+      (t) => formWriter.publishVersion(t, version.id, version.currentRevisionNo),
+      dict.form.versionPublished.replace('{version}', String(version.versionNo)),
+      (e) => (isPublishNotReady(e) ? dict.form.publishNotReady : dict.form.publishError),
+    );
+
+  const unpublishVersionFromHistory = (version: SobaFormVersionListItem): Promise<boolean> =>
+    changeVersionState(
+      (t) => formWriter.unpublishVersion(t, version.id),
+      dict.form.versionUnpublished.replace('{version}', String(version.versionNo)),
+      () => dict.form.unpublishVersionError,
+    );
 
   /** Publish is off while there are unsaved edits, so there is no schema to send. */
   const publishForm = async (): Promise<void> => {
@@ -656,7 +712,7 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
             data-testid="save-form-button"
             isDisabled={
               isHistoryView ||
-              isCurrentPublished ||
+              isCurrentReadOnly ||
               editsStale ||
               draftChanged ||
               isSaving ||
@@ -677,24 +733,26 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
           >
             {dict.form.preview || 'Preview'}
           </Button>
-          <span className="d-inline-flex" title={getPublishTitle()}>
-            <Button
-              variant="primary"
-              data-testid="publish-form-button"
-              onPress={() => void publishForm()}
-              isDisabled={
-                isHistoryView ||
-                isCurrentPublished ||
-                isDirty ||
-                draftChanged ||
-                isSaving ||
-                loading ||
-                designerHistory?.isLoading
-              }
-            >
-              {dict.form.publish || 'Publish'}
-            </Button>
-          </span>
+          {canPublish && (
+            <span className="d-inline-flex" title={getPublishTitle()}>
+              <Button
+                variant="primary"
+                data-testid="publish-form-button"
+                onPress={() => void publishForm()}
+                isDisabled={
+                  isHistoryView ||
+                  isCurrentReadOnly ||
+                  isDirty ||
+                  draftChanged ||
+                  isSaving ||
+                  loading ||
+                  designerHistory?.isLoading
+                }
+              >
+                {dict.form.publish || 'Publish'}
+              </Button>
+            </span>
+          )}
           <Button
             variant="secondary"
             data-testid="designer-undo-button"
@@ -738,7 +796,10 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
 
   const getPublishTitle = (): string => {
     if (isHistoryView) return dict.form.cannotPublishHistory || 'Cannot publish history';
-    if (isCurrentPublished) return dict.form.versionAlreadyPublished || 'Version already published';
+    if (currentState === 'published') {
+      return dict.form.versionAlreadyPublished || 'Version already published';
+    }
+    if (currentState === 'archived') return dict.form.unpublishedVersionCannotBeModified;
     if (isDirty) return dict.form.saveChangesBeforePublishing || 'Save changes before publishing';
     return dict.form.publishForm || 'Publish form';
   };
@@ -821,6 +882,8 @@ function FormForm({ formId }: Readonly<{ formId: string }>) {
               onSelectVersion={selectVersionGuarded}
               onRestoreVersion={restoreVersionGuarded}
               onDeleteVersion={deleteVersion}
+              onPublishVersion={publishVersionFromHistory}
+              onUnpublishVersion={unpublishVersionFromHistory}
               onNavigateToDesigner={() => openTab(DESIGNER_TAB)}
             />
           </Tab>

@@ -62,6 +62,7 @@ export interface FormVersionListRow {
   state: string;
   engineSyncStatus: string;
   engineSchemaRef: string | null;
+  currentRevisionNo: number;
   createdAt: Date;
   updatedAt: Date;
   createdBy: string | null;
@@ -215,6 +216,7 @@ export const listFormVersionsForWorkspace = async (
         state: formVersions.state,
         engineSyncStatus: formVersions.engineSyncStatus,
         engineSchemaRef: formVersions.engineSchemaRef,
+        currentRevisionNo: formVersions.currentRevisionNo,
         createdAt: formVersions.createdAt,
         updatedAt: formVersions.updatedAt,
         createdBy: formVersions.createdBy,

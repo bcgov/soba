@@ -10,7 +10,9 @@ const getSobaFormVersion = vi.fn();
 const getFormVersionSchema = vi.fn();
 const createFormVersion = vi.fn();
 const saveFormVersionSchema = vi.fn();
+const publishSobaFormVersion = vi.fn();
 vi.mock('@/src/shared/api/sobaApi', () => ({
+  publishSobaFormVersion: (...args: unknown[]) => publishSobaFormVersion(...args),
   getSobaForm: (...args: unknown[]) => getSobaForm(...args),
   lookupFormVersions: (...args: unknown[]) => lookupFormVersions(...args),
   getSobaFormVersion: (...args: unknown[]) => getSobaFormVersion(...args),
@@ -20,8 +22,10 @@ vi.mock('@/src/shared/api/sobaApi', () => ({
 }));
 
 const deleteSobaFormVersion = vi.fn();
+const unpublishSobaFormVersion = vi.fn();
 vi.mock('@/src/shared/api/sobaApiDesign', async (importActual) => ({
   ...(await importActual<Record<string, unknown>>()),
+  unpublishSobaFormVersion: (...args: unknown[]) => unpublishSobaFormVersion(...args),
   deleteSobaFormVersion: (...args: unknown[]) => deleteSobaFormVersion(...args),
 }));
 
@@ -361,6 +365,57 @@ describe('useForm', () => {
     expect(deleteSobaFormVersion).toHaveBeenCalledWith('token', 'v2');
     expect(getSobaForm).toHaveBeenCalled();
     expect(lookupFormVersions).toHaveBeenCalled();
+  });
+
+  it('unpublishes a version, then reads the form and its versions again', async () => {
+    unpublishSobaFormVersion.mockResolvedValue({ ...V1, state: 'archived' });
+    const { result } = renderHook(() => ({ form: useForm('f1'), writer: useFormWriter('f1') }), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.form.currentVersion?.id).toBe('v2'));
+    getSobaForm.mockClear();
+    lookupFormVersions.mockClear();
+
+    await act(async () => {
+      await result.current.writer.unpublishVersion('token', 'v1');
+    });
+
+    expect(unpublishSobaFormVersion).toHaveBeenCalledWith('token', 'v1');
+    expect(getSobaForm).toHaveBeenCalled();
+    expect(lookupFormVersions).toHaveBeenCalled();
+  });
+
+  it('publishes a version at the revision it is given, then reads the form and its versions again', async () => {
+    publishSobaFormVersion.mockResolvedValue({ ...V1, currentRevisionNo: 7 });
+    const { result } = renderHook(() => ({ form: useForm('f1'), writer: useFormWriter('f1') }), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.form.currentVersion?.id).toBe('v2'));
+    getSobaForm.mockClear();
+    lookupFormVersions.mockClear();
+
+    await act(async () => {
+      await result.current.writer.publishVersion('token', 'v1', 7);
+    });
+
+    expect(publishSobaFormVersion).toHaveBeenCalledWith('token', 'v1', 7);
+    expect(getSobaForm).toHaveBeenCalled();
+    expect(lookupFormVersions).toHaveBeenCalled();
+  });
+
+  it('does not read again when unpublishing is refused', async () => {
+    unpublishSobaFormVersion.mockRejectedValue(new ApiError('Request failed (409)', 409));
+    const { result } = renderHook(() => ({ form: useForm('f1'), writer: useFormWriter('f1') }), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.form.currentVersion?.id).toBe('v2'));
+    getSobaForm.mockClear();
+
+    await act(async () => {
+      await expect(result.current.writer.unpublishVersion('token', 'v1')).rejects.toThrow();
+    });
+
+    expect(getSobaForm).not.toHaveBeenCalled();
   });
 
   it('opens an older version as history, read by id', async () => {

@@ -165,16 +165,24 @@ export const canSaveDraftOnSubmission = (
   caller: AccessCaller,
 ): boolean => isAllowed(saveDraftStatusOf(submission, form, caller));
 
+/** A submission not yet submitted on a form with no published version; a revision still goes on. */
+const isInProgressOnUnpublished = (
+  submission: SubmissionAccessFacts,
+  form: SubmitterFormFacts,
+): boolean => form.publishedVersionId === null && isSubmissionInProgress(submission.workflowState);
+
 /**
- * A save or submit: a write grant, and for an anonymous caller an editable submission. A signed-in
- * caller's late write on a closed submission is allowed here and kept as pending by the write gate.
+ * A save or submit: a write grant, a published form while not yet submitted, and for an anonymous
+ * caller an editable submission. A signed-in caller's late write on a closed submission is allowed
+ * here and kept as pending by the write gate.
  */
 export const writeStatusOf = (
   submission: SubmissionAccessFacts,
-  form: FormAccessFacts,
+  form: SubmitterFormFacts,
   caller: AccessCaller,
 ): SubmissionChange => {
   if (!canWriteSubmission(submission, form, caller)) return denied(ApiErrorCodes.write_denied);
+  if (isInProgressOnUnpublished(submission, form)) return closed(ApiErrorCodes.form_unpublished);
   if (!isIdentifiedCaller(caller) && !isSubmissionEditable(submission.workflowState)) {
     return closed(ApiErrorCodes.submission_closed);
   }
@@ -184,10 +192,11 @@ export const writeStatusOf = (
 /** A file upload: a write, then the submission still editable by its submitters. */
 export const uploadStatusOf = (
   submission: SubmissionAccessFacts,
-  form: FormAccessFacts,
+  form: SubmitterFormFacts,
   caller: AccessCaller,
 ): SubmissionChange => {
   if (!canWriteSubmission(submission, form, caller)) return denied(ApiErrorCodes.write_denied);
+  if (isInProgressOnUnpublished(submission, form)) return closed(ApiErrorCodes.form_unpublished);
   if (!isSubmissionEditable(submission.workflowState)) {
     return closed(ApiErrorCodes.upload_closed);
   }
@@ -196,7 +205,7 @@ export const uploadStatusOf = (
 
 export const canUploadSubmissionFile = (
   submission: SubmissionAccessFacts,
-  form: FormAccessFacts,
+  form: SubmitterFormFacts,
   caller: AccessCaller,
 ): boolean => isAllowed(uploadStatusOf(submission, form, caller));
 

@@ -18,6 +18,7 @@ import {
 import {
   deleteSobaFormVersion,
   deleteSobaForm,
+  unpublishSobaFormVersion,
   updateSobaForm,
 } from '@/src/shared/api/sobaApiDesign';
 import { useAuthedSWR } from '@/src/shared/api/useAuthedSWR';
@@ -437,6 +438,15 @@ export function useFormWriter(formId: string) {
     [forgetSchema, refreshVersions],
   );
 
+  const unpublishVersion = useCallback(
+    async (token: string, versionId: string): Promise<WriteOutcome<void>> => {
+      await unpublishSobaFormVersion(token, versionId);
+      await refreshVersions();
+      return { status: 'applied', value: undefined };
+    },
+    [refreshVersions],
+  );
+
   // Only a draft can be deleted; the server refuses any other state.
   const deleteVersion = useCallback(
     async (token: string, versionId: string): Promise<WriteOutcome<void>> => {
@@ -466,6 +476,7 @@ export function useFormWriter(formId: string) {
     restoreVersion,
     saveSchema,
     publishVersion,
+    unpublishVersion,
     deleteVersion,
     remove,
   };

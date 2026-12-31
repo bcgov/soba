@@ -10,8 +10,10 @@ jest.mock('../../../../src/core/middleware/requireFormPermissions', () => {
   return {
     requireFormPermissions: (required: readonly string[]) => {
       mockPermissionCalls.push([...required]);
-      return (req: express.Request, _res: express.Response, next: express.NextFunction) =>
+      return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+        res.setHeader('x-required', required.join(','));
         next(req.get('x-deny') ? new ForbiddenError('Insufficient form permissions') : undefined);
+      };
     },
   };
 });
@@ -237,6 +239,20 @@ describe('POST /form-versions/:id/publish', () => {
 
   it('refuses a publish with no body', async () => {
     expect((await request(app).post(path)).status).toBe(400);
+    expect(publishMock).not.toHaveBeenCalled();
+  });
+});
+
+// Only form owners publish and unpublish; a designer with design_update alone is refused.
+describe.each(['publish', 'unpublish'])('POST /form-versions/:id/%s permission', (action) => {
+  it('requires form_update and refuses a caller without it with 403', async () => {
+    const res = await request(app)
+      .post(`/form-versions/${VERSION_ID}/${action}`)
+      .set('x-deny', '1')
+      .send({ baseRevisionNo: 4 });
+
+    expect(res.status).toBe(403);
+    expect(res.headers['x-required']).toBe(Permissions.form_update);
     expect(publishMock).not.toHaveBeenCalled();
   });
 });

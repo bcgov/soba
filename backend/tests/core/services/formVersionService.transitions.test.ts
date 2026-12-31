@@ -165,6 +165,7 @@ describe('FormVersionService state transitions', () => {
       'v1',
       'Author',
       expect.objectContaining({ state: 'archived', publishedAt: null, publishedBy: null }),
+      expect.anything(),
     );
   });
 
@@ -249,12 +250,12 @@ describe('FormVersionService state transitions', () => {
     expect(updateDraft).not.toHaveBeenCalled();
   });
 
-  // A stale designer publishing an older version would archive the version that is live.
-  it('publish: refuses a version that is no longer the current one', async () => {
+  // A stale designer publishing an older draft would archive the version that is live.
+  it('publish: refuses a draft that is no longer the current version', async () => {
     getById.mockResolvedValue({
       id: 'v1',
       formId: 'f1',
-      state: 'archived',
+      state: 'draft',
       engineSyncStatus: 'ready',
       currentRevisionNo: 4,
     });
@@ -263,6 +264,54 @@ describe('FormVersionService state transitions', () => {
     await expect(svc.publish(publishing)).rejects.toMatchObject({ statusCode: 409 });
     expect(getPublished).not.toHaveBeenCalled();
     expect(updateDraft).not.toHaveBeenCalled();
+  });
+
+  // An owner may put an older version back live.
+  it('publish: publishes an archived version that is not the current one and demotes the incumbent', async () => {
+    getById.mockResolvedValue({
+      id: 'v1',
+      formId: 'f1',
+      state: 'archived',
+      engineSyncStatus: 'ready',
+      currentRevisionNo: 4,
+    });
+    getCurrent.mockResolvedValue({ id: 'v2' });
+    getPublished.mockResolvedValue({ id: 'v2', formId: 'f1', state: 'published' });
+
+    await svc.publish(publishing);
+
+    expect(getCurrent).not.toHaveBeenCalled();
+    expect(updateDraft).toHaveBeenCalledWith(
+      'ws1',
+      'v2',
+      'Author',
+      expect.objectContaining({ state: 'archived' }),
+      expect.anything(),
+    );
+    expect(updateDraft).toHaveBeenCalledWith(
+      'ws1',
+      'v1',
+      'Author',
+      expect.objectContaining({ state: 'published', publishedBy: 'actor-1' }),
+      expect.anything(),
+    );
+  });
+
+  it('unpublish: returns an archived version unchanged without updating it', async () => {
+    const row = { id: 'v1', formId: 'f1', state: 'archived' };
+    getById.mockResolvedValue(row);
+
+    await expect(svc.unpublish(actor)).resolves.toBe(row);
+    expect(updateDraft).not.toHaveBeenCalled();
+  });
+
+  it('unpublish: locks the version and writes in the locking transaction', async () => {
+    getById.mockResolvedValue({ id: 'v1', formId: 'f1', state: 'published' });
+
+    await svc.unpublish(actor);
+
+    expect(lock).toHaveBeenCalledWith('ws1', 'v1', expect.anything());
+    expect(updateDraft.mock.calls[0][4]).toBe(lock.mock.calls[0][2]);
   });
 
   // Another version of the form published between this one's read and its write.

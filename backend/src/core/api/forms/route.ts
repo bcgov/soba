@@ -154,14 +154,14 @@ router.post(
   `${FORM_VERSIONS_ID_PATH}/publish`,
   validateRequest({ params: FormVersionIdParamsSchema, body: PublishFormVersionBodySchema }),
   formVersionResource,
-  requireFormPermissions([Permissions.design_update]),
+  requireFormPermissions([Permissions.form_update]),
   publishFormVersion,
 );
 router.post(
   `${FORM_VERSIONS_ID_PATH}/unpublish`,
   validateRequest({ params: FormVersionIdParamsSchema }),
   formVersionResource,
-  requireFormPermissions([Permissions.design_update]),
+  requireFormPermissions([Permissions.form_update]),
   unpublishFormVersion,
 );
 router.get(

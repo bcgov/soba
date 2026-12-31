@@ -113,6 +113,8 @@ export const FormVersionListItemSchema = z.object({
   state: z.string(),
   engineSyncStatus: z.string(),
   engineSchemaRef: z.string().nullable(),
+  // The base a publish from the list sends.
+  currentRevisionNo: z.number().int(),
   createdAt: z.string(),
   updatedAt: z.string(),
   createdBy: z.string().nullable(),

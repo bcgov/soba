@@ -117,6 +117,22 @@ describe('requireUploadAccess', () => {
     expect(res.setHeader).toHaveBeenCalledWith('Connection', 'close');
   });
 
+  it.each(['draft', 'opened'])(
+    'is a 409 form_unpublished for a writer on a %s submission of an unpublished form',
+    async (workflowState) => {
+      mockRead.mockResolvedValue(
+        storedSubmission({ workflowState, form: { publishedVersionId: null } }),
+      );
+      const { next } = await run(upload());
+      const error = next.mock.calls[0][0];
+      expect(error).toBeInstanceOf(ConflictError);
+      expect(error).toMatchObject({
+        code: 'form_unpublished',
+        message: 'Form is not accepting submissions',
+      });
+    },
+  );
+
   it('is a 404 when the submission is not live', async () => {
     mockRead.mockResolvedValue(null);
     const { next, res } = await run(upload());

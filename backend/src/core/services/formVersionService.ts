@@ -40,25 +40,41 @@ import {
 
 const FORM_VERSION_NOT_FOUND = 'Form version not found';
 
-/**
- * Runs `write` with the version row locked, once the version is confirmed as its form's current
- * version. The check and the write share the lock, so a publish of the same version cannot land
- * between them. An opened version passes too: it is not current yet, and becomes the newest version
- * when it is saved.
- */
-function withCurrentVersion<T>(
+/** Runs `write` with the version row locked, so no other write to the version lands meanwhile. */
+function withLockedVersion<T>(
   input: { workspaceId: string; formVersionId: string },
   write: (version: FormVersionRecord, tx: DbOrTx) => Promise<T>,
 ): Promise<T> {
   return db.transaction(async (tx) => {
     const version = await lockFormVersion(input.workspaceId, input.formVersionId, tx);
     if (!version) throw new NotFoundError(FORM_VERSION_NOT_FOUND);
-    if (version.state === FormVersionState.opened) return write(version, tx);
+    return write(version, tx);
+  });
+}
 
-    const current = await getCurrentFormVersion(input.workspaceId, version.formId, tx);
-    if (current?.id !== version.id) {
-      throw new ConflictError('Form version is not the current version of its form');
-    }
+/**
+ * Throws unless the version is its form's current version. An opened version passes: it is not
+ * current yet, and becomes the newest version when it is saved.
+ */
+async function assertCurrentVersion(version: FormVersionRecord, tx: DbOrTx): Promise<void> {
+  if (version.state === FormVersionState.opened) return;
+  const current = await getCurrentFormVersion(version.workspaceId, version.formId, tx);
+  if (current?.id !== version.id) {
+    throw new ConflictError('Form version is not the current version of its form');
+  }
+}
+
+/**
+ * Runs `write` with the version row locked, once the version is confirmed as its form's current
+ * version. The check and the write share the lock, so a publish of the same version cannot land
+ * between them.
+ */
+function withCurrentVersion<T>(
+  input: { workspaceId: string; formVersionId: string },
+  write: (version: FormVersionRecord, tx: DbOrTx) => Promise<T>,
+): Promise<T> {
+  return withLockedVersion(input, async (version, tx) => {
+    await assertCurrentVersion(version, tx);
     return write(version, tx);
   });
 }
@@ -347,9 +363,11 @@ export class FormVersionService {
     });
   }
 
+  /** An archived version may be published again whether or not it is current; any other must be. */
   async publish(input: PublishInput) {
-    return withCurrentVersion(input, async (version, tx) => {
+    return withLockedVersion(input, async (version, tx) => {
       if (version.state === 'published') return version; // idempotent
+      if (version.state !== FormVersionState.archived) await assertCurrentVersion(version, tx);
       assertTransition(version.state, 'published');
       assertSchemaBase(version, input.baseRevisionNo);
       if (version.engineSyncStatus !== 'ready') {
@@ -386,16 +404,19 @@ export class FormVersionService {
     });
   }
 
-  async unpublish(input: VersionActionInput) {
-    const version = await getFormVersionById(input.workspaceId, input.formVersionId);
-    if (!version) throw new NotFoundError(FORM_VERSION_NOT_FOUND);
-    assertTransition(version.state, 'archived');
-    return updateFormVersionDraft(
-      input.workspaceId,
-      input.formVersionId,
-      input.actorDisplayLabel,
-      stateStamps('archived', input),
-    );
+  /** Archives the published version under the lock publish takes; an archived one is returned as is. */
+  unpublish(input: VersionActionInput) {
+    return withLockedVersion(input, async (version, tx) => {
+      if (version.state === 'archived') return version; // idempotent
+      assertTransition(version.state, 'archived');
+      return updateFormVersionDraft(
+        input.workspaceId,
+        input.formVersionId,
+        input.actorDisplayLabel,
+        stateStamps('archived', input),
+        tx,
+      );
+    });
   }
 
   /**

@@ -32,4 +32,5 @@ export const FORM_ADMIN_REQUIRED =
 export const GUARDED_GROUP_DENIED =
   'Only a form administrator can change who is in a group that grants every permission or team_update';
 export const UPLOAD_CLOSED = 'Submission is not accepting file uploads';
+export const FORM_NOT_ACCEPTING_SUBMISSIONS = 'Form is not accepting submissions';
 export const LENGTH_REQUIRED = 'Content-Length is required';

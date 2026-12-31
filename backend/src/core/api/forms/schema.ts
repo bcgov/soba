@@ -599,6 +599,8 @@ export const registerFormsOpenApi = (registry: OpenAPIRegistry) => {
   registry.registerPath({
     method: 'post',
     path: `${FORM_VERSION_PATH}/publish`,
+    description:
+      "Requires form_update. Publishes the version, archiving the form's current published version. An archived version can be published again, even when it is not the form's newest.",
     tags: [TAG],
     security: [{ bearerAuth: [] }],
     request: {
@@ -622,6 +624,8 @@ export const registerFormsOpenApi = (registry: OpenAPIRegistry) => {
   registry.registerPath({
     method: 'post',
     path: `${FORM_VERSION_PATH}/unpublish`,
+    description:
+      'Requires form_update. Archives the published version, leaving the form with no published version, so it stops accepting new submissions and drafts. Unpublishing an archived version changes nothing.',
     tags: [TAG],
     security: [{ bearerAuth: [] }],
     request: { params: FormVersionIdParamsSchema },

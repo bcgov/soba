@@ -38,6 +38,8 @@ vi.mock('@/app/[lang]/Providers', () => ({
       publishNotReady: en.form.publishNotReady,
       publishDraftChanged: en.form.publishDraftChanged,
       publishError: en.form.publishError,
+      unpublishedVersion: en.form.unpublishedVersion,
+      unpublishedVersionCannotBeModified: en.form.unpublishedVersionCannotBeModified,
       unsavedChangesTitle: en.form.unsavedChangesTitle,
       unsavedChangesMessage: en.form.unsavedChangesMessage,
       unsavedChangesCannotSave: en.form.unsavedChangesCannotSave,
@@ -1282,6 +1284,55 @@ describe('FormForm', () => {
     await waitFor(() => expect(screen.getByTestId('save-form-button')).toBeEnabled());
 
     expect(screen.getByTestId('publish-form-button')).toBeDisabled();
+  });
+
+  describe('publish permission', () => {
+    const withPermissions = (permissions: string[]) =>
+      api.getSobaForm.mockImplementation(() =>
+        Promise.resolve({
+          id: 'f1',
+          name: 'Test',
+          description: '',
+          permissions,
+          currentVersion: newestFirst(mockWorkspaceState.versions)[0] ?? null,
+        }),
+      );
+
+    it('hides Publish from a designer who cannot update the form, and keeps Save', async () => {
+      mockWorkspaceState.versions = [{ id: 'v1', versionNo: 1, state: 'draft' }];
+      withPermissions(['design_update']);
+      await act(async () => {
+        await renderForm({ formId: 'f1' });
+      });
+
+      expect(await screen.findByTestId('save-form-button')).toBeInTheDocument();
+      expect(screen.queryByTestId('publish-form-button')).not.toBeInTheDocument();
+    });
+
+    it('shows Publish to someone who can update the form', async () => {
+      mockWorkspaceState.versions = [{ id: 'v1', versionNo: 1, state: 'draft' }];
+      withPermissions(['design_update', 'form_update']);
+      await act(async () => {
+        await renderForm({ formId: 'f1' });
+      });
+
+      expect(await screen.findByTestId('publish-form-button')).toBeInTheDocument();
+    });
+  });
+
+  // An unpublished version cannot be saved over; the server refuses it.
+  it('turns Save and Publish off and says so when the current version is unpublished', async () => {
+    mockWorkspaceState.versions = [{ id: 'v1', versionNo: 1, state: 'archived' }];
+    await act(async () => {
+      await renderForm({ formId: 'f1' });
+    });
+
+    const notice = await screen.findByTestId('page-notice-unpublished-version');
+    expect(notice).toHaveTextContent(en.form.unpublishedVersion);
+    expect(notice).toHaveTextContent(en.form.unpublishedVersionCannotBeModified);
+    expect(screen.getByTestId('save-form-button')).toBeDisabled();
+    expect(screen.getByTestId('publish-form-button')).toBeDisabled();
+    expect(screen.queryByTestId('page-notice-published-version')).not.toBeInTheDocument();
   });
 
   // Switching versions changes which schema is read, and the read-only notice explains why save is

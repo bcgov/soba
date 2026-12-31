@@ -120,6 +120,18 @@ export async function publishSobaFormVersion(
   return parseJson(response);
 }
 
+/** Archive the published version; the form then has no published version. */
+export async function unpublishSobaFormVersion(
+  token: string,
+  id: string,
+): Promise<SobaFormVersionType> {
+  const response = await sobaFetch(`/design/form-versions/${id}/unpublish`, {
+    token,
+    method: 'POST',
+  });
+  return parseJson(response);
+}
+
 export async function getSobaForm(token: string, id: string): Promise<SobaFormDetail> {
   const response = await sobaFetch(`/design/forms/${id}`, { token });
   return parseJson(response);

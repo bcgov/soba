@@ -6,7 +6,8 @@ import { InlineAlert } from '@bcgov/design-system-react-components';
 import { CenteredProgress } from '@/app/ui/base/CenteredProgress';
 import { useDictionary } from '@/app/[lang]/Providers';
 import { getLocaleFromPath } from '@/src/shared/util/locale';
-import { canSaveDraftOnSubmission, canWriteSubmission } from '@/src/shared/util/permissions';
+import { ApiErrorCodes, SubmissionChangeStatus } from '@soba/lib';
+import { canSaveDraftOnSubmission, writeStatusOf } from '@/src/shared/util/permissions';
 import { useBcgovFileOption } from '@/src/features/formio-v5/useBcgovFileOption';
 import { useMountedLoad, type MountedLoad } from '@/src/features/formio-v5/fillMount';
 import { useFillSession } from '@/src/features/formio-v5/data/useFillSession';
@@ -58,13 +59,18 @@ function SubmissionFill({
   // A submitted submission isn't fillable; the effect above leaves for its view.
   const ready = !!bundle && !fill.error && !submitted && !callerPending && files.ready;
   let live: MountedLoad | null = null;
+  let unpublished = false;
   if (ready) {
     const access = { role: bundle.role, workflowState: bundle.workflowState };
+    // The server's rule for a save or submit, so the page does not offer what it would refuse.
+    const write = writeStatusOf(access, bundle.form, caller);
+    const canWrite = write.status === SubmissionChangeStatus.allowed;
+    unpublished = !canWrite && write.code === ApiErrorCodes.form_unpublished;
     live = {
       loadId: String(loadId),
       bundle,
-      canWrite: canWriteSubmission(access, bundle.form, caller),
-      canSaveDraft: canSaveDraftOnSubmission(access, bundle.form, caller),
+      canWrite,
+      canSaveDraft: canWrite && canSaveDraftOnSubmission(access, bundle.form, caller),
     };
   }
   const mounted = useMountedLoad(live, String(loadId));
@@ -79,21 +85,28 @@ function SubmissionFill({
 
   const { canWrite, canSaveDraft } = mounted;
   return (
-    <SubmissionFillForm
-      // A wider decision mounts a new form; it can only open the form up, so no typed answers are lost.
-      key={`${mounted.loadId}:${canWrite}:${canSaveDraft}`}
-      submissionId={submissionId}
-      submissionPath={submissionPath}
-      view={{
-        snapshot: mounted.bundle,
-        canWrite,
-        canSaveDraft,
-        fileOption: files.option,
-        signedIn: session.signedIn,
-      }}
-      labels={labels}
-      onReload={reload}
-    />
+    <>
+      {unpublished ? (
+        <InlineAlert variant="info" data-testid="fill-form-unpublished">
+          {labels.errors.form_unpublished}
+        </InlineAlert>
+      ) : null}
+      <SubmissionFillForm
+        // A wider decision mounts a new form; it can only open the form up, so no typed answers are lost.
+        key={`${mounted.loadId}:${canWrite}:${canSaveDraft}`}
+        submissionId={submissionId}
+        submissionPath={submissionPath}
+        view={{
+          snapshot: mounted.bundle,
+          canWrite,
+          canSaveDraft,
+          fileOption: files.option,
+          signedIn: session.signedIn,
+        }}
+        labels={labels}
+        onReload={reload}
+      />
+    </>
   );
 }
 

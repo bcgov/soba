@@ -90,11 +90,21 @@ describe('submit guards decide from the stored read', () => {
           submissionId: 's1',
           actorId: 'public-user',
         },
-        'Submit-mode write refused: submission closed',
+        'Submit-mode write refused: submission closed or form unpublished',
       );
     } finally {
       warn.mockRestore();
     }
+  });
+
+  it('refuses a write on a draft of an unpublished form with 409 form_unpublished and its own message', () => {
+    const stored = storedSubmission({ form: { publishedVersionId: null } });
+    const next = run(requireSubmissionWrite, makeReq({ authed: true, stored }));
+    expect(next).toHaveBeenCalledWith(expect.any(ConflictError));
+    expect(next.mock.calls[0][0]).toMatchObject({
+      code: 'form_unpublished',
+      message: 'Form is not accepting submissions',
+    });
   });
 
   it('allows an anonymous write on a submission sent back to revise', () => {

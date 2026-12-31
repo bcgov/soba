@@ -323,8 +323,63 @@ describe('submission rules', () => {
       anonymous,
       { status: 'denied', code: 'write_denied' },
     ],
+    [
+      'opened on an unpublished form is closed as form_unpublished',
+      sub('owner', 'opened'),
+      forms.rolesUnpublished,
+      idir,
+      { status: 'closed', code: 'form_unpublished' },
+    ],
+    [
+      'draft on an unpublished form is closed as form_unpublished',
+      sub('owner', 'draft'),
+      forms.rolesUnpublished,
+      idir,
+      { status: 'closed', code: 'form_unpublished' },
+    ],
+    [
+      'revising on an unpublished form stays allowed',
+      sub('owner', 'revising'),
+      forms.rolesUnpublished,
+      idir,
+      { status: 'allowed' },
+    ],
+    [
+      'opened on a published form stays allowed',
+      sub('owner', 'opened'),
+      forms.roles,
+      idir,
+      { status: 'allowed' },
+    ],
+    [
+      'draft on a published form stays allowed',
+      sub('owner', 'draft'),
+      forms.roles,
+      idir,
+      { status: 'allowed' },
+    ],
+    [
+      'a caller without a grant on an unpublished form is denied, not closed',
+      sub(null, 'draft'),
+      forms.rolesUnpublished,
+      idir,
+      { status: 'denied', code: 'write_denied' },
+    ],
   ])('writeStatusOf: %s', (_label, submission, facts, caller, expected) => {
     expect(writeStatusOf(submission, facts, caller)).toEqual(expected);
+  });
+
+  it.each([
+    ['opened', sub('owner', 'opened'), { status: 'closed', code: 'form_unpublished' }],
+    ['draft', sub('owner', 'draft'), { status: 'closed', code: 'form_unpublished' }],
+    ['revising', sub('owner', 'revising'), { status: 'allowed' }],
+    ['a caller without a grant', sub(null, 'draft'), { status: 'denied', code: 'write_denied' }],
+  ])('uploadStatusOf on an unpublished form: %s', (_label, submission, expected) => {
+    expect(uploadStatusOf(submission, forms.rolesUnpublished, idir)).toEqual(expected);
+  });
+
+  it.each(['opened', 'draft'])('uploadStatusOf on a published form allows %s', (state) => {
+    expect(uploadStatusOf(sub('owner', state), forms.roles, idir)).toEqual({ status: 'allowed' });
   });
 
   it.each([

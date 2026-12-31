@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useCallback, useState } from 'react';
+import { useMemo, useCallback, useRef, useState } from 'react';
 import { Link } from '@bcgov/design-system-react-components';
 
 import type { Dictionary } from '@/src/types/dictionary';
@@ -25,8 +25,14 @@ interface FormHistoryTabProps {
   onRestoreVersion: (version: SobaFormVersionListItem) => Promise<boolean>;
   /** Resolves true once the version is gone. The caller reports the outcome. */
   onDeleteVersion: (version: SobaFormVersionListItem) => Promise<boolean>;
+  /** Resolves true once the version is published; the caller reports the outcome. */
+  onPublishVersion: (version: SobaFormVersionListItem) => Promise<boolean>;
+  /** Resolves true once the version is unpublished; the caller reports the outcome. */
+  onUnpublishVersion: (version: SobaFormVersionListItem) => Promise<boolean>;
   onNavigateToDesigner?: () => void;
 }
+
+type VersionAction = 'publish' | 'unpublish';
 
 function stateToColour(state: string): TagColor {
   if (state === 'published') return 'green';
@@ -39,6 +45,8 @@ export default function FormHistoryTab({
   onSelectVersion,
   onRestoreVersion,
   onDeleteVersion,
+  onPublishVersion,
+  onUnpublishVersion,
   onNavigateToDesigner,
 }: Readonly<FormHistoryTabProps>) {
   const query = useListQuery(FORM_VERSIONS_LIST_QUERY);
@@ -77,6 +85,45 @@ export default function FormHistoryTab({
       if (await onDeleteVersion(pendingDelete)) setPendingDelete(null);
     } finally {
       setIsDeleting(false);
+    }
+  };
+
+  const canPublish = useMemo(() => {
+    return hasPermission(permissions, Permissions.form_update) === true;
+  }, [permissions]);
+
+  const [pendingAction, setPendingAction] = useState<{
+    version: SobaFormVersionListItem;
+    action: VersionAction;
+  } | null>(null);
+  const [isActing, setIsActing] = useState(false);
+  // isActing lags a render, so a second press in the same task still sees false; this does not.
+  const acting = useRef(false);
+
+  const actionText: Record<VersionAction, { title: string; message: string; label: string }> = {
+    publish: {
+      title: dict.form.publishVersionConfirmTitle,
+      message: dict.form.publishVersionConfirmMessage,
+      label: dict.form.publish,
+    },
+    unpublish: {
+      title: dict.form.unpublishVersionConfirmTitle,
+      message: dict.form.unpublishVersionConfirmMessage,
+      label: dict.form.unpublishVersion,
+    },
+  };
+
+  // The prompt stays open on a failure, so the person can try again or back out.
+  const confirmAction = async () => {
+    if (!pendingAction || acting.current) return;
+    acting.current = true;
+    setIsActing(true);
+    try {
+      const run = pendingAction.action === 'publish' ? onPublishVersion : onUnpublishVersion;
+      if (await run(pendingAction.version)) setPendingAction(null);
+    } finally {
+      acting.current = false;
+      setIsActing(false);
     }
   };
 
@@ -148,6 +195,24 @@ export default function FormHistoryTab({
             >
               {dict.form.newVersionFrom}
             </Link>
+            {version.state === 'published' && canPublish && (
+              <Link
+                className="bcds-react-aria-Link medium false me-2"
+                data-testid={`${version.id}-unpublishVersion-link`}
+                onPress={() => setPendingAction({ version, action: 'unpublish' })}
+              >
+                {dict.form.unpublishVersion}
+              </Link>
+            )}
+            {version.state === 'archived' && canPublish && (
+              <Link
+                className="bcds-react-aria-Link medium false me-2"
+                data-testid={`${version.id}-publishVersion-link`}
+                onPress={() => setPendingAction({ version, action: 'publish' })}
+              >
+                {dict.form.publish}
+              </Link>
+            )}
             {version.state === 'draft' && canDelete && (
               <Link
                 className="bcds-react-aria-Link danger medium false me-2"
@@ -161,7 +226,7 @@ export default function FormHistoryTab({
         ),
       },
     ],
-    [dict, formatLongDate, openInDesigner, restore, canDelete],
+    [dict, formatLongDate, openInDesigner, restore, canDelete, canPublish],
   );
 
   return (
@@ -189,6 +254,22 @@ export default function FormHistoryTab({
             if (!isDeleting) setPendingDelete(null);
           }}
           pending={isDeleting}
+        />
+      )}
+      {pendingAction && (
+        <ConfirmModal
+          show
+          title={actionText[pendingAction.action].title}
+          message={actionText[pendingAction.action].message.replace(
+            '{version}',
+            String(pendingAction.version.versionNo),
+          )}
+          confirmLabel={actionText[pendingAction.action].label}
+          onConfirm={() => void confirmAction()}
+          onCancel={() => {
+            if (!isActing) setPendingAction(null);
+          }}
+          pending={isActing}
         />
       )}
     </>

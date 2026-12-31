@@ -27,6 +27,12 @@ const { mockGetVersionPage, getSobaForm, dict } = vi.hoisted(() => ({
       deleteVersion: 'Delete version',
       deleteVersionConfirmTitle: 'Delete draft version',
       deleteVersionConfirmMessage: 'Delete draft version {version}? This cannot be undone.',
+      publish: 'Publish',
+      publishVersionConfirmTitle: 'Publish version',
+      publishVersionConfirmMessage: 'Publish version {version}? Another version is unpublished.',
+      unpublishVersion: 'Unpublish',
+      unpublishVersionConfirmTitle: 'Unpublish version',
+      unpublishVersionConfirmMessage: 'Unpublish version {version}? Submissions stop.',
     },
     submission: {
       formList: { columns: { createdBy: 'Created By', createdAt: 'Created Date' } },
@@ -74,6 +80,8 @@ function renderTab(
   onSelectVersion = vi.fn(),
   onRestoreVersion = vi.fn(() => Promise.resolve(true)),
   onDeleteVersion = vi.fn(() => Promise.resolve(true)),
+  onPublishVersion = vi.fn(() => Promise.resolve(true)),
+  onUnpublishVersion = vi.fn(() => Promise.resolve(true)),
 ) {
   const onNavigateToDesigner = vi.fn();
   render(
@@ -87,12 +95,21 @@ function renderTab(
           onSelectVersion={onSelectVersion}
           onRestoreVersion={onRestoreVersion}
           onDeleteVersion={onDeleteVersion}
+          onPublishVersion={onPublishVersion}
+          onUnpublishVersion={onUnpublishVersion}
           onNavigateToDesigner={onNavigateToDesigner}
         />
       </SWRConfig>
     </Provider>,
   );
-  return { onSelectVersion, onRestoreVersion, onDeleteVersion, onNavigateToDesigner };
+  return {
+    onSelectVersion,
+    onRestoreVersion,
+    onDeleteVersion,
+    onPublishVersion,
+    onUnpublishVersion,
+    onNavigateToDesigner,
+  };
 }
 
 describe('FormHistoryTab', () => {
@@ -226,5 +243,150 @@ describe('FormHistoryTab', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete version' }));
 
     expect(screen.getByText('Delete draft version 9? This cannot be undone.')).toBeInTheDocument();
+  });
+
+  describe('publish and unpublish', () => {
+    beforeEach(() => {
+      getSobaForm.mockResolvedValue({ id: 'f1', permissions: ['form_update'] });
+      mockGetVersionPage.mockResolvedValue({
+        items: [
+          version('v9', 9, 'draft'),
+          version('v8', 8, 'published'),
+          version('v7', 7, 'archived'),
+        ],
+        page: { offset: 0, limit: 10, total: 3 },
+      });
+    });
+
+    it('offers unpublish on the published version and publish on an archived one only', async () => {
+      renderTab();
+      await screen.findByTestId('v8-unpublishVersion-link');
+
+      expect(screen.getByTestId('v7-publishVersion-link')).toHaveTextContent(/^Publish$/);
+      expect(screen.getByTestId('v8-unpublishVersion-link')).toHaveTextContent(/^Unpublish$/);
+      expect(screen.queryByTestId('v8-publishVersion-link')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('v7-unpublishVersion-link')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('v9-publishVersion-link')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('v9-unpublishVersion-link')).not.toBeInTheDocument();
+    });
+
+    it('offers neither to someone without form_update', async () => {
+      getSobaForm.mockResolvedValue({ id: 'f1', permissions: ['design_update'] });
+      renderTab();
+      await screen.findByTestId('v8-status-tag');
+      await waitFor(() => expect(getSobaForm).toHaveBeenCalled());
+
+      expect(screen.queryByTestId('v8-unpublishVersion-link')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('v7-publishVersion-link')).not.toBeInTheDocument();
+    });
+
+    it('unpublishes once the person confirms, and names the version', async () => {
+      const { onUnpublishVersion, onPublishVersion } = renderTab();
+      await screen.findByTestId('v8-unpublishVersion-link');
+
+      await userEvent.click(screen.getByTestId('v8-unpublishVersion-link'));
+
+      expect(onUnpublishVersion).not.toHaveBeenCalled();
+      expect(screen.getByTestId('confirm-modal-message')).toHaveTextContent(
+        /^Unpublish version 8\? Submissions stop\.$/,
+      );
+
+      await userEvent.click(screen.getByTestId('confirm-modal-confirm'));
+
+      expect(onUnpublishVersion).toHaveBeenCalledTimes(1);
+      expect(onUnpublishVersion).toHaveBeenCalledWith(expect.objectContaining({ id: 'v8' }));
+      expect(onPublishVersion).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.queryByTestId('confirm-modal-message')).toBeNull());
+    });
+
+    it('publishes an archived version once the person confirms', async () => {
+      const { onPublishVersion, onUnpublishVersion } = renderTab();
+      await screen.findByTestId('v7-publishVersion-link');
+
+      await userEvent.click(screen.getByTestId('v7-publishVersion-link'));
+
+      expect(onPublishVersion).not.toHaveBeenCalled();
+      expect(screen.getByTestId('confirm-modal-message')).toHaveTextContent(
+        /^Publish version 7\? Another version is unpublished\.$/,
+      );
+
+      await userEvent.click(screen.getByTestId('confirm-modal-confirm'));
+
+      expect(onPublishVersion).toHaveBeenCalledTimes(1);
+      expect(onPublishVersion).toHaveBeenCalledWith(expect.objectContaining({ id: 'v7' }));
+      expect(onUnpublishVersion).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.queryByTestId('confirm-modal-message')).toBeNull());
+    });
+
+    it('sends one request when confirm is pressed twice', async () => {
+      const onUnpublishVersion = vi.fn(() => new Promise<boolean>(() => undefined));
+      renderTab(
+        vi.fn(),
+        vi.fn(() => Promise.resolve(true)),
+        vi.fn(() => Promise.resolve(true)),
+        vi.fn(() => Promise.resolve(true)),
+        onUnpublishVersion,
+      );
+      await screen.findByTestId('v8-unpublishVersion-link');
+      await userEvent.click(screen.getByTestId('v8-unpublishVersion-link'));
+
+      await userEvent.dblClick(screen.getByTestId('confirm-modal-confirm'));
+
+      expect(onUnpublishVersion).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the prompt open while the action runs and ignores Cancel', async () => {
+      renderTab(
+        vi.fn(),
+        vi.fn(() => Promise.resolve(true)),
+        vi.fn(() => Promise.resolve(true)),
+        vi.fn(() => new Promise<boolean>(() => undefined)),
+      );
+      await screen.findByTestId('v7-publishVersion-link');
+      await userEvent.click(screen.getByTestId('v7-publishVersion-link'));
+      await userEvent.click(screen.getByTestId('confirm-modal-confirm'));
+
+      await userEvent.click(screen.getByTestId('confirm-modal-cancel'));
+
+      expect(screen.getByTestId('confirm-modal-message')).toBeInTheDocument();
+      expect(screen.getByTestId('confirm-modal-confirm')).toBeDisabled();
+    });
+
+    it('keeps the prompt open and lets the person try again when the action fails', async () => {
+      const onUnpublishVersion = vi
+        .fn<() => Promise<boolean>>()
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(true);
+      renderTab(
+        vi.fn(),
+        vi.fn(() => Promise.resolve(true)),
+        vi.fn(() => Promise.resolve(true)),
+        vi.fn(() => Promise.resolve(true)),
+        onUnpublishVersion,
+      );
+      await screen.findByTestId('v8-unpublishVersion-link');
+      await userEvent.click(screen.getByTestId('v8-unpublishVersion-link'));
+
+      await userEvent.click(screen.getByTestId('confirm-modal-confirm'));
+
+      await waitFor(() => expect(screen.getByTestId('confirm-modal-confirm')).toBeEnabled());
+      expect(screen.getByTestId('confirm-modal-message')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByTestId('confirm-modal-confirm'));
+
+      expect(onUnpublishVersion).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(screen.queryByTestId('confirm-modal-message')).toBeNull());
+    });
+
+    it('closes the prompt on Cancel without calling the handler', async () => {
+      const { onUnpublishVersion } = renderTab();
+      await screen.findByTestId('v8-unpublishVersion-link');
+      await userEvent.click(screen.getByTestId('v8-unpublishVersion-link'));
+
+      await userEvent.click(screen.getByTestId('confirm-modal-cancel'));
+
+      expect(screen.queryByTestId('confirm-modal-message')).toBeNull();
+      expect(onUnpublishVersion).not.toHaveBeenCalled();
+    });
   });
 });

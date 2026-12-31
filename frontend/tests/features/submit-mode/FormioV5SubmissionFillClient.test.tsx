@@ -74,6 +74,7 @@ vi.mock('@/app/[lang]/Providers', () => ({
     },
     apiErrors: {
       drafts_disabled: 'Drafts are off for this form.',
+      form_unpublished: 'This form is closed for now.',
       submission_not_found: 'This submission is gone.',
       revision_id_taken: 'Reload and try again.',
       engine_document_missing: 'The saved data is missing.',
@@ -377,6 +378,63 @@ describe('FormioV5SubmissionFillClient', () => {
     expect(screen.getByTestId('submission-fill-readonly')).toHaveTextContent(
       'You can view this submission only.',
     );
+  });
+
+  describe('a form with no published version', () => {
+    const unpublished = (workflowState: string) => ({
+      workflowState,
+      formVersionId: 'ver-1',
+      versionNo: 3,
+      headRevisionId: 'rev-1',
+      schema: { components: [] },
+      content: null,
+      ...facts,
+      form: { ...facts.form, publishedVersionId: null },
+    });
+
+    it.each(['opened', 'draft'])(
+      'shows the unpublished notice and a read-only form with no save for a %s submission',
+      async (workflowState) => {
+        h.getSubmitFillBundle.mockResolvedValue(unpublished(workflowState));
+        await renderSignedOut();
+        await waitFor(() => expect(screen.getByTestId('fill-form')).toBeInTheDocument());
+
+        expect(screen.getByTestId('fill-form-unpublished')).toHaveTextContent(
+          /^This form is closed for now\.$/,
+        );
+        expect(h.options?.readOnly).toBe(true);
+        expect(screen.queryByTestId('submission-fill-save-draft')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('submission-fill-actions')).not.toBeInTheDocument();
+      },
+    );
+
+    it('keeps a revising submission editable, with no unpublished notice', async () => {
+      h.getSubmitFillBundle.mockResolvedValue(unpublished('revising'));
+      await renderSignedOut();
+      await waitFor(() => expect(screen.getByTestId('fill-form')).toBeInTheDocument());
+
+      expect(screen.queryByTestId('fill-form-unpublished')).not.toBeInTheDocument();
+      expect(h.options?.readOnly).toBe(false);
+    });
+
+    it('shows no unpublished notice on a published form', async () => {
+      await renderSignedOut();
+      await waitFor(() => expect(screen.getByTestId('fill-form')).toBeInTheDocument());
+
+      expect(screen.queryByTestId('fill-form-unpublished')).not.toBeInTheDocument();
+    });
+
+    it('shows only the read-only notice, not the unpublished one, when the caller may not write', async () => {
+      h.getSubmitFillBundle.mockResolvedValue({
+        ...unpublished('draft'),
+        form: { ...facts.form, publishedVersionId: null, permissions: [] },
+      });
+      await renderSignedOut();
+      await waitFor(() => expect(screen.getByTestId('fill-form')).toBeInTheDocument());
+
+      expect(screen.getByTestId('submission-fill-readonly')).toBeInTheDocument();
+      expect(screen.queryByTestId('fill-form-unpublished')).not.toBeInTheDocument();
+    });
   });
 
   it('waits for the caller before mounting the form', async () => {
@@ -1221,6 +1279,11 @@ describe('FormioV5SubmissionFillClient', () => {
         'Draft not saved. Drafts are off for this form.',
       ],
       [
+        'the message for a form unpublished meanwhile',
+        new ApiError('Form is not published', 409, 'form_unpublished'),
+        'Draft not saved. This form is closed for now.',
+      ],
+      [
         'the message for a submission deleted meanwhile',
         new ApiError('Submission not found', 404, 'submission_not_found'),
         'Draft not saved. This submission is gone.',
@@ -1261,6 +1324,23 @@ describe('FormioV5SubmissionFillClient', () => {
       await saveDraft();
       await waitFor(() => expect(saveStatus().textContent).toBe(text));
       expect(screen.queryByTestId('submission-fill-render-error')).not.toBeInTheDocument();
+    });
+
+    it('keeps the form and its answers mounted when a save is refused because the form was unpublished', async () => {
+      h.saveSobaFormSubmission.mockRejectedValue(
+        new ApiError('Form is not published', 409, 'form_unpublished'),
+      );
+      h.formData = { a: 1 };
+      await renderLoaded();
+      await saveDraft();
+      await waitFor(() =>
+        expect(saveStatus().textContent).toBe('Draft not saved. This form is closed for now.'),
+      );
+
+      expect(h.mounts).toBe(1);
+      expect(h.getSubmitFillBundle).toHaveBeenCalledTimes(1);
+      expect(h.replace).not.toHaveBeenCalled();
+      expect(saveButton()).toBeEnabled();
     });
 
     it('offers to reload or keep the filler version when the save conflicts', async () => {

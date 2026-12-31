@@ -147,6 +147,7 @@ const toFormVersionListItemDto = (item: FormVersionListRow): FormVersionListItem
   state: item.state,
   engineSyncStatus: item.engineSyncStatus,
   engineSchemaRef: item.engineSchemaRef,
+  currentRevisionNo: item.currentRevisionNo,
   createdAt: item.createdAt.toISOString(),
   updatedAt: item.updatedAt.toISOString(),
   createdBy: item.createdBy,

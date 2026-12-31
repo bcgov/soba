@@ -19,4 +19,5 @@ export {
   canSaveSubmissionDraft,
   canStartSubmission,
   canWriteSubmission,
+  writeStatusOf,
 } from '@soba/lib';
