@@ -2,21 +2,32 @@
   height: 100%;
 }
 
+/* 40px items 2px apart, 42px top to top, as in the CCP-6198 design. */
+.navList {
+  gap: var(--layout-margin-hair);
+}
+
+.navLink {
+  border-radius: var(--layout-border-radius-small);
+}
+
 /* Subtle hover for nav items (no strong colour). */
 .navLink:hover {
   background-color: var(--app-hover);
 }
 
-/* Selected item: a quiet grey + bold, never a contrasting brand colour. */
+/* Selected item: a quiet grey at the usual weight, never a contrasting brand colour. */
 .navActive {
   background-color: var(--app-surface-muted);
-  font-weight: 600;
 }
 
+/* One label line tall, so items keep their height and position when the labels are hidden. */
 .navIcon {
   display: flex;
+  align-items: center;
   justify-content: center;
   width: var(--icons-size-large);
+  min-height: 1lh;
 }
 
 /* Sits just below the nav list and hangs off the nav's right edge. Hidden below md, where the nav
@@ -37,17 +48,15 @@
   }
 }
 
-/* Hover, focus and press behaviour come from the design system, which has no tab affordance. The
-   selector matches its own specificity; two classes loses to .bcds-react-aria-Button.small.icon. */
+/* Hover, focus and press behaviour come from the design system. The selector matches its own
+   specificity; two classes loses to .bcds-react-aria-Button.small.icon. */
 .toggleSlot :global(.bcds-react-aria-Button.small.icon) {
   width: 24px;
   min-width: 24px;
   height: 48px;
   min-height: 48px;
-  border-left: none;
   border-color: var(--app-border);
-  border-radius: var(--layout-border-radius-none) var(--layout-border-radius-medium)
-    var(--layout-border-radius-medium) var(--layout-border-radius-none);
+  border-radius: var(--layout-border-radius-medium);
   color: var(--typography-color-secondary);
   box-shadow: var(--surface-shadow-none);
 }
