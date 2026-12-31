@@ -115,6 +115,7 @@ spec:
               port: http
             initialDelaySeconds: {{ .Values.formio.livenessProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.formio.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.formio.livenessProbe.timeoutSeconds }}
           readinessProbe:
             httpGet:
               path: /health

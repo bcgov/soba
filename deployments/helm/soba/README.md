@@ -139,6 +139,21 @@ after the backend does.
 
 The times are in `frontend.startupProbe`, `frontend.readinessProbe` and `frontend.livenessProbe`.
 
+## Health Check Times
+
+A check fails when the pod takes longer than `timeoutSeconds` to answer. Three failures in a row
+restart the pod (`livenessProbe`) or take it out of service (`readinessProbe`).
+
+| Component | `livenessProbe.timeoutSeconds` | `readinessProbe.timeoutSeconds` | A stuck pod restarts within |
+| --------- | ------------------------------ | ------------------------------- | --------------------------- |
+| backend   | 10                             | 5, and 10 on PR environments    | 100 seconds                 |
+| frontend  | 10                             | 5                               | 100 seconds, once started   |
+| Form.io   | 20                             | 20                              | 110 seconds                 |
+
+The restart times include the 30 seconds a pod gets to shut down. Form.io validates submits one at a
+time, so its health check waits behind them. With a shorter limit a busy pod restarts, and the other
+one gets its submits as well.
+
 ## Database Configuration
 
 PostgreSQL must be running and reachable before deploying. The chart supports two

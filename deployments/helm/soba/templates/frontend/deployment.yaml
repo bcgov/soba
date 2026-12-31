@@ -49,6 +49,7 @@ spec:
               port: http
             initialDelaySeconds: {{ $root.Values.frontend.livenessProbe.initialDelaySeconds }}
             periodSeconds: {{ $root.Values.frontend.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ $root.Values.frontend.livenessProbe.timeoutSeconds }}
           readinessProbe:
             httpGet:
               path: {{ $app.routePath }}/health
