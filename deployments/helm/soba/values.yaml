@@ -419,6 +419,13 @@ frontend:
   # allowlist. Hostnames only, without scheme or path.
   externalHosts: []
   replicas: 1
+  # How long a new pod may take to reach the backend: failureThreshold tries, periodSeconds apart.
+  # Then it restarts. Keep the total under the deploy's timeout.
+  startupProbe:
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 10
+    failureThreshold: 30
   livenessProbe:
     initialDelaySeconds: 15
     periodSeconds: 20

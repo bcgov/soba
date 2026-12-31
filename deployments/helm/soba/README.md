@@ -121,6 +121,24 @@ The frontend ConfigMap wires two base URLs (see `frontend/src/shared/config/runt
 
 Override the internal URL with `frontend.internalApiBaseUrl` if you use a mesh, split namespaces, or a different Service name.
 
+## Frontend Health Checks
+
+| Check     | Address              | Needs the backend | When it fails                                         |
+| --------- | -------------------- | ----------------- | ----------------------------------------------------- |
+| startup   | `<routePath>/`       | yes               | the pod gets no traffic, and restarts after 5 minutes |
+| readiness | `<routePath>/health` | no                | the pod gets no traffic                               |
+| liveness  | `<routePath>/health` | no                | the pod restarts                                      |
+
+The startup check runs until it passes once, and the other two start after that. So a deploy fails
+when the new frontend cannot reach the backend, and the old pods keep serving. Once started, a pod
+stays in service while the backend is down and shows its own error page.
+
+A pod that starts during an outage gets no traffic until it reaches the backend. After 5 minutes it
+restarts and tries again, with a growing delay between restarts, so it can come back a few minutes
+after the backend does.
+
+The times are in `frontend.startupProbe`, `frontend.readinessProbe` and `frontend.livenessProbe`.
+
 ## Database Configuration
 
 PostgreSQL must be running and reachable before deploying. The chart supports two
