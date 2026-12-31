@@ -17,6 +17,7 @@ import { RENDER_BUSY, takeRenderSlot } from './renderSlots';
 import { env } from '../../core/config/env';
 import { resolveCaller } from '../../core/middleware/actor';
 import { accessDenial } from '../../core/middleware/formSubmitAccess';
+import { readSubmissionAccessToken } from '../../core/services/submissionAccessToken';
 import { sendAttachment } from '../../core/api/shared/contentDisposition';
 import { checkedFileName, getUploadedFile, parseUpload } from '../../core/middleware/parseUpload';
 import { runMiddleware } from '../../core/middleware/runMiddleware';
@@ -113,7 +114,11 @@ function uploadedTemplate(req: Request): UploadedTemplate {
 }
 
 export async function listSubmissionTemplatesHandler(req: Request, res: Response): Promise<void> {
-  const outcome = await documentGenerationService.listTemplates(resolveCaller(req), req.params.id);
+  const outcome = await documentGenerationService.listTemplates(
+    resolveCaller(req),
+    req.params.id,
+    readSubmissionAccessToken(req) ?? undefined,
+  );
   if (outcome.status === 'notfound') {
     throw new NotFoundError(SUBMISSION_NOT_FOUND, ApiErrorCodes.submission_not_found);
   }
@@ -124,12 +129,16 @@ export async function listSubmissionTemplatesHandler(req: Request, res: Response
 
 export async function printDocumentHandler(req: Request, res: Response): Promise<void> {
   const body = req.body as SubmitPrintBody;
-  const outcome = await documentGenerationService.print(resolveCaller(req), {
-    submissionId: req.params.id,
-    templateId: body.templateId,
-    options: body.options,
-    data: body.data,
-  });
+  const outcome = await documentGenerationService.print(
+    resolveCaller(req),
+    {
+      submissionId: req.params.id,
+      templateId: body.templateId,
+      options: body.options,
+      data: body.data,
+    },
+    readSubmissionAccessToken(req) ?? undefined,
+  );
   respond(req, res, outcome, buildFilename(body.options));
 }
 

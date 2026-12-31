@@ -8,10 +8,16 @@ import {
   emailCopyStatusOf,
   ownDeleteStatusOf,
   reviseStatusOf,
+  isIdentifiedCaller,
+  formAccessAllows,
+  submittedReadStatusOf,
+  SubmissionWorkflowState,
   SubmissionChangeStatus,
   writeStatusOf,
 } from '@soba/lib';
 import { Permissions } from '../db/codes';
+import { getPublicUser } from './publicUser';
+import { isConfirmationScreenAvailable } from '../../features/form-settings/confirmation/availability';
 import {
   hasFormSubmitAccess,
   type CallerIdentity,
@@ -21,6 +27,7 @@ import {
   findSubmitterSubmission,
   type SubmitterSubmission,
 } from '../db/repos/submitterSubmissionRepo';
+import { validate } from './submissionAccessToken';
 
 /** What a caller does through submit mode. Design-mode routes do not use this policy. */
 export const SubmitterOperation = {
@@ -49,9 +56,16 @@ export const SubmitterOperation = {
 } as const;
 export type SubmitterOperationCode = (typeof SubmitterOperation)[keyof typeof SubmitterOperation];
 
+export type SubmissionReadOperation = 'confirmation' | 'data' | 'schema' | 'fill' | 'render';
+
 /** The form an operation is on and, once one exists, the submission. */
 export interface SubmitterAccessTarget extends FormAccessTarget {
   submissionId?: string;
+}
+
+export interface SubmissionReadOptions {
+  token?: string;
+  operation: SubmissionReadOperation;
 }
 
 /** An operation on an existing submission. */
@@ -112,5 +126,130 @@ export const isSubmitterAllowed = async (
   }
   if (!target.submissionId) return false;
   const loaded = await findSubmissionForCaller(target.submissionId, caller);
+  if (
+    loaded &&
+    (operation === SubmitterOperation.read || operation === SubmitterOperation.render)
+  ) {
+    return (
+      await checkSubmissionReadAccess(loaded, caller, {
+        operation: operation === SubmitterOperation.read ? 'confirmation' : 'render',
+      })
+    ).allowed;
+  }
   return !!loaded && allowsSubmitterOperation(operation, loaded, caller);
+};
+
+type SubmissionReadAccessDecision = {
+  allowed: boolean;
+  status: 200 | 401 | 404;
+  tokenValid: boolean;
+};
+
+const sharingIsEnabled = async (
+  loaded: SubmitterSubmission,
+  tokenValid: boolean,
+  signedInWithGrant: boolean,
+  submittedByPublicUser: boolean,
+): Promise<boolean> => {
+  if (
+    tokenValid ||
+    signedInWithGrant ||
+    !submittedByPublicUser ||
+    !loaded.form.allowSubmissionUrlSharing
+  ) {
+    return false;
+  }
+  return isConfirmationScreenAvailable({
+    workspaceId: loaded.submission.workspaceId,
+    formId: loaded.submission.formId,
+  });
+};
+
+const submittedByPublicUser = async (
+  loaded: SubmitterSubmission,
+  signedInWithGrant: boolean,
+): Promise<boolean> => {
+  const publicUser = signedInWithGrant ? undefined : await getPublicUser();
+  return loaded.submission.submittedBy === publicUser?.id;
+};
+
+const submittedOperationAllowed = (
+  loaded: SubmitterSubmission,
+  caller: CallerIdentity,
+  operation: SubmissionReadOperation,
+  tokenValid: boolean,
+): boolean => {
+  if (operation === 'confirmation') return true;
+  const ownRead = !tokenValid && isIdentifiedCaller(caller) && loaded.access.role !== null;
+  if (operation === 'render') {
+    return (
+      (ownRead || loaded.form.allowSubmitterPrint) &&
+      formAccessAllows(loaded.form, caller, Permissions.document_template_read)
+    );
+  }
+  if (!ownRead && !loaded.form.showSubmissionAnswers) return false;
+  if (operation === 'fill' && loaded.access.role === null) return false;
+  return true;
+};
+
+export const checkSubmissionReadAccess = async (
+  loaded: SubmitterSubmission,
+  caller: CallerIdentity,
+  options: SubmissionReadOptions,
+): Promise<SubmissionReadAccessDecision> => {
+  const { token, operation } = options;
+
+  const tokenProvided = token !== undefined;
+  const tokenValid =
+    token !== undefined && !!caller.actorId
+      ? validate(token, loaded.submission.id, caller.actorId)
+      : false;
+
+  // existing submissions that aren't submitted retain grant based access
+  if (loaded.access.workflowState !== SubmissionWorkflowState.submitted) {
+    const allowed =
+      operation === 'render'
+        ? canRenderSubmission(loaded.access, loaded.form, caller)
+        : canReadSubmission(loaded.access);
+
+    return {
+      allowed,
+      status: allowed ? 200 : 404,
+      tokenValid,
+    };
+  }
+
+  if (tokenProvided && !tokenValid) {
+    return { allowed: false, status: 404, tokenValid };
+  }
+
+  const signedInWithGrant = isIdentifiedCaller(caller) && loaded.access.role !== null;
+  const submittedByPublic = await submittedByPublicUser(loaded, signedInWithGrant);
+  const sharingEnabled = await sharingIsEnabled(
+    loaded,
+    tokenValid,
+    signedInWithGrant,
+    submittedByPublic,
+  );
+
+  const status = submittedReadStatusOf(
+    {
+      role: loaded.access.role,
+      workflowState: loaded.access.workflowState,
+      submittedByPublicUser: submittedByPublic,
+      tokenProvided,
+      tokenValid,
+      sharingEnabled: sharingEnabled && loaded.form.allowSubmissionUrlSharing,
+    },
+    caller,
+  );
+
+  if (status !== 200) {
+    return { allowed: false, status, tokenValid };
+  }
+
+  if (!submittedOperationAllowed(loaded, caller, operation, tokenValid)) {
+    return { allowed: false, status: 404, tokenValid };
+  }
+  return { allowed: true, status: 200, tokenValid };
 };

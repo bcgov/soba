@@ -366,16 +366,16 @@ export const SUBMISSION_EXPECTATIONS: Record<CoverageSubmissionKey, SubmissionEx
     ...inProgressFor('submitter'),
     delete: ['submitter'],
   },
-  // The public user owns every anonymous submission; any anonymous caller holding the id passes,
-  // except file download and a write once it is submitted.
+  // A submitted anonymous submission needs a valid access token or sharing enabled; this case has
+  // neither, so the anonymous caller cannot read or render it.
   anonymousSubmitted: {
     mine: [],
-    read: ['anonymous'],
+    read: [],
     download: [],
     write: [],
     upload: [],
     fileDelete: ['admin'],
-    render: ['anonymous'],
+    render: [],
     delete: [],
   },
   anonymousOpened: { mine: [], ...inProgressFor('anonymous'), delete: [] },

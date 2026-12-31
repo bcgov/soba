@@ -67,9 +67,9 @@ const isTemplatePrintAllowed = () =>
   );
 
 /** Whether this app offers template print: null until the feature list loads, false if it fails. */
-function useTemplatePrintAllowed(): boolean | null {
+function useTemplatePrintAllowed(enabled = true): boolean | null {
   const { data } = useSWR(
-    ['feature-allowed', FEATURE_CODES.TEMPLATES],
+    enabled ? ['feature-allowed', FEATURE_CODES.TEMPLATES] : null,
     isTemplatePrintAllowed,
     sessionReadConfig,
   );
@@ -103,6 +103,8 @@ export type SubmitterPrintSource = {
   opened: boolean;
   /** The answers on screen when they are not saved, sent with a template print. */
   answers?: () => Record<string, unknown> | undefined;
+  surface?: 'fill' | 'view' | 'success';
+  submissionToken?: string;
 };
 
 const OPENED: SubmitterPrintSource = { opened: true };
@@ -110,17 +112,17 @@ const OPENED: SubmitterPrintSource = { opened: true };
 /** Print on the submit surface, signed in or not. */
 export function useSubmitterPrint(
   submissionId: string,
-  { opened, answers }: SubmitterPrintSource = OPENED,
+  { opened, answers, surface = 'fill', submissionToken }: SubmitterPrintSource = OPENED,
 ): SubmissionPrint {
-  const allowed = useTemplatePrintAllowed();
+  const allowed = useTemplatePrintAllowed(surface === 'fill' || opened);
   const { token, initializing, initStarted } = useKeycloak();
   const { isSignedIn, tokenFor } = useCallToken();
   // Keycloak has to answer first, or the read goes out as anonymous.
   const ready = allowed === true && initStarted && !initializing && !!submissionId && opened;
 
   const { data, error } = useMaybeAuthedSWR(
-    ready ? ['submission-print-facts', submissionId, token ? 'user' : 'anonymous'] : null,
-    (authToken) => getSubmitterPrintFacts(authToken, submissionId),
+    ready ? ['submission-print-facts', surface, submissionId, token ? 'user' : 'anonymous'] : null,
+    (authToken) => getSubmitterPrintFacts(authToken, submissionId, submissionToken),
     printFactsReadConfig,
   );
   const templateId = error ? undefined : data?.items[0]?.id;
@@ -135,9 +137,10 @@ export function useSubmitterPrint(
         templateId,
         options,
         answers?.(),
+        submissionToken,
       );
     },
-    [answers, isSignedIn, submissionId, templateId, tokenFor],
+    [answers, isSignedIn, submissionId, templateId, tokenFor, submissionToken],
   );
 
   const choice = printChoiceFrom({

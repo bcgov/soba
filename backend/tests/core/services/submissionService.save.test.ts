@@ -161,6 +161,7 @@ describe('SubmissionService save (versioned engine write)', () => {
     expect(result).toEqual({
       record: { id: 's1', formVersionId: 'v1', currentRevisionNo: 3, ...LABELS },
       revision: { id: 'rev-3', revisionNo: 3, status: 'current', reason: 'accepted' },
+      replayed: false,
     });
     // The row's state is the write's own; only the labels are read after it.
     expect(getLabels).toHaveBeenCalledWith('v1');
@@ -190,6 +191,7 @@ describe('SubmissionService save (versioned engine write)', () => {
 
     const result = await svc.save(input);
 
+    expect(result.replayed).toBe(false);
     expect(result.revision).toEqual({
       id: 'rev-3',
       revisionNo: 3,
@@ -228,6 +230,7 @@ describe('SubmissionService save (versioned engine write)', () => {
 
       const result = await svc.save(input);
 
+      expect(result.replayed).toBe(true);
       expect(result.revision).toEqual({
         id: 'rev-new',
         revisionNo: 3,
@@ -404,6 +407,7 @@ describe('SubmissionService save (versioned engine write)', () => {
 
     const result = await svc.save({ ...input, revisionId: 'rev-1' });
 
+    expect(result.replayed).toBe(true);
     expect(result.revision).toEqual({
       id: 'rev-1',
       revisionNo: 1,

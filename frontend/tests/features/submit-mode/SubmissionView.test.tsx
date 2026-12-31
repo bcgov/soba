@@ -2,6 +2,8 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { act } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { SWRConfig, useSWRConfig } from 'swr';
 
@@ -40,8 +42,9 @@ vi.mock('@/app/[lang]/Providers', () => ({
 }));
 
 const push = vi.fn();
+let currentSubmissionId = 'sub-1';
 vi.mock('next/navigation', () => ({
-  useParams: () => ({ submissionId: 'sub-1' }),
+  useParams: () => ({ submissionId: currentSubmissionId }),
   usePathname: () => '/en/submission/sub-1/success',
   useRouter: () => ({ push }),
 }));
@@ -96,6 +99,10 @@ import {
 import { ApiError } from '@/src/shared/api/sobaHelpers';
 import { SubmissionView } from '@/src/features/submit-mode/ui/SubmissionView';
 import { ReadOnlyFormView } from '@/src/features/formio-v5/ui/ReadOnlyFormView';
+import {
+  clearSubmissionToken,
+  storeSubmissionToken,
+} from '@/src/features/confirmation-screen/tokenStorage';
 
 let store: ReturnType<typeof makeStore>;
 
@@ -112,6 +119,12 @@ function viewTree() {
 }
 
 async function renderView(success = false) {
+  if (success) {
+    storeSubmissionToken('sub-1', {
+      token: 'confirmation-token',
+      expiresAt: '2099-01-01T00:00:00Z',
+    });
+  }
   let view: ReturnType<typeof render> | undefined;
   await act(async () => {
     view = render(
@@ -137,6 +150,10 @@ describe('SubmissionView', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    clearSubmissionToken('sub-1');
+    clearSubmissionToken('sub-2');
+    sessionStorage.clear();
+    currentSubmissionId = 'sub-1';
     store = makeStore();
     getSubmitSubmission.mockResolvedValue({
       id: 'sub-1',
@@ -148,9 +165,199 @@ describe('SubmissionView', () => {
       confirmationCode: 'K7M2Q9XA',
       canEmailCopy: false,
       showConfirmationId: true,
+      showSubmissionAnswers: true,
+      isOwnSubmission: false,
+      canPrint: true,
     });
     getSubmitSubmissionSchema.mockResolvedValue({ components: [] });
     getSubmitSubmissionData.mockResolvedValue({ data: { field: 'value' } });
+  });
+
+  it('hydrates a stored confirmation token without a mismatch', async () => {
+    initAnswered();
+    sessionStorage.setItem(
+      'submission-access-token:sub-1',
+      JSON.stringify({ token: 'confirmation-token', expiresAt: '2099-01-01T00:00:00Z' }),
+    );
+    const tree = (
+      <Provider store={store}>
+        <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+          <SubmissionView success />
+        </SWRConfig>
+      </Provider>
+    );
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Storage unavailable', 'SecurityError');
+    });
+    const html = renderToString(tree);
+    expect(getItem).not.toHaveBeenCalled();
+    getItem.mockRestore();
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    container.innerHTML = html;
+    expect(container.querySelector('[data-testid="loading-indicator"]')).toBeInTheDocument();
+    expect(container.querySelector('[data-testid="submission-view-notfound"]')).toBeNull();
+    const onRecoverableError = vi.fn();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, tree, { onRecoverableError });
+      });
+      await screen.findByTestId('submission-success');
+      expect(onRecoverableError).not.toHaveBeenCalled();
+      expect(getSubmitSubmission).toHaveBeenCalledWith(undefined, 'sub-1', 'confirmation-token');
+    } finally {
+      await act(async () => root?.unmount());
+      container.remove();
+    }
+  });
+
+  it('shows not found after checking for a missing token without any submission reads', async () => {
+    await act(async () => {
+      render(
+        <Provider store={store}>
+          <SWRConfig value={{ provider: () => new Map() }}>
+            <SubmissionView success />
+          </SWRConfig>
+        </Provider>,
+      );
+    });
+
+    expect(screen.getByTestId('submission-view-notfound')).toBeInTheDocument();
+    expect(getSubmitSubmission).not.toHaveBeenCalled();
+    expect(getSubmitSubmissionSchema).not.toHaveBeenCalled();
+    expect(getSubmitSubmissionData).not.toHaveBeenCalled();
+    expect(kc.login).not.toHaveBeenCalled();
+  });
+
+  it('loads the matching token when the submission ID changes', async () => {
+    initAnswered();
+    storeSubmissionToken('sub-2', {
+      token: 'second-token',
+      expiresAt: '2099-01-01T00:00:00Z',
+    });
+    const view = await renderView(true);
+    await screen.findByTestId('submission-success');
+    getSubmitSubmission.mockClear();
+    currentSubmissionId = 'sub-2';
+    view.rerender(
+      <Provider store={store}>
+        <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+          <SubmissionView success />
+        </SWRConfig>
+      </Provider>,
+    );
+    await waitFor(() =>
+      expect(getSubmitSubmission).toHaveBeenCalledWith(undefined, 'sub-2', 'second-token'),
+    );
+    expect(getSubmitSubmission).not.toHaveBeenCalledWith(undefined, 'sub-2', 'confirmation-token');
+  });
+
+  it('shows the confirmation and receipt actions when session storage writes fail', async () => {
+    initAnswered();
+    getSubmitSubmission.mockResolvedValue({
+      ...(await getSubmitSubmission()),
+      canEmailCopy: true,
+    });
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage full', 'QuotaExceededError');
+    });
+    try {
+      await renderView(true);
+      expect(await screen.findByTestId('submission-success')).toBeInTheDocument();
+      expect(screen.getByTestId('submission-email-receipt')).toBeInTheDocument();
+      expect(screen.getByTestId('print-submission-button')).toBeInTheDocument();
+      expect(getSubmitSubmission).toHaveBeenCalledWith(undefined, 'sub-1', 'confirmation-token');
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it.each([true, false])(
+    'omits answers and print when disabled on page success=%s',
+    async (success) => {
+      initAnswered();
+      getSubmitSubmission.mockResolvedValue({
+        ...(await getSubmitSubmission()),
+        showSubmissionAnswers: false,
+        canPrint: false,
+        isOwnSubmission: false,
+        canEmailCopy: true,
+      });
+      getSubmitSubmission.mockClear();
+      await renderView(success);
+      await screen.findByTestId('submission-view-header');
+      expect(screen.queryByTestId('submission-view-answers-card')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('print-submission-button')).not.toBeInTheDocument();
+      expect(!!screen.queryByTestId('submission-email-receipt')).toBe(success);
+      expect(getSubmitSubmissionSchema).not.toHaveBeenCalled();
+      expect(getSubmitSubmissionData).not.toHaveBeenCalled();
+    },
+  );
+
+  it('shows answers and print to a participant on the ordinary page despite settings', async () => {
+    initAnswered();
+    getSubmitSubmission.mockResolvedValue({
+      ...(await getSubmitSubmission()),
+      isOwnSubmission: true,
+      showSubmissionAnswers: false,
+      canPrint: false,
+    });
+    await renderView();
+    expect(await screen.findByTestId('submission-view-form')).toBeInTheDocument();
+    expect(screen.getByTestId('print-submission-button')).toBeInTheDocument();
+  });
+
+  it('does not reuse confirmation answers on the ordinary page', async () => {
+    initAnswered();
+    const submission = await getSubmitSubmission();
+    getSubmitSubmission.mockImplementation((_auth, _id, token) =>
+      Promise.resolve({ ...submission, showSubmissionAnswers: !!token, canPrint: false }),
+    );
+    storeSubmissionToken('sub-1', {
+      token: 'confirmation-token',
+      expiresAt: '2099-01-01T00:00:00Z',
+    });
+
+    const cache = new Map();
+    const tree = (success: boolean) => (
+      <Provider store={store}>
+        <SWRConfig value={{ provider: () => cache, shouldRetryOnError: false }}>
+          <SubmissionView key={String(success)} success={success} />
+        </SWRConfig>
+      </Provider>
+    );
+    const view = render(tree(true));
+    await screen.findByTestId('submission-view-form');
+    view.rerender(tree(false));
+    await waitFor(() =>
+      expect(getSubmitSubmission).toHaveBeenCalledWith(undefined, 'sub-1', undefined),
+    );
+    await screen.findByTestId('submission-view-header');
+    expect(screen.queryByTestId('submission-view-answers-card')).not.toBeInTheDocument();
+  });
+
+  it('keeps an open confirmation visible after its token expires', async () => {
+    initAnswered();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-01T00:00:00Z'));
+    storeSubmissionToken('sub-1', {
+      token: 'confirmation-token',
+      expiresAt: '2026-01-01T00:01:00Z',
+    });
+    const tree = () => (
+      <Provider store={store}>
+        <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+          <SubmissionView success />
+        </SWRConfig>
+      </Provider>
+    );
+    const view = render(tree());
+    await screen.findByTestId('submission-success');
+    now.mockReturnValue(Date.parse('2026-01-01T00:02:00Z'));
+    view.rerender(tree());
+    expect(screen.getByTestId('submission-success')).toBeInTheDocument();
+    now.mockRestore();
   });
 
   // A public-audience submission is readable without signing in, so the read must go out with no
@@ -159,7 +366,7 @@ describe('SubmissionView', () => {
     initAnswered();
     await renderView();
     await waitFor(() => expect(screen.getByTestId('submission-view-form')).toBeInTheDocument());
-    expect(getSubmitSubmission).toHaveBeenCalledWith(undefined, 'sub-1');
+    expect(getSubmitSubmission).toHaveBeenCalledWith(undefined, 'sub-1', undefined);
     expect(screen.getByTestId('submission-view-version')).toHaveTextContent(/^Version: 3$/);
     expect(screen.getByTestId('submission-view-confirmation')).toHaveTextContent(
       /^Confirmation ID: K7M2Q9XA$/,
@@ -218,6 +425,7 @@ describe('SubmissionView', () => {
       formId: 'f1',
       workflowState: 'draft',
       confirmationCode: null,
+      showSubmissionAnswers: true,
     });
     await renderView();
     await waitFor(() => expect(screen.getByTestId('submission-view-form')).toBeInTheDocument());
@@ -248,8 +456,12 @@ describe('SubmissionView', () => {
     expect(vi.mocked(ReadOnlyFormView).mock.lastCall?.[0]).toEqual(
       expect.objectContaining({ schema, submission: { data: answers } }),
     );
-    expect(getSubmitSubmissionSchema).toHaveBeenCalledWith(undefined, 'sub-1');
-    expect(getSubmitSubmissionData).toHaveBeenCalledWith(undefined, 'sub-1');
+    expect(getSubmitSubmissionSchema).toHaveBeenCalledWith(
+      undefined,
+      'sub-1',
+      'confirmation-token',
+    );
+    expect(getSubmitSubmissionData).toHaveBeenCalledWith(undefined, 'sub-1', 'confirmation-token');
   });
 
   // The submission page, which the email's link opens, looks the same as the confirmation screen.
@@ -351,7 +563,9 @@ describe('SubmissionView', () => {
     store.dispatch(setToken('token'));
     store.dispatch(setAuthenticated(true));
     await renderView();
-    await waitFor(() => expect(getSubmitSubmission).toHaveBeenCalledWith('token', 'sub-1'));
+    await waitFor(() =>
+      expect(getSubmitSubmission).toHaveBeenCalledWith('token', 'sub-1', undefined),
+    );
   });
 
   it('says not found when the submission does not resolve', async () => {
@@ -403,6 +617,7 @@ describe('SubmissionView', () => {
         formName: token ? 'Signed in view' : 'Anonymous view',
         versionNo: 3,
         workflowState: 'submitted',
+        showSubmissionAnswers: true,
       }),
     );
 
@@ -416,7 +631,7 @@ describe('SubmissionView', () => {
     });
 
     await waitFor(() => expect(screen.getByText('Signed in view')).toBeInTheDocument());
-    expect(getSubmitSubmission).toHaveBeenCalledWith('token', 'sub-1');
+    expect(getSubmitSubmission).toHaveBeenCalledWith('token', 'sub-1', undefined);
   });
 
   describe('signing in and out', () => {
@@ -506,7 +721,7 @@ describe('SubmissionView', () => {
       await sweepReads();
 
       expect(kc.logout).toHaveBeenCalled();
-      expect(getSubmitSubmission).not.toHaveBeenCalledWith(undefined, 'sub-1');
+      expect(getSubmitSubmission).not.toHaveBeenCalledWith(undefined, 'sub-1', undefined);
       expect(kc.login).not.toHaveBeenCalled();
       expect(kc.init).toHaveBeenCalledTimes(1);
     });
@@ -522,7 +737,7 @@ describe('SubmissionView', () => {
       await waitFor(() =>
         expect(screen.getByTestId('submission-view-session-expired')).toBeInTheDocument(),
       );
-      expect(getSubmitSubmission).not.toHaveBeenCalledWith(undefined, 'sub-1');
+      expect(getSubmitSubmission).not.toHaveBeenCalledWith(undefined, 'sub-1', undefined);
       expect(kc.login).not.toHaveBeenCalled();
       expect(kc.init).toHaveBeenCalledTimes(1);
     });
@@ -598,11 +813,33 @@ describe('SubmissionView', () => {
       );
     });
 
-    it('keeps file components unchanged for a signed-in caller', async () => {
+    it('also hides file links from signed-in non-participants', async () => {
       initAnswered();
       store.dispatch(setToken('token'));
       store.dispatch(setAuthenticated(true));
       getSubmitSubmissionSchema.mockResolvedValue(fileSchema);
+      await renderView();
+      await screen.findByTestId('submission-view-form');
+      expect(vi.mocked(ReadOnlyFormView).mock.lastCall?.[0]).toEqual(
+        expect.objectContaining({
+          schema: expect.objectContaining({
+            components: expect.arrayContaining([
+              expect.objectContaining({ key: 'attachment', uploadOnly: true, image: false }),
+            ]),
+          }),
+        }),
+      );
+    });
+
+    it('keeps file components unchanged for a submission participant', async () => {
+      initAnswered();
+      store.dispatch(setToken('token'));
+      store.dispatch(setAuthenticated(true));
+      getSubmitSubmissionSchema.mockResolvedValue(fileSchema);
+      getSubmitSubmission.mockResolvedValue({
+        ...(await getSubmitSubmission()),
+        isOwnSubmission: true,
+      });
 
       await renderView(false);
       await screen.findByTestId('submission-view-form');

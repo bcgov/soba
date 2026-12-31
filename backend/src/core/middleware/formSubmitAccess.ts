@@ -1,5 +1,4 @@
 import {
-  canReadSubmission,
   emailCopyStatusOf,
   isIdentifiedCaller,
   ownDeleteStatusOf,
@@ -7,6 +6,7 @@ import {
   startStatusOf,
   SubmissionChangeStatus,
   ApiErrorCodes,
+  SubmissionWorkflowState,
   versionSchemaStatusOf,
   writeStatusOf,
   type ApiErrorCode,
@@ -24,7 +24,13 @@ import {
   type SubmitterSubmission,
 } from '../db/repos/submitterSubmissionRepo';
 import { PUBLIC_PROVIDER_CODE, PUBLIC_SUBMITTER_LABEL } from '../db/codes';
-import { SubmitterOperation, type SubmitterOperationCode } from '../services/submitterAccess';
+import {
+  checkSubmissionReadAccess,
+  SubmitterOperation,
+  type SubmissionReadOperation,
+  type SubmitterOperationCode,
+} from '../services/submitterAccess';
+import { readSubmissionAccessToken, validate } from '../services/submissionAccessToken';
 import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError } from '../errors';
 import { log } from '../logging';
 import { resolveCaller } from './actor';
@@ -37,6 +43,7 @@ export const accessDenial = (req: Request, message: string, code?: ApiErrorCode)
 const CHANGE_DENIED = 'Not authorized to change this submission';
 // An email copy is refused to a caller exactly when a read is.
 const READ_DENIED = 'Not authorized to access this submission';
+const SUBMISSION_NOT_FOUND = 'Submission not found';
 export const FILE_ACCESS_DENIED = 'Not authorized to access this file';
 
 const DENIAL_MESSAGES: Record<SubmitterOperationCode, string> = {
@@ -60,17 +67,26 @@ export const refuseSubmitter = (
   target: { formId?: string; submissionId?: string },
   code: ApiErrorCode,
 ): never => {
+  logSubmitterRefusal(req.actorId, operation, target, code);
+  throw accessDenial(req, DENIAL_MESSAGES[operation], code);
+};
+
+export const logSubmitterRefusal = (
+  actorId: CallerIdentity['actorId'],
+  operation: SubmitterOperationCode,
+  target: { formId?: string; submissionId?: string },
+  code: ApiErrorCode,
+): void => {
   log.warn(
     {
       operation,
       code,
       formId: target.formId,
       submissionId: target.submissionId,
-      actorId: req.actorId,
+      actorId,
     },
     'Submit-mode access refused',
   );
-  throw accessDenial(req, DENIAL_MESSAGES[operation], code);
 };
 
 /**
@@ -119,8 +135,7 @@ export const loadSubmitterSubmission = async (
       actorId: actorIdOf(req),
       idpCode: resolveCaller(req).idpCode,
     });
-    if (!loaded)
-      throw new NotFoundError('Submission not found', ApiErrorCodes.submission_not_found);
+    if (!loaded) throw new NotFoundError(SUBMISSION_NOT_FOUND, ApiErrorCodes.submission_not_found);
     req.submitterSubmission = loaded;
     setSubmitContext(req, {
       workspaceId: loaded.submission.workspaceId,
@@ -140,35 +155,48 @@ export const loadedSubmission = (req: Request): SubmitterSubmission => {
   return req.submitterSubmission;
 };
 
-/** Runs a decision over the loaded read; a refusal is 401 or 403 by caller. */
-const decide = (
-  req: Request,
-  next: NextFunction,
-  operation: SubmitterOperationCode,
-  code: ApiErrorCode,
-  allows: (loaded: SubmitterSubmission, caller: CallerIdentity) => boolean,
-): void => {
+const submissionReadOperation = (req: Request): SubmissionReadOperation => {
+  switch (req.route?.path) {
+    case '/submissions/:id':
+      return 'confirmation';
+    case '/submissions/:id/data':
+      return 'data';
+    case '/submissions/:id/schema':
+      return 'schema';
+    case '/submissions/:id/fill':
+      return 'fill';
+    default:
+      throw new Error('requireSubmissionRead must run on a submission read route');
+  }
+};
+
+/** Authorizes a read of an existing submission: confirmation, data, schema, fill bundle. */
+export const requireSubmissionRead: RequestHandler = async (req, _res, next) => {
   try {
     const loaded = loadedSubmission(req);
-    if (!allows(loaded, resolveCaller(req))) {
-      refuseSubmitter(
-        req,
-        operation,
-        { formId: loaded.submission.formId, submissionId: loaded.submission.id },
-        code,
-      );
+    const decision = await checkSubmissionReadAccess(loaded, resolveCaller(req), {
+      operation: submissionReadOperation(req),
+      token: readSubmissionAccessToken(req) ?? undefined,
+    });
+    req.submissionAccessTokenValid = decision.tokenValid;
+
+    if (!decision.allowed) {
+      const target = { formId: loaded.submission.formId, submissionId: loaded.submission.id };
+      if (
+        loaded.access.workflowState !== SubmissionWorkflowState.submitted ||
+        decision.status === 401
+      ) {
+        refuseSubmitter(req, SubmitterOperation.read, target, ApiErrorCodes.read_denied);
+      }
+      logSubmitterRefusal(req.actorId, SubmitterOperation.read, target, ApiErrorCodes.read_denied);
+      throw new NotFoundError(SUBMISSION_NOT_FOUND, ApiErrorCodes.submission_not_found);
     }
+
     next();
   } catch (error) {
     next(error);
   }
 };
-
-/** Authorizes a read of an existing submission: confirmation, data, schema, fill bundle. */
-export const requireSubmissionRead: RequestHandler = (req, _res, next) =>
-  decide(req, next, SubmitterOperation.read, ApiErrorCodes.read_denied, ({ access }) =>
-    canReadSubmission(access),
-  );
 
 /**
  * Authorizes a save or submit. A signed-in caller's write on a closed submission may be kept as
@@ -264,6 +292,17 @@ export const requireSubmissionRevise: RequestHandler = (req, _res, next) => {
 export const requireSubmissionEmailCopy: RequestHandler = (req, _res, next) => {
   try {
     const { submission, access, form } = loadedSubmission(req);
+    const token = readSubmissionAccessToken(req);
+    if (!token || !validate(token, submission.id, actorIdOf(req))) {
+      logSubmitterRefusal(
+        req.actorId,
+        SubmitterOperation.emailCopy,
+        { formId: submission.formId, submissionId: submission.id },
+        ApiErrorCodes.read_denied,
+      );
+      throw new NotFoundError(SUBMISSION_NOT_FOUND, ApiErrorCodes.submission_not_found);
+    }
+
     const change = emailCopyStatusOf(access, form);
     if (change.status === SubmissionChangeStatus.denied) {
       if (change.code === ApiErrorCodes.email_copy_disabled) {

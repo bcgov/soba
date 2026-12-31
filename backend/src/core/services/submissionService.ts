@@ -61,12 +61,14 @@ import { SUBMISSION_REVISION_PKEY } from '../db/schema';
 export interface SubmissionWriteOutcome {
   record: LabelledSubmissionRecord;
   revision: WriteLanding;
+  replayed: boolean;
 }
 
 /** A write as recorded, before its form's name and version number are read. */
 interface RecordedWrite {
   record: SubmissionRecord;
   revision: WriteLanding;
+  replayed: boolean;
 }
 
 interface CreateInput {
@@ -232,7 +234,11 @@ export class SubmissionService {
   }
 
   private async labelledWrite(write: RecordedWrite): Promise<SubmissionWriteOutcome> {
-    return { record: await this.labelled(write.record), revision: write.revision };
+    return {
+      record: await this.labelled(write.record),
+      revision: write.revision,
+      replayed: write.replayed,
+    };
   }
 
   /**
@@ -259,7 +265,8 @@ export class SubmissionService {
       baseRevisionId: input.baseRevisionId,
       recorded: await getSubmissionRevisionById(input.revisionId),
     });
-    if (recorded.kind === 'replay') return { record: submission, revision: recorded.revision };
+    if (recorded.kind === 'replay')
+      return { record: submission, revision: recorded.revision, replayed: true };
 
     const decision = decideSubmissionWrite({
       submission,
@@ -408,6 +415,7 @@ export class SubmissionService {
 
       return {
         record: result.record,
+        replayed: result.outcome === 'replayed',
         // A concurrent duplicate answers as any replay does, not with the revision's stored status.
         revision:
           result.outcome === 'replayed'

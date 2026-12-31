@@ -2,6 +2,7 @@ import { extendZodWithOpenApi, OpenAPIRegistry } from '@asteasolutions/zod-to-op
 import { z } from 'zod';
 import { EmailSubmissionCopyBodySchema as LibEmailSubmissionCopyBodySchema } from '@soba/lib';
 import { SubmissionIdParamsSchema } from '../../core/api/submissions/schema';
+import { SubmissionAccessTokenHeaderSchema } from '../../core/api/shared/schema';
 
 extendZodWithOpenApi(z);
 
@@ -23,6 +24,7 @@ export const registerSubmitterEmailCopyOpenApi = (registry: OpenAPIRegistry) => 
     security: PUBLIC_SECURITY,
     request: {
       params: SubmissionIdParamsSchema,
+      headers: SubmissionAccessTokenHeaderSchema,
       body: {
         required: true,
         content: { 'application/json': { schema: EmailSubmissionCopyBodySchema } },
@@ -43,7 +45,7 @@ export const registerSubmitterEmailCopyOpenApi = (registry: OpenAPIRegistry) => 
       },
       404: {
         description:
-          'Submission not found, or the confirmation screen or email copy feature is not available here',
+          'Submission not found, the X-Submission-Token is missing, invalid or expired, or the confirmation screen or email copy feature is not available here',
       },
       409: { description: 'The submission is not submitted (email_copy_closed)' },
       429: {

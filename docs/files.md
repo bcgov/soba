@@ -171,9 +171,12 @@ sends the id as a multipart field too, and the API refuses a mismatch), and down
 `/api/v1/files/<id>` from the file's `id`. The submission data keeps each file's URL as
 `<api>/files/<id>`. Older submissions can hold `<api>/submit/files/<id>`, a path the API does not
 serve; the provider does not read the stored URL, but an export without `DESIGNER_APP_URL` keeps it.
-Anonymous fill and view pages rewrite `file` and `bcgov-file` components with `uploadOnly: true` and
+Anonymous fill pages, and submission view and confirmation pages where `isOwnSubmission` is false,
+rewrite `file` and `bcgov-file` components with `uploadOnly: true` and
 `image: false`, showing file names with no download links or image previews (which also removes
 Form.io's image-mode camera button and image-only picker filter).
+Shared pages therefore show no file links even when the viewer is signed in; signing in alone does
+not make the submission their own. A submission access token does not grant file downloads.
 
 The component keeps each file in the browser (IndexedDB, or localStorage up to 3 MB a file where
 IndexedDB is missing) until it uploads, and retries while the browser is online. A kept file

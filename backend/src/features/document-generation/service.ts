@@ -14,8 +14,10 @@ import {
 } from '../../core/db/codes';
 import { getSubmissionRecordById, type SubmissionRecord } from '../../core/db/repos/submissionRepo';
 import type { CallerIdentity } from '../../core/db/repos/formSubmitAccessRepo';
+import { logSubmitterRefusal } from '../../core/middleware/formSubmitAccess';
 import {
   allowsSubmitterOperation,
+  checkSubmissionReadAccess,
   findSubmissionForCaller,
   SubmitterOperation,
 } from '../../core/services/submitterAccess';
@@ -42,6 +44,7 @@ import {
   type PrintOptions,
   type StaffPrintFacts,
   type SubmissionPrintFacts,
+  SubmissionWorkflowState,
 } from '@soba/lib';
 import { AppError, UnprocessableEntityError } from '../../core/errors';
 import { log, getCorrelationId } from '../../core/logging';
@@ -234,10 +237,35 @@ async function renderScope(
   caller: CallerIdentity,
   submissionId: string,
   operation: typeof SubmitterOperation.render | typeof SubmitterOperation.printUnsaved,
+  token?: string,
 ): Promise<ResolvedScope | 'notfound' | 'denied'> {
   const loaded = await findSubmissionForCaller(submissionId, caller);
   if (!loaded) return 'notfound';
-  if (!allowsSubmitterOperation(operation, loaded, caller)) return 'denied';
+
+  const decision = await checkSubmissionReadAccess(loaded, caller, {
+    operation: 'render',
+    token,
+  });
+  if (!decision.allowed) {
+    if (loaded.access.workflowState === SubmissionWorkflowState.submitted) {
+      logSubmitterRefusal(
+        caller.actorId,
+        SubmitterOperation.render,
+        { formId: loaded.submission.formId, submissionId: loaded.submission.id },
+        ApiErrorCodes.render_denied,
+      );
+      return decision.status === 404 ? 'notfound' : 'denied';
+    }
+    return 'denied';
+  }
+
+  if (
+    operation === SubmitterOperation.printUnsaved &&
+    !allowsSubmitterOperation(operation, loaded, caller)
+  ) {
+    return 'denied';
+  }
+
   const { workspaceId, formId, formVersionId } = loaded.submission;
   return { workspaceId, formId, formVersionId };
 }
@@ -433,8 +461,9 @@ export const documentGenerationService = {
   async listTemplates(
     caller: CallerIdentity,
     submissionId: string,
+    token?: string,
   ): Promise<SubmitterPrintFactsOutcome> {
-    const scope = await renderScope(caller, submissionId, SubmitterOperation.render);
+    const scope = await renderScope(caller, submissionId, SubmitterOperation.render, token);
     if (scope === 'notfound' || scope === 'denied') return { status: scope };
     const { templates, renderAvailable } = await printFactsFor(scope);
     return {
@@ -447,9 +476,13 @@ export const documentGenerationService = {
    * Render the answers sent, as unsaved, or the submission's saved answers. Only a caller who could
    * save answers may send them.
    */
-  async print(caller: CallerIdentity, input: PrintInput): Promise<DocumentRenderOutcome> {
+  async print(
+    caller: CallerIdentity,
+    input: PrintInput,
+    token?: string,
+  ): Promise<DocumentRenderOutcome> {
     const operation = input.data ? SubmitterOperation.printUnsaved : SubmitterOperation.render;
-    const scope = await renderScope(caller, input.submissionId, operation);
+    const scope = await renderScope(caller, input.submissionId, operation, token);
     if (scope === 'notfound' || scope === 'denied') return { status: scope };
     const record = await getSubmissionRecordById(scope.workspaceId, input.submissionId);
     if (!record) return { status: 'notfound' };
