@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
+  getSubmitterPrintFacts,
   printWithStoredTemplate,
   printWithUploadedTemplate,
 } from '@/src/features/templates/data/printApi';
@@ -43,6 +44,21 @@ describe('printApi', () => {
       data: { name: 'Ada' },
     });
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ templateId: 't1', options: {} });
+  });
+
+  it('sends the submission token only when provided for facts and print', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ items: [], renderAvailable: false })))
+      .mockResolvedValueOnce(documentResponse())
+      .mockResolvedValueOnce(documentResponse());
+    vi.stubGlobal('fetch', fetchMock);
+    await getSubmitterPrintFacts(undefined, 's1', 'access');
+    await printWithStoredTemplate('submit', undefined, 's1', 't1', {}, undefined, 'access');
+    await printWithStoredTemplate('submit', undefined, 's1', 't1', {});
+    expect(fetchMock.mock.calls[0][1].headers['X-Submission-Token']).toBe('access');
+    expect(fetchMock.mock.calls[1][1].headers['X-Submission-Token']).toBe('access');
+    expect(fetchMock.mock.calls[2][1].headers).not.toHaveProperty('X-Submission-Token');
   });
 
   it('returns the rendered document from an uploaded template', async () => {

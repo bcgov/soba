@@ -3,12 +3,68 @@ import {
   parseNumberEnvValue,
   parseCsvValue,
   createEnvReader,
+  env,
   resolveApiBasePath,
   resolveDatabaseUrl,
   resolveTrustProxySetting,
 } from '../../../src/core/config/env';
 
 describe('env', () => {
+  it.each([undefined, '', 'a'.repeat(31), 'é'.repeat(15) + 'a'])(
+    'rejects a missing or short secret',
+    (secret) => {
+      const reader = createEnvReader({ SUBMISSION_ACCESS_TOKEN_SECRET: secret });
+      expect(() => reader.getSubmissionAccessTokenSecret()).toThrow(
+        /SUBMISSION_ACCESS_TOKEN_SECRET/,
+      );
+    },
+  );
+
+  it.each(['a'.repeat(32), 'é'.repeat(16)])('accepts a secret of 32 UTF-8 bytes', (secret) => {
+    expect(
+      createEnvReader({
+        SUBMISSION_ACCESS_TOKEN_SECRET: secret,
+      }).getSubmissionAccessTokenSecret(),
+    ).toBe(secret);
+  });
+
+  it('defaults the lifetime only when unset and accepts positive numbers', () => {
+    expect(createEnvReader({}).getSubmissionAccessTokenLifetimeMs()).toBe(900_000);
+    expect(
+      createEnvReader({
+        SUBMISSION_ACCESS_TOKEN_LIFETIME_MS: '1.5',
+      }).getSubmissionAccessTokenLifetimeMs(),
+    ).toBe(1.5);
+  });
+
+  it.each(['', ' ', '0', '-1', '900000ms', 'NaN', 'Infinity'])(
+    'rejects invalid lifetime %j',
+    (lifetime) => {
+      expect(() =>
+        createEnvReader({
+          SUBMISSION_ACCESS_TOKEN_LIFETIME_MS: lifetime,
+        }).getSubmissionAccessTokenLifetimeMs(),
+      ).toThrow('SUBMISSION_ACCESS_TOKEN_LIFETIME_MS must be a positive number');
+    },
+  );
+
+  it('applies the same validation to process environment getters', () => {
+    const savedSecret = process.env.SUBMISSION_ACCESS_TOKEN_SECRET;
+    const savedLifetime = process.env.SUBMISSION_ACCESS_TOKEN_LIFETIME_MS;
+    try {
+      process.env.SUBMISSION_ACCESS_TOKEN_SECRET = 'short';
+      process.env.SUBMISSION_ACCESS_TOKEN_LIFETIME_MS = '0';
+      expect(() => env.getSubmissionAccessTokenSecret()).toThrow(/SUBMISSION_ACCESS_TOKEN_SECRET/);
+      expect(() => env.getSubmissionAccessTokenLifetimeMs()).toThrow(
+        /SUBMISSION_ACCESS_TOKEN_LIFETIME_MS/,
+      );
+    } finally {
+      if (savedSecret === undefined) delete process.env.SUBMISSION_ACCESS_TOKEN_SECRET;
+      else process.env.SUBMISSION_ACCESS_TOKEN_SECRET = savedSecret;
+      if (savedLifetime === undefined) delete process.env.SUBMISSION_ACCESS_TOKEN_LIFETIME_MS;
+      else process.env.SUBMISSION_ACCESS_TOKEN_LIFETIME_MS = savedLifetime;
+    }
+  });
   it('parseBooleanEnvValue returns true for "true"', () => {
     expect(parseBooleanEnvValue('true')).toBe(true);
   });

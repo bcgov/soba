@@ -23,6 +23,7 @@ const pinoOptions: pino.LoggerOptions = {
       'req.headers["x-api-key"]',
       'req.headers["gw-jwt"]',
       'res.headers["set-cookie"]',
+      'req.headers["x-submission-token"]',
     ],
     censor: '[REDACTED]',
   },

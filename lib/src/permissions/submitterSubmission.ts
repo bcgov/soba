@@ -31,6 +31,16 @@ export interface SubmissionReviseFacts extends SubmissionAccessFacts {
   reviewStatus: SubmitterReviewLabel | null;
 }
 
+/** Submitted read facts: the state of a submission after it has been submitted. */
+export interface SubmissionSubmittedReadFacts {
+  role: string | null;
+  workflowState: string;
+  submittedByPublicUser: boolean;
+  tokenProvided: boolean;
+  tokenValid: boolean;
+  sharingEnabled: boolean;
+}
+
 /** A submit-mode decision: allowed, or refused with its reason. */
 export type SubmissionChange =
   | { status: typeof SubmissionChangeStatus.allowed }
@@ -38,6 +48,8 @@ export type SubmissionChange =
       status: typeof SubmissionChangeStatus.denied | typeof SubmissionChangeStatus.closed;
       code: ApiErrorCode;
     };
+
+export type SubmissionSubmittedReadDecision = 200 | 401 | 404;
 
 const ALLOWED: SubmissionChange = { status: SubmissionChangeStatus.allowed };
 
@@ -126,6 +138,22 @@ export const canSaveSubmissionDraft = (form: SubmitterFormFacts, caller: AccessC
 /** Any active grant reads it. The public user holds the grant on every anonymous submission. */
 export const canReadSubmission = (submission: SubmissionAccessFacts): boolean =>
   submission.role !== null;
+
+export const submittedReadStatusOf = (
+  facts: SubmissionSubmittedReadFacts,
+  caller: AccessCaller,
+): SubmissionSubmittedReadDecision => {
+  // an invalid supplied token always refuses access
+  if (facts.tokenProvided && !facts.tokenValid) return 404;
+  // signed in callers with a grant may read
+  if (isIdentifiedCaller(caller) && facts.role !== null) return 200;
+  // a submission made by a signed in person is private
+  if (!facts.submittedByPublicUser) return isIdentifiedCaller(caller) ? 404 : 401;
+  // anonymous submissions may be read with a valid token or sharing.
+  if (facts.tokenValid || facts.sharingEnabled) return 200;
+
+  return 404;
+};
 
 /**
  * Write grant: an active grant and the form's submit permission. State does not count here;

@@ -80,18 +80,25 @@ export const SubmissionRevisionInfoSchema = z.object({
 /** Save/submit response: the submission plus the revision this write produced. */
 export const SubmissionWriteResponseSchema = SubmissionResponseSchema.extend({
   revision: SubmissionRevisionInfoSchema,
+  submissionAccessToken: z.string().optional(),
+  expiresAt: z.iso.datetime().optional(),
 });
 
 /**
  * A submission as its submitter reads it: its review as they are told it, whether they can
- * continue it on the fill page, whether they can email themselves a copy of its confirmation, and
- * whether the confirmation screen shows its Confirmation ID.
+ * continue it, whether they can email a confirmation, the confirmation display settings, and
+ * whether this signed-in caller participates in it.
  */
 export const SubmitSubmissionResponseSchema = SubmissionResponseSchema.extend({
   reviewLabel: SubmitterReviewLabelSchema.nullable(),
   canContinue: z.boolean(),
   canEmailCopy: z.boolean(),
   showConfirmationId: z.boolean(),
+  showSubmissionAnswers: z.boolean(),
+  isOwnSubmission: z.boolean(),
+  canPrint: z.boolean(),
+  allowSubmitterPrint: z.boolean(),
+  allowSubmissionUrlSharing: z.boolean(),
 });
 
 export type SubmissionRevisionInfo = z.infer<typeof SubmissionRevisionInfoSchema>;

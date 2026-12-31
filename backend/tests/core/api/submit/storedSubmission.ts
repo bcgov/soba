@@ -10,6 +10,7 @@ export const storedSubmission = (
   overrides: {
     role?: string | null;
     workflowState?: string;
+    submittedBy?: string | null;
     reviewStatus?: SubmitterReviewLabel | null;
     statusId?: string | null;
     form?: Partial<SubmitterFormListRow>;
@@ -32,7 +33,7 @@ export const storedSubmission = (
       createdAt: new Date('2026-10-01T00:00:00.000Z'),
       updatedAt: new Date('2026-10-02T00:00:00.000Z'),
       createdBy: 'Owner',
-      submittedBy: 'u1',
+      submittedBy: overrides.submittedBy === undefined ? 'u1' : overrides.submittedBy,
       confirmationCode: 'K7M2Q9XA',
       engineSubmissionRef: 'engine-submission',
       engineSchemaRef: 'engine-form',

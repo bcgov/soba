@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { FormType, Submission } from '@formio/react';
 import { Button, InlineAlert } from '@bcgov/design-system-react-components';
 import type { ApiErrorCode } from '@soba/lib';
@@ -10,6 +11,10 @@ import { FormioV5FormRenderErrorBoundary } from '@/src/features/formio-v5/ui/For
 import { DynamicForm } from '@/src/features/formio-v5/ui/DynamicForm';
 import { fillFormOptions } from '@/src/features/formio-v5/fillFormOptions';
 import { withFilesUploadOnly } from '@/src/features/formio-v5/filesUploadOnly';
+import {
+  storeSubmissionToken,
+  clearSubmissionToken,
+} from '@/src/features/confirmation-screen/tokenStorage';
 import { useUnsavedEdits } from '@/src/features/formio-v5/ui/useUnsavedEdits';
 import {
   BLOCKED_REASON,
@@ -41,7 +46,7 @@ import type {
   SubmitFormVersionSchemaResponse,
   SubmitterForm,
 } from '@/src/types/forms';
-import { SubmissionWorkflowState } from '@/src/types/submissions';
+import { SubmissionWorkflowState, type SubmissionWriteResponse } from '@/src/types/submissions';
 import { PrintStatus, type PrintStatusCode } from '@/src/types/templates';
 import styles from './SubmissionFillForm.module.css';
 
@@ -176,8 +181,9 @@ export function SubmissionFillForm({
   const formInstanceRef = useRef<FormInstance | null>(null);
   // True once the loaded answers are in the webform.
   const [formReady, setFormReady] = useState(false);
-  // True once a submit is applied; the page is leaving for the confirmation.
+  // True once a submit is applied, whether navigating or showing the local confirmation.
   const submitted = useRef(false);
+  const [submittedWithoutToken, setSubmittedWithoutToken] = useState(false);
 
   const { unsaved, edited, isUnsaved, beginSave, onFormChange, formProps } = useUnsavedEdits({
     canWrite,
@@ -294,9 +300,30 @@ export function SubmissionFillForm({
     if (outcome?.status === 'held' && outcome.reason === 'closed') leaveClosed();
   };
 
+  const finishSubmit = (value: SubmissionWriteResponse, submission: Submission) => {
+    submitted.current = true;
+    flushSync(() => beginSave()());
+    clearSubmissionToken(submissionId);
+    if (value.submissionAccessToken && value.expiresAt) {
+      storeSubmissionToken(submissionId, {
+        token: value.submissionAccessToken,
+        expiresAt: value.expiresAt,
+      });
+    }
+    // Lets BCGovFile forget the browser's records of the files this submission now holds.
+    formInstanceRef.current?.emit('submitDone', submission);
+    if (value.submissionAccessToken && value.expiresAt) {
+      addNotification({ text: labels.submitSuccess, type: 'success' });
+      // Replace, so Back does not return to the fill page of a submitted record.
+      router.replace(`${submissionPath}/success`);
+    } else {
+      // The response doesn't say whether the form allows showing its confirmation ID.
+      setSubmittedWithoutToken(true);
+    }
+  };
+
   const submitForm = async (submission: Submission) => {
-    // Submitted, and on the way to the confirmation. Form.io's button takes submitDone as leave to
-    // submit again, which would find the submission closed and send the filler to its view instead.
+    // Form.io's button takes submitDone as leave to submit again, even after a successful submit.
     if (submitted.current) return;
     if (!writer.hasBase()) {
       setRenderError(labels.loadError);
@@ -307,13 +334,7 @@ export function SubmissionFillForm({
       const outcome = await writer.submit((submission?.data ?? {}) as Record<string, unknown>);
       switch (outcome.status) {
         case 'applied':
-          submitted.current = true;
-          addNotification({ text: labels.submitSuccess, type: 'success' });
-          // Lets BCGovFile forget the browser's records of the files this submission now holds.
-          formInstanceRef.current?.emit('submitDone', submission);
-          // Straight to the confirmation. replace, so Back does not return to the fill page of a
-          // submitted record.
-          router.replace(`${submissionPath}/success`);
+          finishSubmit(outcome.value, submission);
           break;
         case 'held':
           // A blocked submit sent nothing, so a message on screen still stands.
@@ -371,6 +392,17 @@ export function SubmissionFillForm({
       })}
     />
   );
+
+  if (submittedWithoutToken) {
+    return (
+      <InlineAlert
+        variant="success"
+        role="status"
+        title={labels.submitSuccess}
+        data-testid="submission-fill-success"
+      />
+    );
+  }
 
   // Signed in only: every anonymous filler shares one user, whose submissions are not theirs.
   const mySubmissionsLink = signedIn ? (

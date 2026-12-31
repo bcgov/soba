@@ -182,6 +182,13 @@ The `allowSubmitterEmailCopy` setting allows submitters to request an email cont
 Confirmation ID, and applicable submission links. Copies are sent only while the `notifications`
 feature is enabled.
 
+Every email-copy request needs a valid, unexpired `X-Submission-Token` for the submission and
+requesting actor, including requests from signed-in participants. Sign-in, a participant grant or
+URL sharing does not replace the token. A missing, invalid or expired token returns 404 and queues
+no email. The confirmation page sends the token saved for that submission in the tab's session
+storage; the token is not included in emailed links. If it expires while the page is open, using
+Email receipt reports that the confirmation page has expired.
+
 A signed in requester receives a link to their submission. On a non-public form, they also receive
 a link to their past submissions. An anonymous requester on a public form receives a submission
 link only when `allowSubmissionUrlSharing` is enabled for that form.

@@ -55,6 +55,24 @@ beforeEach(() => {
 });
 
 describe('EmailReceiptButton', () => {
+  it('reports an expired confirmation instead of sending', async () => {
+    const user = userEvent.setup();
+    render(
+      <Provider store={store}>
+        <EmailReceiptButton
+          submissionId="sub-1"
+          submissionToken={{ token: 't', expiresAt: '2020-01-01T00:00:00Z' }}
+        />
+      </Provider>,
+    );
+    await user.click(screen.getByTestId('submission-email-receipt'));
+    expect(mockAddNotification).toHaveBeenCalledWith({
+      type: 'error',
+      text: en.submission.success.expired,
+    });
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+
   it('starts an anonymous submitter with a blank address', async () => {
     const user = userEvent.setup();
     renderButton();
@@ -76,7 +94,7 @@ describe('EmailReceiptButton', () => {
     await user.type(address(), 'other@example.com');
     await user.click(screen.getByTestId('submission-email-receipt-send'));
     await waitFor(() =>
-      expect(mockSend).toHaveBeenCalledWith('token', 'sub-1', 'other@example.com'),
+      expect(mockSend).toHaveBeenCalledWith('token', 'sub-1', 'other@example.com', undefined),
     );
   });
 
@@ -122,7 +140,7 @@ describe('EmailReceiptButton', () => {
     await user.click(screen.getByTestId('submission-email-receipt-send'));
 
     await waitFor(() =>
-      expect(mockSend).toHaveBeenCalledWith(undefined, 'sub-1', 'pat@example.com'),
+      expect(mockSend).toHaveBeenCalledWith(undefined, 'sub-1', 'pat@example.com', undefined),
     );
     expect(mockAddNotification).toHaveBeenCalledWith({
       type: 'success',

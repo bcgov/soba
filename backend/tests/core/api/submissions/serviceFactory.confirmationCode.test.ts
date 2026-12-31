@@ -1,5 +1,5 @@
 import { createSubmissionsApiService } from '../../../../src/core/api/submissions/serviceFactory';
-import type { SubmissionService } from '../../../../src/core/services/submissionService';
+import { SubmissionService } from '../../../../src/core/services/submissionService';
 
 const SCOPE = {
   workspaceIds: ['ws1'],
@@ -52,5 +52,39 @@ describe('confirmation code in submission responses', () => {
     expect((await api.get(ctx, 's1'))?.confirmationCode).toBe('K7M2Q9XA');
     const list = await api.list(SCOPE, listQuery);
     expect(list.items[0].confirmationCode).toBe('K7M2Q9XA');
+  });
+});
+
+describe('submission writes', () => {
+  it.each([true, false])('passes replayed=%s through from submit', async (replayed) => {
+    const service = new SubmissionService();
+    const revision = { id: 'r1', revisionNo: 1, status: 'current', reason: 'accepted' } as const;
+    const submit = jest.spyOn(service, 'submit').mockResolvedValue({
+      record: {
+        ...row('submitted'),
+        workspaceId: 'ws1',
+        engineSubmissionRef: 'engine-ref',
+        engineSyncError: null,
+        statusId: null,
+        updatedBy: null,
+        deletedAt: null,
+        deletedBy: null,
+      },
+      revision,
+      replayed,
+    });
+    const api = createSubmissionsApiService(service);
+    const writeCtx = { workspaceId: 'ws1', actorId: 'u1', actorDisplayLabel: null };
+    const body = { data: { answer: 'yes' }, revisionId: 'r1', baseRevisionId: 'r0' };
+
+    const result = await api.submit(writeCtx, 's1', body);
+
+    expect(submit).toHaveBeenCalledWith({ ...writeCtx, submissionId: 's1', ...body });
+    expect(result).toMatchObject({
+      id: 's1',
+      confirmationCode: 'K7M2Q9XA',
+      revision,
+      replayed,
+    });
   });
 });

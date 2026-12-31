@@ -34,6 +34,8 @@ declare global {
       listScope?: CoreListScope;
       /** The submission a submit route acts on, read once by loadSubmitterSubmission. */
       submitterSubmission?: SubmitterSubmission;
+      /** Whether the request's submission access token was valid for its caller. */
+      submissionAccessTokenValid?: boolean;
       /** The form a submit route acts on, read once by its form or form version load. */
       submitterForm?: SubmitterFormListRow;
       /** The form version a submit route reads, read once by loadSubmitterFormVersion. */
