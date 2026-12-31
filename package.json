@@ -13,6 +13,7 @@
     "test:frontend": "pnpm --filter frontend run test",
     "test:backend": "pnpm --filter backend run test",
     "test:gateway": "node --test deployments/gateway/tests/*.test.mjs",
+    "test:chart": "node --test deployments/helm/soba/tests/chart.test.mjs",
     "test:formio-purge": "node --test deployments/helm/soba/tests/formio-purge.test.mjs",
     "lint": "pnpm lint:lib && pnpm lint:frontend && pnpm lint:backend",
     "lint:fix": "pnpm lint:fix:lib && pnpm lint:fix:frontend && pnpm lint:fix:backend",

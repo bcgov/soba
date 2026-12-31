@@ -42,6 +42,7 @@ backend:
   livenessProbe:
     initialDelaySeconds: 15
     periodSeconds: 20
+    timeoutSeconds: 10
   readinessProbe:
     initialDelaySeconds: 5
     periodSeconds: 10
@@ -421,9 +422,17 @@ frontend:
   # allowlist. Hostnames only, without scheme or path.
   externalHosts: []
   replicas: 1
+  # How long a new pod may take to reach the backend: failureThreshold tries, periodSeconds apart.
+  # Then it restarts. Keep the total under the deploy's timeout.
+  startupProbe:
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 10
+    failureThreshold: 30
   livenessProbe:
     initialDelaySeconds: 15
     periodSeconds: 20
+    timeoutSeconds: 10
   readinessProbe:
     initialDelaySeconds: 5
     periodSeconds: 10
@@ -530,13 +539,15 @@ formio:
       memory: 512Mi
   service:
     port: 3001
+  # Form.io validates submits one at a time, so its health check waits behind them.
   livenessProbe:
     initialDelaySeconds: 30
     periodSeconds: 20
+    timeoutSeconds: 20
   readinessProbe:
     initialDelaySeconds: 10
     periodSeconds: 10
-    timeoutSeconds: 5
+    timeoutSeconds: 20
   admin:
     email: formio@soba.gov.bc.ca
     # password: unset generates one in the formio secret

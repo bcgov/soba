@@ -1,5 +1,5 @@
-# Static analysis and unit tests (pnpm qa), the Form.io purge against a real MongoDB, plus lint and
-# format for integration/playwright.
+# Static analysis and unit tests (pnpm qa), the Helm chart's tests, the Form.io purge against a real
+# MongoDB, plus lint and format for integration/playwright.
 name: QA
 
 on:
@@ -45,6 +45,9 @@ jobs:
             command: pnpm --filter @soba/lib run test
           - name: Gateway · unit tests
             command: pnpm run test:gateway
+          # Needs Helm, so pnpm qa leaves it out.
+          - name: Helm chart · tests
+            command: pnpm run test:chart
           # Starts its own MongoDB in Docker, so pnpm qa leaves it out.
           - name: Form.io purge · MongoDB test
             command: pnpm run test:formio-purge

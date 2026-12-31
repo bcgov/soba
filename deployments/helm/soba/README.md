@@ -56,7 +56,7 @@ services without changing the chart structure.
 ## Prerequisites
 
 - Helm 3.x
-- Kubernetes 1.24+
+- Kubernetes 1.27+
 - **PostgreSQL** — the database is **not** included in this chart and must be
   provisioned separately (managed service, Bitnami sub-chart, CrunchyDB operator, etc.)
 - **Valkey** and **ClamAV** — one of each per namespace, installed by hand from
@@ -74,6 +74,7 @@ services without changing the chart structure.
 templates/
 ├── _helpers.tpl                 # Naming, labels, URL helpers
 ├── networkpolicy.yaml           # Inter-component + ingress traffic rules
+├── pdb.yaml                     # PodDisruptionBudgets, see Node Drains
 ├── secrets/
 │   ├── db-secret.yaml           # DATABASE_URL or DB_PASSWORD
 │   └── formio-secret.yaml       # Form.io admin creds, JWT secret, NODE_CONFIG
@@ -121,6 +122,49 @@ The frontend ConfigMap wires two base URLs (see `frontend/src/shared/config/runt
 | `SOBA_API_INTERNAL_URL`         | Next.js server (SSR) — cluster Service DNS: `http://<release>-backend.<namespace>.svc.cluster.local:<backend.service.port>/api/v1` |
 
 Override the internal URL with `frontend.internalApiBaseUrl` if you use a mesh, split namespaces, or a different Service name.
+
+## Frontend Health Checks
+
+| Check     | Address              | Needs the backend | When it fails                                         |
+| --------- | -------------------- | ----------------- | ----------------------------------------------------- |
+| startup   | `<routePath>/`       | yes               | the pod gets no traffic, and restarts after 5 minutes |
+| readiness | `<routePath>/health` | no                | the pod gets no traffic                               |
+| liveness  | `<routePath>/health` | no                | the pod restarts                                      |
+
+The startup check runs until it passes once, and the other two start after that. So a deploy fails
+when the new frontend cannot reach the backend, and the old pods keep serving. Once started, a pod
+stays in service while the backend is down and shows its own error page.
+
+A pod that starts during an outage gets no traffic until it reaches the backend. After 5 minutes it
+restarts and tries again, with a growing delay between restarts, so it can come back a few minutes
+after the backend does.
+
+The times are in `frontend.startupProbe`, `frontend.readinessProbe` and `frontend.livenessProbe`.
+
+## Health Check Times
+
+A check fails when the pod takes longer than `timeoutSeconds` to answer. Three failures in a row
+restart the pod (`livenessProbe`) or take it out of service (`readinessProbe`).
+
+| Component | `livenessProbe.timeoutSeconds` | `readinessProbe.timeoutSeconds` | A stuck pod restarts within |
+| --------- | ------------------------------ | ------------------------------- | --------------------------- |
+| backend   | 10                             | 5, and 10 on PR environments    | 100 seconds                 |
+| frontend  | 10                             | 5                               | 100 seconds, once started   |
+| Form.io   | 20                             | 20                              | 110 seconds                 |
+
+The restart times include the 30 seconds a pod gets to shut down. Form.io validates submits one at a
+time, so its health check waits behind them. With a shorter limit a busy pod restarts, and the other
+one gets its submits as well.
+
+## Node Drains
+
+The backend, each frontend app and Form.io get a PodDisruptionBudget wherever they can run more than
+one pod: `replicas`, or `autoscaling.maxReplicas` with autoscaling on, is above 1. A drain then takes
+one pod of a component at a time, and waits while another is down. Pods that are not ready can always
+be moved, so a component whose pods are all failing does not block the drain. With the backend down,
+a moved frontend pod cannot start, so the drain waits before it takes the app's last ready pod.
+
+A budget does not help a component with one pod, or when a node crashes.
 
 ## Database Configuration
 

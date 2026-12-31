@@ -115,9 +115,6 @@ frontend:
   externalHosts:
     - submit-dev.api.gov.bc.ca
   replicas: 1
-  readinessProbe:
-    initialDelaySeconds: 25
-    timeoutSeconds: 10
   resources:
     requests:
       cpu: 25m

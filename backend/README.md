@@ -36,6 +36,7 @@ The backend uses two env files, loaded in order (later overrides earlier):
 - Set `SUBMISSION_ACCESS_TOKEN_SECRET` to a securely generated secret of at least 32 UTF-8 bytes.
   The backend refuses to start if it is missing or shorter. `SUBMISSION_ACCESS_TOKEN_LIFETIME_MS`
   must be a positive number of milliseconds; when unset it defaults to 900000 (15 minutes).
+  `.env.local.example` has a secret for local use only.
 
 | File                 | Purpose                                 | Committed |
 | -------------------- | --------------------------------------- | --------- |

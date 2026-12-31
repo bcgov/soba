@@ -186,7 +186,7 @@ jobs:
           fi
 
           echo "Sweeping all resources with label ${LABEL}..."
-          oc delete all,secret,pvc,configmap,serviceaccount,networkpolicy \
+          oc delete all,secret,pvc,configmap,serviceaccount,networkpolicy,poddisruptionbudget \
             -l "${LABEL}" \
             -n "${NAMESPACE}" \
             --ignore-not-found

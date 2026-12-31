@@ -6,9 +6,8 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { render } from './render.mjs';
 
-const chart = fileURLToPath(new URL('..', import.meta.url));
 // The major version deployments/helm/action-mongodb runs.
 const MONGO_IMAGE = 'mirror.gcr.io/library/mongo:8.2';
 
@@ -25,33 +24,7 @@ const mongosh = (script) =>
     ...['--eval', `const formio = db.getSiblingDB('formio-ce'); ${script}`],
   );
 
-const helm = (...args) => execFileSync('helm', args, { encoding: 'utf8', stdio: 'pipe' });
-/** What the chart renders for an environment. Helm also turns its YAML into JSON. */
-const render = (release, environment) => {
-  const rendered = helm(
-    ...['template', release, chart, '-f', join(chart, `values-${environment}.yaml`)],
-    ...[
-      '--set-string',
-      `mongodb.external.host=${name},mongodb.external.authSecretName=mongodb-auth`,
-    ],
-    ...['--set-string', 'vault.role=x,vault.secretPath=x,vault.serviceAccountName=x'],
-    ...['--set-string', 'database.existingSecretName=x,global.prNumber=1'],
-  );
-  const converter = join(files, 'converter');
-  mkdirSync(join(converter, 'templates'), { recursive: true });
-  writeFileSync(join(converter, 'Chart.yaml'), 'apiVersion: v2\nname: converter\nversion: 0.0.1\n');
-  writeFileSync(join(converter, 'rendered.yaml'), rendered);
-  writeFileSync(
-    join(converter, 'templates/json.yaml'),
-    '{{ range splitList "\\n---\\n" (.Files.Get "rendered.yaml") }}\n#json {{ fromYaml . | toJson }}\n{{ end }}',
-  );
-  return helm('template', converter)
-    .split('\n')
-    .filter((line) => line.startsWith('#json '))
-    .map((line) => JSON.parse(line.slice('#json '.length)))
-    .filter((object) => object.kind);
-};
-const chartObjects = render(RELEASE, 'prod');
+const chartObjects = render(RELEASE, 'prod', name);
 const find = (kind, objectName) =>
   chartObjects.find((object) => object.kind === kind && object.metadata.name === objectName);
 const cronJob = find('CronJob', `${RELEASE}-formio-purge`);

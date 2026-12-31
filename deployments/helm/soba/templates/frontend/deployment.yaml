@@ -33,15 +33,26 @@ spec:
           envFrom:
             - configMapRef:
                 name: {{ include "soba.fullname" $root }}-frontend-{{ $name }}
-          livenessProbe:
+          # Loads a page that needs the backend. The other probes must not: a backend outage would
+          # stop the frontend too.
+          startupProbe:
             httpGet:
               path: {{ $app.routePath }}/
               port: http
+            initialDelaySeconds: {{ $root.Values.frontend.startupProbe.initialDelaySeconds }}
+            periodSeconds: {{ $root.Values.frontend.startupProbe.periodSeconds }}
+            timeoutSeconds: {{ $root.Values.frontend.startupProbe.timeoutSeconds }}
+            failureThreshold: {{ $root.Values.frontend.startupProbe.failureThreshold }}
+          livenessProbe:
+            httpGet:
+              path: {{ $app.routePath }}/health
+              port: http
             initialDelaySeconds: {{ $root.Values.frontend.livenessProbe.initialDelaySeconds }}
             periodSeconds: {{ $root.Values.frontend.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ $root.Values.frontend.livenessProbe.timeoutSeconds }}
           readinessProbe:
             httpGet:
-              path: {{ $app.routePath }}/
+              path: {{ $app.routePath }}/health
               port: http
             initialDelaySeconds: {{ $root.Values.frontend.readinessProbe.initialDelaySeconds }}
             periodSeconds: {{ $root.Values.frontend.readinessProbe.periodSeconds }}
