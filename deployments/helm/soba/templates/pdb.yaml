@@ -1,0 +1,31 @@
+{{- /* A budget for the backend, each frontend app and Form.io, where they can run more than one pod. */}}
+{{- $root := . }}
+{{- $backend := .Values.backend }}
+{{- $frontend := .Values.frontend }}
+{{- $pods := dict "backend" (ternary $backend.autoscaling.maxReplicas $backend.replicas $backend.autoscaling.enabled) }}
+{{- range $name, $app := $frontend.apps }}
+{{- if ne $app.enabled false }}
+{{- $_ := set $pods (printf "frontend-%s" $name) (ternary $frontend.autoscaling.maxReplicas $frontend.replicas $frontend.autoscaling.enabled) }}
+{{- end }}
+{{- end }}
+{{- if .Values.formio.internal.enabled }}
+{{- $_ := set $pods "formio" .Values.formio.replicas }}
+{{- end }}
+{{- range $component, $count := $pods }}
+{{- if gt (int $count) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "soba.fullname" $root }}-{{ $component }}
+  labels:
+    {{- include "soba.labels" (dict "root" $root "component" $component) | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  # Without this, a component whose pods are all failing blocks a node drain.
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      {{- include "soba.selectorLabels" (dict "root" $root "component" $component) | nindent 6 }}
+{{- end }}
+{{- end }}

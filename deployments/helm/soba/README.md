@@ -56,7 +56,7 @@ services without changing the chart structure.
 ## Prerequisites
 
 - Helm 3.x
-- Kubernetes 1.24+
+- Kubernetes 1.27+
 - **PostgreSQL** — the database is **not** included in this chart and must be
   provisioned separately (managed service, Bitnami sub-chart, CrunchyDB operator, etc.)
 - **Valkey** and **ClamAV** — one of each per namespace, installed by hand from
@@ -74,6 +74,7 @@ services without changing the chart structure.
 templates/
 ├── _helpers.tpl                 # Naming, labels, URL helpers
 ├── networkpolicy.yaml           # Inter-component + ingress traffic rules
+├── pdb.yaml                     # PodDisruptionBudgets, see Node Drains
 ├── secrets/
 │   ├── db-secret.yaml           # DATABASE_URL or DB_PASSWORD
 │   └── formio-secret.yaml       # Form.io admin creds, JWT secret, NODE_CONFIG
@@ -153,6 +154,16 @@ restart the pod (`livenessProbe`) or take it out of service (`readinessProbe`).
 The restart times include the 30 seconds a pod gets to shut down. Form.io validates submits one at a
 time, so its health check waits behind them. With a shorter limit a busy pod restarts, and the other
 one gets its submits as well.
+
+## Node Drains
+
+The backend, each frontend app and Form.io get a PodDisruptionBudget wherever they can run more than
+one pod: `replicas`, or `autoscaling.maxReplicas` with autoscaling on, is above 1. A drain then takes
+one pod of a component at a time, and waits while another is down. Pods that are not ready can always
+be moved, so a component whose pods are all failing does not block the drain. With the backend down,
+a moved frontend pod cannot start, so the drain waits before it takes the app's last ready pod.
+
+A budget does not help a component with one pod, or when a node crashes.
 
 ## Database Configuration
 

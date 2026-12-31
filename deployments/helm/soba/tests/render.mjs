@@ -8,8 +8,11 @@ const chart = fileURLToPath(new URL('..', import.meta.url));
 
 const helm = (...args) => execFileSync('helm', args, { encoding: 'utf8', stdio: 'pipe' });
 
-/** What the chart renders for an environment. Helm also turns its YAML into JSON. */
-export const render = (release, environment, mongoHost = 'x') => {
+/**
+ * What the chart renders for an environment. Helm also turns its YAML into JSON.
+ * `settings` are extra `--set` values, such as `backend.replicas=2`.
+ */
+export const render = (release, environment, mongoHost = 'x', settings = []) => {
   const rendered = helm(
     ...['template', release, chart, '-f', join(chart, `values-${environment}.yaml`)],
     ...[
@@ -18,6 +21,7 @@ export const render = (release, environment, mongoHost = 'x') => {
     ],
     ...['--set-string', 'vault.role=x,vault.secretPath=x,vault.serviceAccountName=x'],
     ...['--set-string', 'database.existingSecretName=x,global.prNumber=1'],
+    ...settings.flatMap((setting) => ['--set', setting]),
   );
   const converter = mkdtempSync(join(tmpdir(), 'soba-chart-'));
   try {
