@@ -217,6 +217,7 @@ export interface ListParticipantSubmissionsInput {
   offset: number;
   limit: number;
   workflowState?: MySubmissionState;
+  formId?: string;
   q?: string;
   sort: SubmissionListSort;
   locale: SortLocale;
@@ -670,6 +671,7 @@ export const listSubmissionsForParticipant = async (
       : inArray(submissions.workflowState, [...MY_SUBMISSION_STATES]),
   ];
 
+  if (input.formId) whereClauses.push(eq(submissions.formId, input.formId));
   if (input.q) {
     const pattern = likePattern(input.q);
     whereClauses.push(or(ilike(forms.name, pattern), shownCodeMatches(pattern)));

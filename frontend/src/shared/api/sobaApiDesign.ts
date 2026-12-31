@@ -29,6 +29,7 @@ import {
   type SubmissionReview,
   type SubmissionReviewers,
   type SubmissionReviewStatus,
+  type SubmitterEmail,
   type UpdateSubmissionStatusBody,
 } from '@/src/types/submissionReview';
 import type {
@@ -263,6 +264,18 @@ export async function getSobaSubmissionReviewers(
 ): Promise<SubmissionReviewers> {
   const response = await sobaFetch(
     `${reviewPath(submissionId)}${SubmissionReviewSubpaths.reviewers}`,
+    { token },
+  );
+  return parseJson(response);
+}
+
+/** Who the submitters' email would go to if the caller changed the status now, or why no one. */
+export async function getSobaSubmitterEmail(
+  token: string,
+  submissionId: string,
+): Promise<SubmitterEmail> {
+  const response = await sobaFetch(
+    `${reviewPath(submissionId)}${SubmissionReviewSubpaths.submitterEmail}`,
     { token },
   );
   return parseJson(response);

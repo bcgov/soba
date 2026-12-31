@@ -14,6 +14,7 @@ import {
 import {
   addSubmissionNote,
   getSubmissionReview,
+  getSubmitterEmail,
   listSubmissionReviewers,
   updateSubmissionStatus,
 } from './reviewController';
@@ -73,8 +74,8 @@ router.delete(
   deleteSubmission,
 );
 
-// Review of a submission: anyone who reads it sees the review; writing to it, or listing who it can
-// be assigned to, takes review.
+// Review of a submission: anyone who reads it sees the review; writing to it, or reading who it can
+// be assigned to or who a change would email, takes review.
 router.get(
   REVIEW_PATH,
   validateRequest({ params: SubmissionIdParamsSchema }),
@@ -102,6 +103,13 @@ router.get(
   submissionResource,
   requireFormPermissions([Permissions.submission_review]),
   listSubmissionReviewers,
+);
+router.get(
+  `${REVIEW_PATH}${SubmissionReviewSubpaths.submitterEmail}`,
+  validateRequest({ params: SubmissionIdParamsSchema }),
+  submissionResource,
+  requireFormPermissions([Permissions.submission_review]),
+  getSubmitterEmail,
 );
 
 export { router as designSubmissionsRouter };

@@ -7,6 +7,7 @@ import {
   addSobaSubmissionNote,
   getSobaSubmissionReview,
   getSobaSubmissionReviewers,
+  getSobaSubmitterEmail,
   updateSobaSubmissionStatus,
 } from '@/src/shared/api/sobaApi';
 import {
@@ -14,6 +15,7 @@ import {
   type SubmissionReview,
   type SubmissionReviewers,
   type SubmissionReviewStatus,
+  type SubmitterEmail,
 } from '@/src/types/submissionReview';
 import { Permissions } from '@/src/types/permissions';
 import { useAuthedSWR } from '@/src/shared/api/useAuthedSWR';
@@ -30,6 +32,8 @@ export const submissionReviewersKey = (submissionId: string) => [
   'submission-reviewers',
   submissionId,
 ];
+
+export const submitterEmailKey = (submissionId: string) => ['submitter-email', submissionId];
 
 /** A status change the reviewer asks for; the hook adds which status it is made from. */
 export interface StatusChange {
@@ -136,4 +140,16 @@ export function useSubmissionReviewers(submissionId: string, enabled: boolean) {
     refresh,
   };
   return reviewers;
+}
+
+/**
+ * Who a revision or completion email would go to, or why no one. Read only when `enabled`, as only
+ * reviewers may. Null until it is known: the panel then says nothing about the email.
+ */
+export function useSubmitterEmail(submissionId: string, enabled: boolean): SubmitterEmail | null {
+  const { data } = useAuthedSWR<SubmitterEmail>(
+    enabled ? submitterEmailKey(submissionId) : null,
+    (token) => getSobaSubmitterEmail(token, submissionId),
+  );
+  return data ?? null;
 }

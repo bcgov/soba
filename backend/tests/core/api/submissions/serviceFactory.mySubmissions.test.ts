@@ -44,6 +44,7 @@ const query = {
   offset: 10,
   limit: 5,
   workflowState: 'draft' as const,
+  formId: 'f1',
   q: 'tax',
   sort: 'updatedAt:desc' as const,
   locale: 'fr' as const,
@@ -107,7 +108,7 @@ describe("listMine: the caller's own submissions", () => {
       },
     ]);
     expect(result.page).toEqual({ offset: 10, limit: 5, total: 12 });
-    expect(result.filters).toEqual({ workflowState: 'draft', q: 'tax' });
+    expect(result.filters).toEqual({ workflowState: 'draft', formId: 'f1', q: 'tax' });
     expect(result.sort).toBe('updatedAt:desc');
   });
 

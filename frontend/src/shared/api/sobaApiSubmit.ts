@@ -128,11 +128,15 @@ export async function submitSobaFormSubmission(
 /** One page of the caller's own draft and submitted submissions; signed-in callers only. */
 export async function getMySubmissions(
   token: string,
-  args: ListQueryArgs & { workflowState?: MySubmissionState },
+  args: ListQueryArgs & { workflowState?: MySubmissionState; formId?: string },
 ): Promise<ListMySubmissionsResponse> {
   const response = await sobaFetch('/submit/submissions/mine', {
     token,
-    query: { ...toListRequestQuery(args), workflowState: args.workflowState },
+    query: {
+      ...toListRequestQuery(args),
+      workflowState: args.workflowState,
+      formId: args.formId,
+    },
     headers: sortLocaleHeaders(args.locale),
   });
   return parseJson(response);

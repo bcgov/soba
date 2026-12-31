@@ -175,6 +175,7 @@ export const ListMySubmissionsResponseSchema = z.object({
   page: OffsetPageSchema,
   filters: z.object({
     workflowState: MySubmissionStateSchema.optional(),
+    formId: z.string().optional(),
     q: z.string().optional(),
   }),
   sort: SubmissionSortSchema,

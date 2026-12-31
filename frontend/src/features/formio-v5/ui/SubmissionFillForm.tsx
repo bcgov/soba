@@ -32,6 +32,7 @@ import { useSubmitterPrint } from '@/src/features/templates/data/useSubmissionPr
 import { printBaseName } from '@/src/features/templates/printFileName';
 import { PrintMarks } from '@/src/features/templates/ui/PrintMarks';
 import { PrintSubmissionButton } from '@/src/features/templates/ui/PrintSubmissionButton';
+import { MyFormSubmissionsLink } from '@/src/features/formio-v5/ui/MyFormSubmissionsLink';
 import { LeaveGuard } from '@/src/components/LeaveGuard';
 import { usePageHeading } from '@/src/components/PageHeader';
 import { StickyToolbar } from '@/src/components/StickyToolbar';
@@ -68,6 +69,8 @@ export type FillLabels = {
   requestFailed: string;
   formUpdated: string;
   continueUpdated: string;
+  /** The link to the filler's drafts and submissions of this form. */
+  mySubmissions: string;
   version: string;
   errors: Record<ApiErrorCode, string>;
 };
@@ -369,6 +372,11 @@ export function SubmissionFillForm({
     />
   );
 
+  // Signed in only: every anonymous filler shares one user, whose submissions are not theirs.
+  const mySubmissionsLink = signedIn ? (
+    <MyFormSubmissionsLink formId={snapshot.form.id} label={labels.mySubmissions} />
+  ) : null;
+
   return (
     <>
       <LeaveGuard active={edited} />
@@ -387,7 +395,12 @@ export function SubmissionFillForm({
       <StickyToolbar
         data-testid="submission-fill-toolbar"
         actionsTestId={canSaveDraft ? 'submission-fill-actions' : undefined}
-        end={printButton}
+        end={
+          <div className={styles.links}>
+            {mySubmissionsLink}
+            {printButton}
+          </div>
+        }
         notices={
           <>
             {renderError ? (

@@ -161,6 +161,7 @@ export const listMySubmissions = asyncHandler(async (req: Request, res: Response
       offset: query.offset,
       limit: query.limit,
       workflowState: query.workflowState,
+      formId: query.formId,
       q: query.q,
       sort: query.sort,
       locale: req.sortLocale!,

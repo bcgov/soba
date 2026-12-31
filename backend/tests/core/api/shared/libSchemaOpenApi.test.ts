@@ -132,6 +132,7 @@ describe('OpenAPI components for lib-backed schemas', () => {
     'Admin_JobProgress',
     'Admin_JobResult',
     'Submissions_SubmissionReviewUser',
+    'Submissions_SubmitterEmail',
   ])('keeps %s free of nullable at its top', (name) => {
     expect(at(schemas, name, 'nullable')).toBeUndefined();
   });
@@ -178,6 +179,9 @@ describe('OpenAPI components for lib-backed schemas', () => {
       maxLength: 4000,
     });
     expect(at(schemas, 'Submissions_SubmissionReviewers', 'properties', 'items', 'items')).toEqual(
+      ref('Submissions_SubmissionReviewUser'),
+    );
+    expect(at(schemas, 'Submissions_SubmitterEmail', 'properties', 'recipients', 'items')).toEqual(
       ref('Submissions_SubmissionReviewUser'),
     );
     expect(

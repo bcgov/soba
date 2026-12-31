@@ -9,6 +9,7 @@ import {
   type EditableFormInstance,
 } from '@/src/features/formio-v5/ui/EditableFormView';
 import { ReadOnlyFormView } from '@/src/features/formio-v5/ui/ReadOnlyFormView';
+import styles from './SubmissionAnswersPanel.module.css';
 
 type SubmissionAnswersPanelProps = {
   schema: FormType | null;
@@ -23,6 +24,8 @@ type SubmissionAnswersPanelProps = {
   pending: boolean;
   /** Whether the caller may change the answers. */
   canEdit: boolean;
+  /** Whether the caller could edit but for the submitter revising the answers. */
+  editHeld: boolean;
   /** Whether the submission has submitted answers, and so a history of changes to them. */
   hasHistory: boolean;
   onEdit: () => void;
@@ -41,6 +44,7 @@ export function SubmissionAnswersPanel({
   changed,
   pending,
   canEdit,
+  editHeld,
   hasHistory,
   onEdit,
   onDataChange,
@@ -131,6 +135,15 @@ export function SubmissionAnswersPanel({
       ) : (
         <>
           <ReadOnlyFormView schema={schema} submission={answers} testId="submission-view-form" />
+          {editHeld ? (
+            <div className={`${styles.editHeld} d-print-none`}>
+              <InlineAlert
+                variant="info"
+                title={dictReview.editHeldForRevision}
+                data-testid="submission-edit-held"
+              />
+            </div>
+          ) : null}
           {canEdit || hasHistory ? (
             <div className="d-flex gap-2 mt-3 d-print-none">
               {canEdit ? (

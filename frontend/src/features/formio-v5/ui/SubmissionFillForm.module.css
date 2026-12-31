@@ -2,6 +2,14 @@
   text-align: end;
 }
 
+/* The My Submissions link and the print button, side by side. */
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--layout-margin-medium);
+}
+
 @media print {
   .notices {
     display: none;
