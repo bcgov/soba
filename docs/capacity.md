@@ -50,17 +50,34 @@ oc logs -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=back
 ## Load test
 
 `scripts/load/submit-load.mjs` sends anonymous uploads, submits, or both, to a form open to the
-public. Each upload has its own submission and is deleted afterwards. The submissions stay, so run it
-on a review environment or a local stack.
+public. Each upload has its own submission and is deleted afterwards. The submissions stay until the
+last step removes them.
 
-A review environment shares dev's Form.io and ClamAV. Run only uploads there: 50 submits at once keep
-Form.io too busy to answer its liveness probe, and OpenShift restarts it for everyone on dev. Run
-submits on a local stack. Uploads on dev are slow during the test.
+A review environment shares dev's Form.io and ClamAV. 50 submits at once keep both Form.io pods at
+their CPU limit, so forms on dev and in every review environment are slow during the test. An upload
+test slows their uploads. Agree on a time first.
 
-1. Publish a form with a data grid and open it to the public. Its id is in its address, after
-   `/build/` in the designer. The default answers fit the dev data form described as "Generated
-   nested form"; for another form, pass one row of its own as
-   `--answers '{"<grid key>":[{"<field key>":"text"}]}'`.
+1. Build the [development data](../backend/src/features/dev-data/README.md), then publish
+   `[dev] Form 02-03` in the designer: a draft with a data grid, in a workspace open to the public.
+   Its id is in its address, after `/build/`. The default answers fit it. For another form, pass one
+   row of its own as `--answers '{"<grid key>":[{"<field key>":"text"}]}'`; step 6 does not remove
+   its submissions.
+
+   ```bash
+   oc exec deploy/<release>-backend -c backend -- sh -c \
+     'for f in /vault/secrets/soba-*; do . "$f"; done
+      LOG_LEVEL=warn node backend/dist/src/features/dev-data/cli.js \
+        --seed --size small --username <idir-username>'
+   ```
+
+   On dev, add this line inside the quotes, before `LOG_LEVEL=warn`, here and in step 6. The
+   generator holds a session lock, which does not work through PgBouncer, so it has to reach the
+   Postgres primary directly.
+
+   ```bash
+   export DATABASE_URL=$(echo "$DATABASE_URL" | sed s/-pgbouncer/-primary/)
+   ```
+
 2. Run one backend pod at the size to measure, with its rate limits out of the way: every request
    comes from one address.
 
@@ -80,14 +97,25 @@ submits on a local stack. Uploads on dev are slow during the test.
      --mode uploads --seconds 60 < scripts/load/submit-load.mjs
    ```
 
+   That is an upload test. For a submit test, use `--mode submits --seconds 180`.
+
 4. Wait for the next `Memory` line, then read its `rssPeak` and the pod's restarts. Restart the pod
    before another run: `rssPeak` only rises.
-5. Put the pod back as the chart has it, before the next deploy. These are the review environment's
-   limits.
+5. Put the pod back as the chart has it, before the next deploy. Its limits are
+   `cpu=100m,memory=256Mi` on a review environment and `cpu=250m,memory=512Mi` on dev.
 
    ```bash
-   oc set resources deploy/<release>-backend -c backend --limits=cpu=100m,memory=256Mi
+   oc set resources deploy/<release>-backend -c backend --limits=<limits>
    oc set env deploy/<release>-backend RATE_LIMIT_MAX- RATE_LIMIT_API_MAX-
+   ```
+
+6. Remove the development data, the load's submissions included. This removes all of it in that
+   environment, whoever built it: `--purge --dry-run` shows how much there is.
+
+   ```bash
+   oc exec deploy/<release>-backend -c backend -- sh -c \
+     'for f in /vault/secrets/soba-*; do . "$f"; done
+      LOG_LEVEL=warn node backend/dist/src/features/dev-data/cli.js --purge'
    ```
 
 A pass is a peak within the target, no restarts, and no failures other than uploads refused with
@@ -101,6 +129,18 @@ The script repeats one row up to `--answers-mb`. The default row reaches 30,000 
 larger answers need a longer row in `--answers`.
 
 ## Results
+
+### 2027-01-01, dev
+
+Dev's backend pod at 1 CPU and 1Gi, on `36f802ea` with the settings above, with dev's two Form.io
+pods at 1 CPU each. The load came from a pod in the same namespace: 50 submits of 0.1 MB at once.
+
+| Load    | Length | Succeeded | Failed | Peak `rss`   |
+| ------- | ------ | --------- | ------ | ------------ |
+| submits | 180 s  | 1196      | 0      | 265 MB (26%) |
+
+Nothing restarted. Both Form.io pods ran at their CPU limit, stayed in service and missed no health
+check, each of which allows 20 seconds. About a quarter of the submits took 9 seconds or more.
 
 ### 2026-12-14, local containers
 
@@ -138,7 +178,7 @@ ClamAV and `storage-local`. The load came from a pod in the same namespace, 50 a
 | uploads | 60 s   | 45        | 7736            | 0      | 265 MB (26%) or less |
 
 The backend did not restart. The submits failed as both of dev's Form.io pods missed their liveness
-probe, which allows one second, and were restarted.
+probe, which allowed one second, and were restarted.
 
 ### 2026-12-13, local containers
 
