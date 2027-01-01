@@ -70,8 +70,13 @@ test slows their uploads. Agree on a time first.
         --seed --size small --username <idir-username>'
    ```
 
-   On dev, set `DATABASE_URL` to the Postgres primary for this command and the one in step 6. The
-   generator holds a session lock, which does not work through PgBouncer.
+   On dev, add this line inside the quotes, before `LOG_LEVEL=warn`, here and in step 6. The
+   generator holds a session lock, which does not work through PgBouncer, so it has to reach the
+   Postgres primary directly.
+
+   ```bash
+   export DATABASE_URL=$(echo "$DATABASE_URL" | sed s/-pgbouncer/-primary/)
+   ```
 
 2. Run one backend pod at the size to measure, with its rate limits out of the way: every request
    comes from one address.
@@ -92,13 +97,15 @@ test slows their uploads. Agree on a time first.
      --mode uploads --seconds 60 < scripts/load/submit-load.mjs
    ```
 
+   That is an upload test. For a submit test, use `--mode submits --seconds 180`.
+
 4. Wait for the next `Memory` line, then read its `rssPeak` and the pod's restarts. Restart the pod
    before another run: `rssPeak` only rises.
-5. Put the pod back as the chart has it, before the next deploy. These are the review environment's
-   limits; dev's are `cpu=250m,memory=512Mi`.
+5. Put the pod back as the chart has it, before the next deploy. Its limits are
+   `cpu=100m,memory=256Mi` on a review environment and `cpu=250m,memory=512Mi` on dev.
 
    ```bash
-   oc set resources deploy/<release>-backend -c backend --limits=cpu=100m,memory=256Mi
+   oc set resources deploy/<release>-backend -c backend --limits=<limits>
    oc set env deploy/<release>-backend RATE_LIMIT_MAX- RATE_LIMIT_API_MAX-
    ```
 
